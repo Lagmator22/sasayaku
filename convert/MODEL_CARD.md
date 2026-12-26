@@ -19,11 +19,30 @@ It is the first OpenVINO version of a Sarvam model we could find on Hugging Face
 [Sasayaku](https://github.com/Lagmator22/sasayaku), a voice agent for Indian
 languages, where the export code is too.
 
-**Status: early.** It runs on an Intel Core Ultra 7 258V (32 GB) on CPU and GPU,
-and called the right tool in 5 of 5 spoken-style requests in Hindi and English.
-**Known problem:** in longer conversations its replies can repeat earlier ones.
-We do not know yet whether the cause is our prompt, our settings or the 4-bit
-weights.
+**Status: early.** It runs on an Intel Core Ultra 7 258V (32 GB) on CPU and GPU
+and calls tools from Hindi and English requests.
+
+**Known behaviour:** in longer conversations the model can repeat its earlier
+replies. Sarvam's official Q4_K_M GGUF did the same on the same prompt, so this
+is not caused by the conversion. Leaving older turns out of the prompt when it
+answers after a tool call stopped it for us.
+
+## Speed
+
+Intel Core Ultra 7 258V with Arc 140V, 256-token prompt, 64 output tokens, mean of
+3 runs, no prompt cache:
+
+| | Prompt tokens/s | Output tokens/s | First token | Peak process memory |
+|---|---:|---:|---:|---:|
+| This model, GPU | 1,157 | 14.7 | 0.22 s | 18.5 GiB |
+| This model, CPU | 49 | 20.5 | 5.2 s | 26.8 GiB |
+| GGUF, llama.cpp b13721, OpenVINO GPU | 1,000 | 12.3 | 0.26 s | 20.5 GiB |
+| GGUF, llama.cpp b13721, SYCL + CPU | 105 | 30.0 | 2.5 s | 19.1 GiB |
+| GGUF, llama.cpp b13721, CPU | 113 | 26.9 | 2.3 s | 26.7 GiB |
+
+It is quickest to start answering, and slower than llama.cpp at writing long
+replies. Raw results and commands:
+[benchmarks](https://github.com/Lagmator22/sasayaku/tree/main/benchmarks).
 
 ## Quality check
 
@@ -46,8 +65,7 @@ pipe = ov_genai.LLMPipeline("sarvam-30b-int4-ov", "CPU")
 print(pipe.generate("भारत की राजधानी क्या है?", max_new_tokens=300))
 ```
 
-Needs `openvino-genai` 2026.5.1. Our agent peaked at about 28 GB of memory with
-it on the GPU, so plan for a 32 GB machine.
+Needs `openvino-genai` 2026.5.1 and a machine with 32 GB of memory.
 
 ## How it was made
 

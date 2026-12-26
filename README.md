@@ -113,7 +113,8 @@ Full commands and raw outputs are in [benchmarks/RESULTS.md](benchmarks/RESULTS.
 Where our OpenVINO GPU build wins: prompt prefill (1,157.4 tok/s), TTFT
 (0.221 s), end-to-end tool-call latency (2.31 s, 2.6x faster than SYCL hybrid
 and 3.4x faster than CPU), GPU startup time (23.8 s vs 253.0 s), and peak RAM
-(18.52 GB). Where it loses: decode throughput on long outputs (14.7 tok/s vs
+(18.52 GB). No prompt cache was used; with one, later turns of a chat are
+faster on every backend. Where it loses: decode throughput on long outputs (14.7 tok/s vs
 30.0 tok/s on `llama.cpp` SYCL hybrid and 26.9 tok/s on `llama.cpp` CPU), and
 CPU-only mode.
 
@@ -126,6 +127,11 @@ CPU-only mode.
   conversations, the 4-bit 30B model sometimes replies in Hindi to English
   requests, occasionally uses markdown lists despite instructions, and had one
   date slip ("tomorrow" saved one day late) in our 10-turn check.
+- **Local Sarvam-30B and finished tasks:** offline, told in Hindi that a task is
+  done, it sometimes just agrees and does not tick the to-do off. Say it again,
+  or tick it on the page. Sarvam 105B online did this correctly in our tests.
+- **Voices:** the languages were tested with synthetic speech, one or a few
+  requests each.
 - **OpenVINO GenAI template limits:** OpenVINO GenAI 2026.5.1 mishandles past
   tool calls (filed upstream as `openvino.genai` #5499 and #5500), so
   `sarvam_voice/local_llm.py` renders prompts with Jinja2 directly.

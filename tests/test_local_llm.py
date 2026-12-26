@@ -21,6 +21,13 @@ def test_a_tool_call_is_read():
         "items": ["दूध और सब्ज़ी लाना", "बिजली का बिल भरना"]}
 
 
+def test_a_call_that_was_not_closed_is_still_read():
+    for reply in ("<tool_call>list_tasks<|end_of_turn|>", "<tool_call>list_tasks\n"):
+        said, calls = parse(reply, None)
+        assert said is None and calls[0].function.name == "list_tasks"
+        assert calls[0].function.arguments == "{}"
+
+
 def test_text_arguments_stay_text():
     _, calls = parse("<tool_call>add_todos\n<arg_key>note</arg_key>\n"
                      "<arg_value>2026</arg_value>\n</tool_call>", TOOLS)

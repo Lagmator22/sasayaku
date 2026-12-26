@@ -15,7 +15,9 @@ from jinja2.sandbox import ImmutableSandboxedEnvironment
 from ovat.providers.base import MAX_CALLS_PER_REPLY, LLMProvider
 from ovat.providers.llm_ovms import _StreamFunction, _StreamToolCall
 
-CALL = re.compile(r"<tool_call>\s*([\w.-]+)\s*(.*?)</tool_call>", re.S)
+# The model sometimes ends its turn without closing the last call.
+CALL = re.compile(r"<tool_call>\s*([\w.-]+)\s*(.*?)"
+                  r"(?:</tool_call>|<\|end_of_turn\|>|$)", re.S)
 ARGUMENT = re.compile(r"<arg_key>(.*?)</arg_key>\s*<arg_value>(.*?)</arg_value>",
                       re.S)
 
