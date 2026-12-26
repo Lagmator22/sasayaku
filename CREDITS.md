@@ -1,6 +1,6 @@
 # Sarvam credit log
 
-Estimated spend: **Rs 10.73** of a Rs 300 testing cap, over 202 paid calls.
+Estimated spend: **Rs 26.61** of a Rs 300 testing cap, over 250 paid calls.
 
 Costs are estimates from Sarvam's published pay-as-you-go prices, not from the billing dashboard. Cached replies are free and are not listed.
 
@@ -208,3 +208,51 @@ Costs are estimates from Sarvam's published pay-as-you-go prices, not from the b
 | 2026-12-26 19:43 | LLM (sarvam-105b) | 2065 in / 643 out | 0.0367 |  |
 | 2026-12-26 19:43 | LLM (sarvam-105b) | 2120 in / 847 out | 0.0424 |  |
 | 2026-12-26 19:43 | LLM (sarvam-105b) | 2382 in / 420 out | 0.0343 |  |
+| 2026-12-26 19:45 | Saaras (saaras:v4) | 19.2 s | 0.1568 |  |
+| 2026-12-26 19:46 | LLM (sarvam-105b) | 760 in / 6881 out | 0.1796 |  |
+| 2026-12-26 19:46 | Bulbul (bulbul:v4-flash) | 1821 chars | 3.6420 |  |
+| 2026-12-26 19:46 | LLM (sarvam-105b) | 1291 in / 5272 out | 0.1447 |  |
+| 2026-12-26 19:46 | Bulbul (bulbul:v3) | 2018 chars | 6.0540 |  |
+| 2026-12-26 19:51 | LLM (sarvam-105b) | 1892 in / 998 out | 0.0439 |  |
+| 2026-12-26 19:51 | Bulbul (bulbul:v4-flash) | 175 chars | 0.3500 |  |
+| 2026-12-26 19:51 | LLM (sarvam-105b) | 1944 in / 235 out | 0.0253 |  |
+| 2026-12-26 19:51 | Bulbul (bulbul:v4-flash) | 136 chars | 0.2720 |  |
+| 2026-12-26 19:51 | Bulbul (bulbul:v4-flash) | 84 chars | 0.1680 |  |
+| 2026-12-26 19:51 | Bulbul (latest TTS model) | 84 chars | 0.4200 | price not published, Rs 5 per 1k assumed |
+| 2026-12-26 19:51 | Bulbul (latest TTS model) | 84 chars | 0.4200 | price not published, Rs 5 per 1k assumed |
+| 2026-12-26 19:51 | Bulbul (latest TTS model) | 86 chars | 0.4300 | price not published, Rs 5 per 1k assumed |
+| 2026-12-26 19:51 | Bulbul (bulbul:v4-flash) | 71 chars | 0.1420 |  |
+| 2026-12-26 19:52 | LLM (sarvam-105b) | 1988 in / 869 out | 0.0416 |  |
+| 2026-12-26 19:52 | Bulbul (bulbul:v4-flash) | 118 chars | 0.2360 |  |
+| 2026-12-26 19:53 | Saaras (saaras:v4) | 5.0 s | 0.0411 |  |
+| 2026-12-26 19:53 | LLM (sarvam-105b) | 742 in / 385 out | 0.0170 |  |
+| 2026-12-26 19:53 | LLM (sarvam-105b) | 851 in / 431 out | 0.0193 |  |
+| 2026-12-26 19:53 | Bulbul (latest TTS model) | 81 chars | 0.4050 | price not published, Rs 5 per 1k assumed |
+| 2026-12-26 19:53 | Saaras (saaras:v4) | 5.0 s | 0.0411 |  |
+| 2026-12-26 19:53 | LLM (sarvam-105b) | 742 in / 354 out | 0.0163 |  |
+| 2026-12-26 19:53 | LLM (sarvam-105b) | 851 in / 337 out | 0.0169 |  |
+| 2026-12-26 19:54 | Bulbul (latest TTS model) | 83 chars | 0.4150 | price not published, Rs 5 per 1k assumed |
+| 2026-12-26 19:54 | Saaras (saaras:v4) | 5.0 s | 0.0411 |  |
+| 2026-12-26 19:54 | LLM (sarvam-105b) | 742 in / 291 out | 0.0147 |  |
+| 2026-12-26 19:54 | LLM (sarvam-105b) | 851 in / 402 out | 0.0186 |  |
+| 2026-12-26 19:54 | Bulbul (latest TTS model) | 73 chars | 0.3650 | price not published, Rs 5 per 1k assumed |
+| 2026-12-26 19:54 | Saaras (saaras:v4) | 5.0 s | 0.0411 |  |
+| 2026-12-26 19:54 | LLM (sarvam-105b) | 742 in / 352 out | 0.0162 |  |
+| 2026-12-26 19:54 | LLM (sarvam-105b) | 851 in / 86 out | 0.0107 |  |
+| 2026-12-26 19:54 | Bulbul (latest TTS model) | 79 chars | 0.3950 | price not published, Rs 5 per 1k assumed |
+| 2026-12-26 19:55 | Saaras (saaras:v4) | 4.1 s | 0.0335 |  |
+| 2026-12-26 19:55 | LLM (sarvam-105b) | 768 in / 809 out | 0.0279 |  |
+| 2026-12-26 19:55 | LLM (sarvam-105b) | 846 in / 159 out | 0.0124 |  |
+| 2026-12-26 19:55 | Bulbul (latest TTS model) | 49 chars | 0.2450 | price not published, Rs 5 per 1k assumed |
+| 2026-12-26 19:55 | Saaras (saaras:v4) | 4.1 s | 0.0335 |  |
+| 2026-12-26 19:55 | LLM (sarvam-105b) | 768 in / 832 out | 0.0285 |  |
+| 2026-12-26 19:55 | LLM (sarvam-105b) | 846 in / 98 out | 0.0109 |  |
+| 2026-12-26 19:55 | Bulbul (latest TTS model) | 49 chars | 0.2450 | price not published, Rs 5 per 1k assumed |
+| 2026-12-26 19:55 | Saaras (saaras:v4) | 4.1 s | 0.0335 |  |
+| 2026-12-26 19:55 | LLM (sarvam-105b) | 768 in / 1137 out | 0.0361 |  |
+| 2026-12-26 19:55 | LLM (sarvam-105b) | 846 in / 768 out | 0.0277 |  |
+| 2026-12-26 19:55 | Bulbul (latest TTS model) | 47 chars | 0.2350 | price not published, Rs 5 per 1k assumed |
+| 2026-12-26 19:55 | Saaras (saaras:v4) | 4.1 s | 0.0335 |  |
+| 2026-12-26 19:55 | LLM (sarvam-105b) | 768 in / 456 out | 0.0191 |  |
+| 2026-12-26 19:55 | LLM (sarvam-105b) | 846 in / 166 out | 0.0126 |  |
+| 2026-12-26 19:55 | Bulbul (latest TTS model) | 49 chars | 0.2450 | price not published, Rs 5 per 1k assumed |
