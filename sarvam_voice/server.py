@@ -23,7 +23,7 @@ PAGE = Path(__file__).parent / "static" / "index.html"
 LOCAL_HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
 
 
-def make_handler(voice):
+def make_handler(voice, gateway):
     one_turn = threading.Lock()     # one conversation, one turn at a time
 
     class Handler(BaseHTTPRequestHandler):
@@ -55,6 +55,9 @@ def make_handler(voice):
                 self._json(200, {"model": voice.config.model.name,
                                  "spent": round(voice.ledger.spent(), 2),
                                  "cap": voice.ledger.cap})
+            elif self.path == "/v3/models":
+                self._json(200, {"object": "list", "data": [
+                    {"id": m, "object": "model"} for m in gateway.models()]})
             elif self.path == "/api/tasks" and self._allowed():
                 self._json(200, voice.store.snapshot())
             else:
@@ -65,7 +68,46 @@ def make_handler(voice):
             number = self.path.rsplit("/", 1)[-1]
             return int(number) if number.isdecimal() else None
 
+        def _chat(self) -> None:
+            """OpenAI's chat API, for OVAT in a terminal on another machine."""
+            # A JSON content type also needs a CORS preflight (see _allowed).
+            if (self.headers.get("Host") not in LOCAL_HOSTS or "json" not in
+                    (self.headers.get("Content-Type") or "")):
+                return self._json(403, {"error": {"message": "Not allowed"}})
+            started = False
+            try:
+                body = json.loads(self.rfile.read(
+                    int(self.headers.get("Content-Length", 0))))
+                for piece in gateway.chat(body):
+                    if not started:
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/event-stream")
+                        self.end_headers()
+                        started = True
+                    self.wfile.write(piece)
+                    self.wfile.flush()
+            except ConnectionError:
+                pass
+            except Exception as exc:
+                print(f"chat failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+                if not started:
+                    self._json(400, {"error": {"message": str(exc)}})
+
+        def _speech(self, size: int) -> None:
+            """One recording to text, or one reply to sound."""
+            data = self.rfile.read(size)
+            try:
+                if self.path == "/api/listen":
+                    return self._json(200, voice.speech.transcribe(data))
+                asked = json.loads(data)
+                spoken = voice.speech.speak(asked["text"], asked.get("heard"))
+                self._reply(200, spoken["audio"], "audio/wav")
+            except (SpeechError, BudgetExceeded) as exc:
+                self._json(400, {"message": str(exc)})
+
         def do_POST(self):
+            if self.path == "/v3/chat/completions":
+                return self._chat()
             if not self._allowed():
                 return self._json(403, {"message": "Not allowed"})
             try:
@@ -81,10 +123,12 @@ def make_handler(voice):
             if self.path.startswith("/api/remind/") and self._item():
                 given = voice.remind(self._item())
                 return self._json(200 if given else 404, given or {})
-            if self.path != "/api/turn":
+            if self.path not in ("/api/turn", "/api/listen", "/api/speak"):
                 return self._json(404, {"message": "Not found"})
             if not 0 < size <= MAX_BODY:
                 return self._json(413, {"message": "That recording is too long."})
+            if self.path in ("/api/listen", "/api/speak"):
+                return self._speech(size)
             audio = self.rfile.read(size)
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson")
@@ -118,9 +162,14 @@ def main() -> None:
     if not key:
         sys.exit("No SARVAM_API_KEY. Run: python scripts/set_key.py")
     from sarvam_voice.agent import VoiceAgent
+    from sarvam_voice.gateway import Gateway
     ledger = Ledger()
     voice = VoiceAgent(SarvamSpeech(key, ledger), ledger)
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), make_handler(voice))
+    server = ThreadingHTTPServer(("127.0.0.1", PORT), make_handler(
+        voice, Gateway(key, ledger)))
+    if "--until-eof" in sys.argv:       # stop when the SSH session goes away
+        threading.Thread(target=lambda: (sys.stdin.read(), server.shutdown()),
+                         daemon=True).start()
     print(f"Voice agent ready: http://localhost:{PORT}  "
           f"(Rs {ledger.spent():.2f} of {ledger.cap:.0f} used)", flush=True)
     try:

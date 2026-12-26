@@ -1,0 +1,105 @@
+"""An OpenAI-compatible door to both Sarvam models, for OVAT on another machine.
+
+`sarvam-105b` goes to Sarvam's API with the key that stays on this machine.
+`sarvam-30b` runs here through OpenVINO and uses no network.
+"""
+from __future__ import annotations
+
+import json
+import threading
+import time
+from collections.abc import Iterator
+
+import httpx
+
+from sarvam_voice.agent import TURN_RESERVE_INR, with_clock
+from sarvam_voice.ledger import ROOT, Ledger, llm_cost
+
+CLOUD, LOCAL = "sarvam-105b", "sarvam-30b"
+API = "https://api.sarvam.ai/v2/chat/completions"
+LOCAL_MODEL = ROOT / "models" / "sarvam-30b-int4-ov"
+PASSED_ON = ("messages", "tools", "tool_choice", "max_tokens", "temperature")
+
+
+class GatewayError(RuntimeError):
+    pass
+
+
+class Gateway:
+    def __init__(self, api_key: str, ledger: Ledger, load_local=None,
+                 client: httpx.Client | None = None):
+        self._key, self.ledger = api_key, ledger
+        self._load_local = load_local or self._load
+        self._local = None
+        self._lock = threading.Lock()       # one local answer at a time
+        self.client = client or httpx.Client(timeout=httpx.Timeout(90, connect=10))
+
+    @staticmethod
+    def _load():
+        from sarvam_voice.local_llm import LocalSarvam
+        return LocalSarvam(LOCAL_MODEL, "GPU")
+
+    def models(self) -> list[str]:
+        return [CLOUD] + ([LOCAL] if LOCAL_MODEL.is_dir() else [])
+
+    def chat(self, body: dict) -> Iterator[bytes]:
+        """The answer as server-sent events, for a request with stream on."""
+        body = {**body, "messages": [dict(m) for m in body["messages"]]}
+        if body["messages"] and body["messages"][0]["role"] == "system":
+            first = body["messages"][0]
+            first["content"] = with_clock(first["content"] or "")
+        if body.get("model") == CLOUD:
+            return self._cloud(body)
+        if body.get("model") == LOCAL:
+            return self._here(body)
+        raise GatewayError(f"Unknown model. Use {CLOUD} or {LOCAL}.")
+
+    def _cloud(self, body: dict) -> Iterator[bytes]:
+        self.ledger.check(TURN_RESERVE_INR)
+        asked = {k: body[k] for k in PASSED_ON if body.get(k) is not None}
+        asked |= {"model": CLOUD, "stream": True,
+                  "stream_options": {"include_usage": True}}
+        with self.client.stream("POST", API, json=asked, headers={
+                "Authorization": f"Bearer {self._key}"}) as reply:
+            if reply.status_code != 200:
+                reply.read()
+                raise GatewayError(f"Sarvam returned {reply.status_code}: "
+                                   f"{reply.text[:200]}")
+            usage = None
+            try:
+                for line in reply.iter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    if '"usage"' in line:
+                        usage = json.loads(line[5:]).get("usage") or usage
+                    yield line.encode() + b"\n\n"
+            finally:
+                if usage:
+                    sent, got = usage["prompt_tokens"], usage["completion_tokens"]
+                    self.ledger.record(f"LLM ({CLOUD})", f"{sent} in / {got} out",
+                                       llm_cost(CLOUD, sent, got))
+
+    def _here(self, body: dict) -> Iterator[bytes]:
+        with self._lock:
+            if self._local is None:
+                self._local = self._load_local()
+            reply = self._local.chat(body["messages"], body.get("tools"))
+        delta: dict = {"role": "assistant"}
+        if reply["content"]:
+            delta["content"] = reply["content"]
+        if reply["tool_calls"]:
+            delta["tool_calls"] = [
+                {"index": i, "id": c.id, "type": "function", "function": {
+                    "name": c.function.name, "arguments": c.function.arguments}}
+                for i, c in enumerate(reply["tool_calls"])]
+        used = reply["usage"]
+        for choices, usage in (
+                ([{"index": 0, "delta": delta, "finish_reason": None}], None),
+                ([{"index": 0, "delta": {}, "finish_reason":
+                   reply["finish_reason"]}], None),
+                ([], {**used, "total_tokens": sum(used.values())})):
+            yield b"data: " + json.dumps({
+                "id": "local", "object": "chat.completion.chunk",
+                "created": int(time.time()), "model": LOCAL, "choices": choices,
+                "usage": usage}, ensure_ascii=False).encode() + b"\n\n"
+        yield b"data: [DONE]\n\n"

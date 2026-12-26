@@ -21,6 +21,14 @@ TURN_RESERVE_INR = 0.25
 # Said before a due reminder. Other languages get the reminder alone.
 REMINDER_INTRO = {"hi-IN": "याद दिला रही हूँ: ", "en-IN": "Reminder: "}
 
+CLOCK = "Current time in India: "
+
+
+def with_clock(prompt: str) -> str:
+    """The instructions, ending with the time, which reminders depend on."""
+    return (prompt.split(f"\n\n{CLOCK}")[0]
+            + f"\n\n{CLOCK}{now().strftime('%A %Y-%m-%d %H:%M')}")
+
 
 class VoiceAgent:
     def __init__(self, speech: SarvamSpeech, ledger: Ledger,
@@ -54,7 +62,8 @@ class VoiceAgent:
         self.ledger.check(TURN_RESERVE_INR)
         before = len(self.agent.session.snapshot())
         self._used.clear()
-        text = f"[{now().strftime('%A %Y-%m-%d %H:%M')}] {text}"
+        first = self.agent.session.messages[0]
+        first["content"] = with_clock(first["content"])
         try:
             answer = self.agent.run(text)
         except Exception:
