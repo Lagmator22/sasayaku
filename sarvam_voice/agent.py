@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import os
 import sys
 import time
 from collections.abc import Iterator
@@ -42,6 +43,10 @@ class VoiceAgent:
         self.mode = mode
         self._get_local_llm = get_local_llm
         self.config = load_workflow(str(workflow))
+        if (self.mode is not None and self.mode.offline
+                and self.config.model.ovms_api_key_env
+                and not os.environ.get(self.config.model.ovms_api_key_env)):
+            self.config.model.ovms_api_key_env = None
         self.store = store or TaskStore()
         for tool in self.config.tools:
             if tool.type == "mcp_stdio" and tool.command[0] == "python":

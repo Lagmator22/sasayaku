@@ -185,3 +185,28 @@ def test_wav_to_float16k_and_offline_flag(monkeypatch):
     assert is_offline_forced(["--offline"])
     monkeypatch.setenv("SARVAM_OFFLINE", "1")
     assert is_offline_forced([])
+
+
+def test_voice_agent_starts_offline_without_api_key(tmp_path, monkeypatch):
+    from sarvam_voice.agent import VoiceAgent
+    from sarvam_voice.tasks import TaskStore
+
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+    mode = ModeState(forced=True)
+    speech = OfflineAwareSpeech(
+        None, mode,
+        local_stt=lambda audio: {"text": "दूध लाना है", "language": "hi-IN", "cached": False},
+    )
+    local_llm = FakeLocalLLM()
+    voice = VoiceAgent(speech, Ledger(tmp_path / "log.jsonl", cap=300),
+                       store=TaskStore(tmp_path / "tasks.db"),
+                       mode=mode, get_local_llm=lambda: local_llm)
+    try:
+        events = list(voice.turn(sample_wav()))
+        assert [e["type"] for e in events] == ["heard", "answer", "audio_local", "done"]
+        assert events[0]["engine"] == "whisper" and events[0]["mode"] == "offline"
+        assert events[1]["text"] == "दूध जोड़ दिया है।"
+        assert events[2]["language"] == "hi-IN"
+        assert local_llm.calls == 1
+    finally:
+        voice.close()
