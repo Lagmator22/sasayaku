@@ -21,6 +21,7 @@ from sarvam_voice.local_speech import (ModeState, OfflineAwareSpeech,
                                        OfflineTTSRequired, is_offline_forced)
 from sarvam_voice.speech import SarvamSpeech, SpeechError, early_voice
 from sarvam_voice.tasks import IST, WHEN
+from sarvam_voice.translate import TranslateError, Translator
 
 import base64
 from datetime import datetime
@@ -32,7 +33,8 @@ LOCAL_HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
 
 
 def make_handler(voice, gateway, mode: ModeState | None = None,
-                 bill_extractor: BillExtractor | None = None):
+                 bill_extractor: BillExtractor | None = None,
+                 translator: Translator | None = None):
     one_turn = threading.Lock()     # one conversation, one turn at a time
     state = mode or getattr(gateway, "mode", None) or ModeState()
 
@@ -158,6 +160,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 return self._bill(size)
             if self.path == "/api/bill/confirm":
                 return self._bill_confirm(size)
+            if self.path == "/api/translate":
+                return self._translate(size)
             if self.path == "/api/reset":
                 with one_turn:
                     voice.reset()
@@ -234,6 +238,21 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             except ValueError:
                 return self._json(400, {"message": "Time must be YYYY-MM-DD HH:MM."})
 
+        def _translate(self, size: int) -> None:
+            """Translate short text using Sarvam Translate API."""
+            if state.offline or translator is None:
+                return self._json(503, {"message": "Translate requires online mode."})
+            try:
+                body = json.loads(self.rfile.read(size) or b"{}")
+                out = translator.translate(
+                    body.get("text", ""),
+                    body.get("target_language", ""),
+                    body.get("source_language", "auto"),
+                )
+                return self._json(200, out)
+            except (TranslateError, BudgetExceeded, ValueError) as exc:
+                return self._json(400, {"message": str(exc)})
+
         def _line(self, event: dict) -> None:
             self.wfile.write(json.dumps(event, ensure_ascii=False).encode()
                              + b"\n")
@@ -266,10 +285,12 @@ def main() -> None:
             return gate._local
 
     bill_extractor = BillExtractor(key, ledger) if key else None
+    translator = Translator(key, ledger) if key else None
     voice = VoiceAgent(speech, ledger, mode=mode, get_local_llm=get_local_llm)
     server = ThreadingHTTPServer(("127.0.0.1", PORT),
                                  make_handler(voice, gate, mode=mode,
-                                              bill_extractor=bill_extractor))
+                                              bill_extractor=bill_extractor,
+                                              translator=translator))
     if "--until-eof" in sys.argv:       # stop when the SSH session goes away
         threading.Thread(target=lambda: (sys.stdin.read(), server.shutdown()),
                          daemon=True).start()

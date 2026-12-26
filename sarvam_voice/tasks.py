@@ -141,13 +141,35 @@ def set_reminder(text: str, when: str) -> str:
 
 
 @mcp.tool
-def draft_message(recipient: str, text: str) -> str:
-    """Write a message for the user to check and send themselves. Use Hindi
-    in Devanagari unless they ask for another language. This does not send."""
+def draft_message(recipient: str, text: str, target_language: str = "") -> str:
+    """Write a message for the user to check and send themselves. If the user
+    asks to write or send the message in a specific language (for example,
+    'send this to Priya in Tamil'), pass `target_language` (such as 'Tamil' or
+    'ta-IN') so it is translated with Sarvam Translate. Otherwise use Hindi in
+    Devanagari unless they ask for another language. This does not send."""
     if not text.strip():
         return "Error: the message is empty."
-    TaskStore().add_draft(recipient.strip(), text.strip())
-    return f"Draft for {recipient} is on the screen, not sent: {text}"
+    final = text.strip()
+    lang_note = ""
+    if target_language.strip():
+        import httpx
+        server = os.environ.get("SARVAM_VOICE_SERVER", "http://127.0.0.1:8791")
+        try:
+            r = httpx.post(
+                f"{server}/api/translate",
+                json={"text": final, "target_language": target_language.strip()},
+                headers={"X-Voice-Agent": "1"},
+                timeout=30,
+            )
+        except httpx.HTTPError as exc:
+            return f"Error: could not reach Sarvam Translate ({type(exc).__name__})."
+        if r.status_code != 200:
+            return f"Error: Translate failed ({r.status_code}): {r.text[:200]}"
+        res = r.json()
+        final = res["translated_text"]
+        lang_note = f" ({res['target_language_code']})"
+    TaskStore().add_draft(recipient.strip(), final)
+    return f"Draft for {recipient}{lang_note} is on the screen, not sent: {final}"
 
 
 @mcp.tool
