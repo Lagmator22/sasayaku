@@ -7,64 +7,138 @@ Sarvam Year-End Hackathon ("Stop Procrastinating" track).
 [Sarvam-30B for OpenVINO](https://huggingface.co/lagmator22/sarvam-30b-int4-ov) ·
 [OVAT](https://github.com/Lagmator22/ovat)
 
-**Status: work in progress.** Speak, and it gets the task done:
+## What works
 
-| You say | It does |
+| You say or upload | It does |
 |---|---|
 | "मुझे आज दूध और सब्ज़ी लानी है, और बिजली का बिल भरना है।" | Splits the note into separate to-dos |
-| "मुझे कल शाम छह बजे माँ को फ़ोन करने की याद दिलाना।" | Sets a reminder and speaks it when it is due (while the page is open) |
-| "प्रिया को मैसेज लिखो कि मैं दस मिनट देर से पहुँचूँगा।" | Drafts the message. You check it and send it from WhatsApp |
-| "बिजली का बिल भर दिया है।" | Finds that to-do and ticks it off |
+| "मुझे कल शाम छह बजे माँ को फ़ोन करने की याद दिलाना।" | Sets a reminder and speaks it when due |
+| "प्रिया को मैसेज लिखो कि मैं दस मिनट देर से पहुँचूँगा।" | Drafts the message; you check and send it from WhatsApp |
+| "Send this to Priya in Tamil: I will be ten minutes late." | Translates the draft into Tamil with Sarvam Translate; does not send |
+| "बिजली का बिल भर दिया है।" | Finds the to-do and marks it done |
+| Photo or PDF of a bill | Reads amount and due date with Sarvam Document AI, says them back, and sets a reminder only after you confirm |
+| Picture dropped into OVAT | Routes to Gemma 4 on Sarvam Token Factory (Sarvam 105B is text-only) |
+| Offline (`--offline` or no internet) | Listens with local Whisper on GPU, thinks with local Sarvam-30B on GPU, and speaks with macOS `say` (`Lekha` for Hindi, `Vani` for Tamil, `Rishi` for English) |
 
-## How it works
+### Languages tested end-to-end
 
-1. **Saaras** (`saaras:v4`) turns speech into text and detects the language.
-2. **[OVAT](https://github.com/Lagmator22/ovat)**, the OpenVINO Agentic Toolkit,
-   runs the agent loop with **Sarvam 105B** and calls the task tools.
-3. The tools (`sarvam_voice/tasks.py`) are a local MCP server. Tasks stay in a
-   SQLite file on your machine, and that process never gets the API key.
-4. **Bulbul** (`bulbul:v4-flash`, and `bulbul:v3` for more languages) speaks
-   the reply in the language you used.
+Tested from synthetic speech input through Saaras STT, Sarvam 105B tool
+calling, and Bulbul spoken reply: Hindi, English, Tamil, Telugu, Kannada,
+Bengali, Marathi, Punjabi, Gujarati, and Malayalam.
 
-5. **Pictures** dropped into OVAT's terminal app go to Gemma 4 on Sarvam's
-   **Token Factory**, because Sarvam 105B cannot see.
-6. With an early-access voice, the model can also laugh, whisper or shout. The
-   marks for that never show on screen (`sarvam_voice/expression.py`).
+## Architecture
 
-Tried from speech to spoken reply with synthetic test voices, one or more
-requests each: Hindi, English, Tamil, Telugu, Kannada, Bengali and Marathi.
+1. **Listening:** Sarvam Saaras (`saaras:v4`, `codemix` mode) online, or
+   OpenVINO Whisper (`large-v3-turbo` INT8 on GPU) offline.
+2. **Thinking:** [OVAT](https://github.com/Lagmator22/ovat) runs the tool loop
+   against Sarvam 105B online, or our 4-bit OpenVINO conversion of Sarvam-30B
+   locally (the first OpenVINO conversion of Sarvam-30B we could find).
+3. **Tools:** `sarvam_voice/tasks.py` runs as a local MCP server backed by
+   SQLite (`tasks.db`). That process never receives `SARVAM_API_KEY`.
+4. **Speaking:** Sarvam Bulbul (`bulbul:v4-flash` / `bulbul:v3`, or Sarvam's
+   latest TTS model when `SARVAM_EARLY_TTS` is set in `.env`) online, streamed
+   in a separate audio process so OVAT's screen does not crackle. Expression
+   marks like `<whisper>` and `[LAUGH]` are stripped from the screen in
+   `sarvam_voice/expression.py`. Offline, the Mac speaks with built-in `say`
+   voices.
+5. **Document AI & Translate:** `sarvam_voice/doc_ai.py` calls Sarvam Document
+   AI Extract (`/doc-ai/v1/job/extract`) for bill photos/PDFs.
+   `sarvam_voice/translate.py` calls Sarvam Translate (`/translate`) when
+   drafting a message in another Indian language.
 
-**Sarvam-30B on OpenVINO:** `convert/` exports the model to 4-bit OpenVINO IR
-([download it](https://huggingface.co/lagmator22/sarvam-30b-int4-ov)),
-which `optimum-intel` 2.4.1 cannot do. It runs on an Intel Core Ultra 7 258V
-(32 GB) and calls these tools. Still in progress: its spoken replies repeat
-earlier ones, and speech without internet is not in the app yet.
-
-## Run it
+## Setup and run
 
 ```sh
 python -m venv .venv
 .venv/bin/pip install -r requirements.txt     # Windows: .venv\Scripts\pip
-.venv/bin/python scripts/set_key.py           # asks for your Sarvam API key
-.venv/bin/python -m sarvam_voice.server       # then open http://localhost:8791
+.venv/bin/python scripts/set_key.py           # saves SARVAM_API_KEY to .env
+.venv/bin/python -m sarvam_voice.server       # open http://localhost:8791
 ```
 
-If the agent runs on another machine, `scripts/talk.sh` starts it over SSH and
-opens the page locally. The browser handles the microphone and speaker.
+Set `VOICE_PORT` to use a different port (and `SARVAM_VOICE_SERVER` on the
+client).
 
-### In OVAT's own terminal app
+### Browser UI over SSH
 
-`scripts/ovat.sh` runs OVAT here while the models and the API key stay on the
-other machine. **Ctrl+R** listens with Saaras instead of Whisper, and Bulbul
-reads the replies out. `scripts/ovat.sh workflow-offline.yml` uses Sarvam-30B
-running on the AI PC through OpenVINO; speech still goes through Sarvam's API.
+If the models and API key live on another machine, `scripts/talk.sh` starts the
+server over SSH, tunnels the port, and opens the browser locally.
 
-Tests need no key and cost nothing: `python -m pytest`.
+### OVAT terminal app
+
+```sh
+scripts/ovat.sh                         # online (Sarvam 105B + Saaras + Bulbul)
+scripts/ovat.sh workflow-offline.yml    # local Sarvam-30B + Sarvam speech
+scripts/ovat.sh --offline               # full offline (Whisper + Sarvam-30B + Mac say)
+```
+
+You can also force offline mode with `SARVAM_OFFLINE=1` or toggle it in the web
+header. When Sarvam's API cannot be reached, the server switches to offline
+mode automatically and shows the active mode on screen. In offline mode, no
+requests are sent to Sarvam's API.
+
+### Rate-limited public web demo (preparation)
+
+`sarvam_voice/demo.py` and `demo/Dockerfile` prepare a hardened web version
+with a hard daily rupee cap (`DEMO_DAILY_CAP_INR`, default Rs 25/day),
+per-visitor turn and rate limits (`DEMO_VISITOR_TURNS=5`, `DEMO_VISITOR_RPM=3`),
+per-visitor isolated SQLite stores, and no proxy or key exposure. See
+`demo/README.md`.
+
+### Tests
+
+Tests require no API key and cost nothing:
+
+```sh
+.venv/bin/python -m pytest -q
+```
+
+## Sarvam-30B benchmarks (OpenVINO IR vs llama.cpp GGUF)
+
+Measured on one Windows 11 AI PC (Intel Core Ultra 7 258V, Intel Arc 140V 16 GB
+iGPU, 32 GB RAM), OpenVINO `2026.5.1`, `llama.cpp` b13721, same 256-token
+prompt (64 output tokens, `temperature=0`, no prompt cache) and same 740-token
+tool-call prompt (~25 output tokens), mean of 3 timed runs after 1 warmup.
+Full commands and raw outputs are in [benchmarks/RESULTS.md](benchmarks/RESULTS.md).
+
+| Backend | Prompt t/s (256) | Output t/s (64) | TTFT (256) | Tool-call E2E (740 in -> 25 out) | Load time | Peak RAM |
+|---|---:|---:|---:|---:|---:|---:|
+| **Our OpenVINO INT4 (GPU)** | **1,157.4** | 14.7 | **0.221 s** | **2.31 s** | 23.84 s | **18.52 GB** |
+| `llama.cpp` OpenVINO GPU (GGUF `-ngl 99`) | 1,000.1 | 12.3 | 0.256 s | 2.49 s | 253.00 s | 20.47 GB |
+| `llama.cpp` SYCL hybrid (GGUF `-ngl 99 -ncmoe 19`) | 104.6 | **30.0** | 2.501 s | 6.04 s | 92.41 s | 19.09 GB |
+| `llama.cpp` CPU `-t 8` (GGUF) | 112.9 | 26.9 | 2.267 s | 7.80 s | **21.49 s** | 26.74 GB |
+| Our OpenVINO INT4 (CPU) | 49.0 | 20.5 | 5.224 s | 16.66 s | 44.23 s | 26.78 GB |
+| `llama.cpp` SYCL full GPU (`-ngl 99`) | — | — | — | Crashed (`0xC0000409`) | — | — |
+| `llama.cpp` Vulkan (`-ngl 99` and partial `-ncmoe` splits) | — | — | — | OOM on `Vulkan0` | — | — |
+
+Where our OpenVINO GPU build wins: prompt prefill (1,157.4 tok/s), TTFT
+(0.221 s), end-to-end tool-call latency (2.31 s, 2.6x faster than SYCL hybrid
+and 3.4x faster than CPU), GPU startup time (23.8 s vs 253.0 s), and peak RAM
+(18.52 GB). Where it loses: decode throughput on long outputs (14.7 tok/s vs
+30.0 tok/s on `llama.cpp` SYCL hybrid and 26.9 tok/s on `llama.cpp` CPU), and
+CPU-only mode.
+
+## Known problems
+
+- **Local Sarvam-30B decode speed:** 14.7 output tok/s on Arc 140V GPU is slower
+  than `llama.cpp` SYCL hybrid (30.0 tok/s) or CPU (26.9 tok/s) for long
+  replies.
+- **Local Sarvam-30B instruction following:** On mixed Hindi/English
+  conversations, the 4-bit 30B model sometimes replies in Hindi to English
+  requests, occasionally uses markdown lists despite instructions, and had one
+  date slip ("tomorrow" saved one day late) in our 10-turn check.
+- **OpenVINO GenAI template limits:** OpenVINO GenAI 2026.5.1 mishandles past
+  tool calls (filed upstream as `openvino.genai` #5499 and #5500), so
+  `sarvam_voice/local_llm.py` renders prompts with Jinja2 directly.
+- **Offline mode scope:** Document AI and Sarvam Translate require online mode.
+  Offline TTS uses macOS `say` on the client Mac (or browser `speechSynthesis`
+  in the web UI).
+- **Memory budget:** Loading local Sarvam-30B peaks at ~18.5 GB on GPU (and
+  ~26.8 GB on CPU); do not load two large models at once on a 32 GB machine.
 
 ## Cost
 
-Every paid call is priced and logged ([CREDITS.md](CREDITS.md)). Calls stop at
-Rs 300 (`SARVAM_BUDGET_INR`).
+Every paid Sarvam call is estimated and logged in [CREDITS.md](CREDITS.md).
+Calls stop automatically at Rs 300 (`SARVAM_BUDGET_INR`).
 
 ## License
 
