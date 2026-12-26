@@ -14,10 +14,16 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from sarvam_voice.doc_ai import (BillExtractor, DocAIError,
+                                 format_bill_confirmation)
 from sarvam_voice.ledger import ROOT, BudgetExceeded, Ledger
 from sarvam_voice.local_speech import (ModeState, OfflineAwareSpeech,
                                        OfflineTTSRequired, is_offline_forced)
 from sarvam_voice.speech import SarvamSpeech, SpeechError, early_voice
+from sarvam_voice.tasks import IST, WHEN
+
+import base64
+from datetime import datetime
 
 PORT = int(os.environ.get("VOICE_PORT", 8791))
 MAX_BODY = 2_000_000        # 30 s of 16 kHz mono WAV is under 1 MB
@@ -25,7 +31,8 @@ PAGE = Path(__file__).parent / "static" / "index.html"
 LOCAL_HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
 
 
-def make_handler(voice, gateway, mode: ModeState | None = None):
+def make_handler(voice, gateway, mode: ModeState | None = None,
+                 bill_extractor: BillExtractor | None = None):
     one_turn = threading.Lock()     # one conversation, one turn at a time
     state = mode or getattr(gateway, "mode", None) or ModeState()
 
@@ -147,6 +154,10 @@ def make_handler(voice, gateway, mode: ModeState | None = None):
                 body = json.loads(self.rfile.read(size) or b"{}")
                 state.set_forced(bool(body.get("offline")))
                 return self._json(200, state.status())
+            if self.path == "/api/bill":
+                return self._bill(size)
+            if self.path == "/api/bill/confirm":
+                return self._bill_confirm(size)
             if self.path == "/api/reset":
                 with one_turn:
                     voice.reset()
@@ -181,6 +192,48 @@ def make_handler(voice, gateway, mode: ModeState | None = None):
                     self._line({"type": "error", "message":
                                 f"The agent failed: {type(exc).__name__}"})
 
+        def _bill(self, size: int) -> None:
+            """Extract amount & due date from a bill photo via Sarvam Document AI.
+            Never saves a reminder until the user explicitly confirms."""
+            if state.offline or bill_extractor is None:
+                return self._json(503, {"message": "Document AI requires online mode."})
+            if not 0 < size <= 10_000_000:
+                return self._json(413, {"message": "Bill image must be under 10 MB."})
+            data = self.rfile.read(size)
+            filename = self.headers.get("X-Bill-Filename", "bill.png")
+            language = self.headers.get("X-Bill-Language", "en-IN")
+            try:
+                bill = bill_extractor.extract(data, filename=filename, language=language)
+                confirmation, suggested = format_bill_confirmation(bill, language=language)
+                payload: dict = {
+                    "bill": bill,
+                    "confirmation": confirmation,
+                    "suggested_reminder": suggested,
+                }
+                if hasattr(voice, "speech") and voice.speech is not None:
+                    try:
+                        spoken = voice.speech.speak(confirmation, language)
+                        payload["wav"] = base64.b64encode(spoken["audio"]).decode()
+                    except (OfflineTTSRequired, SpeechError, BudgetExceeded):
+                        pass
+                return self._json(200, payload)
+            except (DocAIError, BudgetExceeded) as exc:
+                return self._json(400, {"message": str(exc)})
+
+        def _bill_confirm(self, size: int) -> None:
+            """Save a bill reminder ONLY after explicit user confirmation."""
+            try:
+                body = json.loads(self.rfile.read(size) or b"{}")
+                text = (body.get("text") or "").strip()
+                when = (body.get("when") or "").strip()
+                if not text or not when:
+                    return self._json(400, {"message": "Reminder text and time are required."})
+                due = datetime.strptime(when, WHEN).replace(tzinfo=IST)
+                rid = voice.store.add_reminder(text, due)
+                return self._json(200, {"ok": True, "reminder_id": rid, "text": text, "when": when})
+            except ValueError:
+                return self._json(400, {"message": "Time must be YYYY-MM-DD HH:MM."})
+
         def _line(self, event: dict) -> None:
             self.wfile.write(json.dumps(event, ensure_ascii=False).encode()
                              + b"\n")
@@ -212,9 +265,11 @@ def main() -> None:
                 gate._local = gate._load_local()
             return gate._local
 
+    bill_extractor = BillExtractor(key, ledger) if key else None
     voice = VoiceAgent(speech, ledger, mode=mode, get_local_llm=get_local_llm)
     server = ThreadingHTTPServer(("127.0.0.1", PORT),
-                                 make_handler(voice, gate, mode=mode))
+                                 make_handler(voice, gate, mode=mode,
+                                              bill_extractor=bill_extractor))
     if "--until-eof" in sys.argv:       # stop when the SSH session goes away
         threading.Thread(target=lambda: (sys.stdin.read(), server.shutdown()),
                          daemon=True).start()

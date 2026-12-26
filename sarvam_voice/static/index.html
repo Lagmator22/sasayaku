@@ -54,6 +54,11 @@
           cursor:pointer; }
   #talk.on { background:var(--rec); }
   #talk:disabled { opacity:.5; cursor:default; }
+  #bill-btn, .confirm-btn { border:1px solid var(--go); border-radius:999px;
+          padding:10px 18px; background:none; color:var(--go); font:inherit;
+          font-size:15px; font-weight:600; cursor:pointer; }
+  .confirm-btn { margin-top:8px; padding:6px 14px; font-size:14px; }
+  #bill-btn:disabled, .confirm-btn:disabled { opacity:.5; cursor:default; }
   #talk:focus-visible, #reset:focus-visible { outline:3px solid var(--ink); outline-offset:3px; }
   #state { color:var(--soft); font-size:15px; }
 </style>
@@ -75,7 +80,10 @@
 </aside>
 </div>
 <footer>
-  <button id="talk">Speak</button><span id="state">Ready</span>
+  <button id="talk">Speak</button>
+  <button id="bill-btn" type="button">Scan bill</button>
+  <input id="bill-input" type="file" accept="image/*,.pdf" hidden>
+  <span id="state">Ready</span>
 </footer>
 <script>
 const $ = id => document.getElementById(id);
@@ -284,6 +292,51 @@ function toggle() {
 }
 
 $("talk").onclick = toggle;
+$("bill-btn").onclick = () => $("bill-input").click();
+$("bill-input").onchange = async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file || busy) return;
+  busy = true; $("talk").disabled = true; $("bill-btn").disabled = true;
+  say("Reading bill with Document AI...");
+  try {
+    const res = await fetch("/api/bill", {
+      method: "POST",
+      headers: { ...HEADERS, "X-Bill-Filename": file.name, "X-Bill-Language": "en-IN" },
+      body: await file.arrayBuffer(),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || "Could not read the bill.");
+    add(data.confirmation, "agent", "Sarvam Document AI");
+    if (data.wav) play(data.wav);
+    if (data.suggested_reminder) {
+      const box = $("log").lastElementChild;
+      const btn = document.createElement("button");
+      btn.className = "confirm-btn";
+      btn.textContent = `Confirm reminder (${data.suggested_reminder.when})`;
+      btn.onclick = async () => {
+        btn.disabled = true;
+        const c = await fetch("/api/bill/confirm", {
+          method: "POST",
+          headers: { ...HEADERS, "Content-Type": "application/json" },
+          body: JSON.stringify(data.suggested_reminder),
+        });
+        if (c.ok) {
+          btn.textContent = "Reminder saved";
+          showTasks();
+        } else {
+          btn.disabled = false;
+          add("Could not save reminder.", "error");
+        }
+      };
+      box.append(document.createElement("br"), btn);
+    }
+    say("Waiting for your confirmation");
+  } catch (err) {
+    EVENTS.error({ message: err.message });
+  }
+  busy = false; $("talk").disabled = false; $("bill-btn").disabled = false;
+};
 $("offline-toggle").onclick = async () => {
   const next = $("offline-toggle").dataset.forced !== "1";
   await fetch("/api/mode", { method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" },

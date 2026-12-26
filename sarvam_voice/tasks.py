@@ -150,5 +150,40 @@ def draft_message(recipient: str, text: str) -> str:
     return f"Draft for {recipient} is on the screen, not sent: {text}"
 
 
+@mcp.tool
+def read_bill(image_path: str, language: str = "en-IN") -> str:
+    """Read a photo or PDF of a bill using Sarvam Document AI and extract the
+    biller, amount, and due date. Never sets a reminder automatically: read the
+    amount and due date back to the user and wait for them to confirm."""
+    import httpx
+    path = Path(image_path).expanduser()
+    if not path.is_file():
+        return f"Error: file not found: {image_path}"
+    server = os.environ.get("SARVAM_VOICE_SERVER", "http://127.0.0.1:8791")
+    try:
+        r = httpx.post(
+            f"{server}/api/bill",
+            content=path.read_bytes(),
+            headers={
+                "X-Voice-Agent": "1",
+                "X-Bill-Filename": path.name,
+                "X-Bill-Language": language,
+            },
+            timeout=120,
+        )
+    except httpx.HTTPError as exc:
+        return f"Error: could not reach the voice server for Document AI ({type(exc).__name__})."
+    if r.status_code != 200:
+        return f"Error: Document AI failed ({r.status_code}): {r.text[:200]}"
+    data = r.json()
+    bill = data.get("bill") or {}
+    return (
+        f"Bill read: biller={bill.get('biller_name')}, "
+        f"amount_inr={bill.get('amount_inr')}, due_date={bill.get('due_date')}. "
+        f"Say these details back to the user and wait for their confirmation "
+        f"before calling set_reminder."
+    )
+
+
 if __name__ == "__main__":
     mcp.run(show_banner=False)

@@ -22,6 +22,8 @@ IST = timezone(timedelta(hours=5, minutes=30))
 STT_PER_MINUTE = 0.49
 TTS_PER_1K_CHARS = {"bulbul:v4-flash": 2.00, "bulbul:v3": 3.00}
 LLM_PER_1M = {"sarvam-105b": (10.0, 25.0), "gemma4": (35.0, 90.0)}  # input, output
+DOC_AI_EXTRACT_PER_PAGE = 1.00       # basic mode, per page
+TRANSLATE_PER_1K_CHARS = 2.00        # formal/colloquial, per 1,000 chars
 
 UNKNOWN_TTS_PRICE = 5.00     # early-access voices have no published price
 DEFAULT_CAP = 300.0
@@ -43,6 +45,14 @@ def llm_cost(model: str, prompt_tokens: int, completion_tokens: int) -> float:
     """Upper bound: cached input is cheaper, and is billed here in full."""
     price_in, price_out = LLM_PER_1M[model]
     return (prompt_tokens * price_in + completion_tokens * price_out) / 1e6
+
+
+def doc_ai_cost(pages: int = 1) -> float:
+    return max(1, pages) * DOC_AI_EXTRACT_PER_PAGE
+
+
+def translate_cost(chars: int) -> float:
+    return chars / 1000 * TRANSLATE_PER_1K_CHARS
 
 
 class Ledger:
