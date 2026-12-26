@@ -149,27 +149,37 @@ def draft_message(recipient: str, text: str, target_language: str = "") -> str:
     Devanagari unless they ask for another language. This does not send."""
     if not text.strip():
         return "Error: the message is empty."
-    final = text.strip()
-    lang_note = ""
+    final, note = text.strip(), ""
     if target_language.strip():
-        import httpx
-        server = os.environ.get("SARVAM_VOICE_SERVER", "http://127.0.0.1:8791")
+        from sarvam_voice.speech import spoken_language
+        from sarvam_voice.translate import TranslateError, normalize_language
         try:
-            r = httpx.post(
-                f"{server}/api/translate",
-                json={"text": final, "target_language": target_language.strip()},
-                headers={"X-Voice-Agent": "1"},
-                timeout=30,
-            )
-        except httpx.HTTPError as exc:
-            return f"Error: could not reach Sarvam Translate ({type(exc).__name__})."
-        if r.status_code != 200:
-            return f"Error: Translate failed ({r.status_code}): {r.text[:200]}"
-        res = r.json()
-        final = res["translated_text"]
-        lang_note = f" ({res['target_language_code']})"
+            wanted = normalize_language(target_language)
+            if spoken_language(final, wanted) != wanted:
+                final = _translated(final, wanted)
+                note = f" ({wanted})"
+        except TranslateError as exc:
+            # Still worth keeping: offline there is nobody to translate it.
+            note = f" (NOT translated: {exc} Tell the user.)"
     TaskStore().add_draft(recipient.strip(), final)
-    return f"Draft for {recipient}{lang_note} is on the screen, not sent: {final}"
+    return f"Draft for {recipient}{note} is on the screen, not sent: {final}"
+
+
+def _translated(text: str, language: str) -> str:
+    """Asks the voice server, which has the key that this process never gets."""
+    import httpx
+
+    from sarvam_voice.translate import TranslateError
+    server = os.environ.get("SARVAM_VOICE_SERVER", "http://127.0.0.1:8791")
+    try:
+        r = httpx.post(f"{server}/api/translate", timeout=30,
+                       json={"text": text, "target_language": language},
+                       headers={"X-Voice-Agent": "1"})
+    except httpx.HTTPError as exc:
+        raise TranslateError("Sarvam Translate cannot be reached.") from exc
+    if r.status_code != 200:
+        raise TranslateError("Sarvam Translate is not available.")
+    return r.json()["translated_text"]
 
 
 @mcp.tool

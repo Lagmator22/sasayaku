@@ -79,3 +79,14 @@ def test_draft_message_translates_to_tamil_and_does_not_send(tmp_path, monkeypat
         assert len(seen) == seen_before
     finally:
         http.shutdown()
+
+
+def test_a_draft_is_saved_even_when_it_cannot_be_translated(tmp_path, monkeypatch):
+    monkeypatch.setenv("SARVAM_VOICE_SERVER", "http://127.0.0.1:9")     # nobody
+    monkeypatch.setenv("VOICE_TASKS_DB", str(tmp_path / "tasks.db"))
+    fn = getattr(draft_message, "fn", draft_message)
+    out = fn("Priya", "I will be late.", target_language="Tamil")
+    assert "NOT translated" in out
+    # Already in that language: nothing to translate, nothing to pay
+    assert "NOT translated" not in fn("Ravi", "मैं देर से आऊँगा।", target_language="Hindi")
+    assert [d["text"] for d in TaskStore().drafts()] == ["मैं देर से आऊँगा।", "I will be late."]
