@@ -73,6 +73,11 @@ def test_ovat_gets_tool_calls_from_the_local_model_for_free(gateway):
 def test_a_web_page_cannot_use_it(gateway):
     url, _, seen = gateway
     body = json.dumps({"model": "sarvam-105b", "messages": ASK})
-    plain = httpx.post(f"{url}/v3/chat/completions", content=body,
-                       headers={"Content-Type": "text/plain"})
-    assert plain.status_code == 403 and seen == []
+    for headers in ({"Content-Type": "text/plain"},
+                    {"Content-Type": "text/plain;x=json"},
+                    {"Content-Type": "application/json",
+                     "Origin": "https://evil.example"}):
+        reply = httpx.post(f"{url}/v3/chat/completions", content=body,
+                           headers=headers)
+        assert reply.status_code == 403, headers
+    assert seen == []

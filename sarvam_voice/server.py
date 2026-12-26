@@ -71,8 +71,13 @@ def make_handler(voice, gateway):
         def _chat(self) -> None:
             """OpenAI's chat API, for OVAT in a terminal on another machine."""
             # A JSON content type also needs a CORS preflight (see _allowed).
-            if (self.headers.get("Host") not in LOCAL_HOSTS or "json" not in
-                    (self.headers.get("Content-Type") or "")):
+            # The exact type: "text/plain;x=json" would not need one.
+            kind = (self.headers.get("Content-Type") or "").split(";")[0]
+            origin = self.headers.get("Origin")
+            if (self.headers.get("Host") not in LOCAL_HOSTS
+                    or kind.strip().lower() != "application/json"
+                    or (origin and origin.removeprefix("http://")
+                        not in LOCAL_HOSTS)):
                 return self._json(403, {"error": {"message": "Not allowed"}})
             started = False
             try:
