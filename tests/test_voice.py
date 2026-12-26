@@ -1,0 +1,148 @@
+"""The voice loop against a fake Sarvam. No key, no network, no cost."""
+import base64
+import io
+import json
+import threading
+import wave
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import httpx
+import pytest
+
+from sarvam_voice.agent import VoiceAgent
+from sarvam_voice.ledger import BudgetExceeded, Ledger, render, stt_cost
+from sarvam_voice.speech import (SarvamSpeech, SpeechError, speakable,
+                                 spoken_language)
+
+
+def wav(seconds=1.0):
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(16000)
+        w.writeframes(b"\0\0" * int(16000 * seconds))
+    return out.getvalue()
+
+
+@pytest.fixture
+def sarvam(tmp_path):
+    """(speech, ledger, requests seen) talking to a fake speech API."""
+    seen = []
+
+    def answer(request):
+        seen.append(request)
+        assert request.headers["api-subscription-key"] == "test-key"
+        if request.url.path == "/speech-to-text":
+            return httpx.Response(200, json={"transcript": "नमस्ते",
+                                             "language_code": "hi-IN"})
+        return httpx.Response(200, json={
+            "audios": [base64.b64encode(wav()).decode()]})
+
+    ledger = Ledger(tmp_path / "log.jsonl", cap=300)
+    client = httpx.Client(transport=httpx.MockTransport(answer))
+    return (SarvamSpeech("test-key", ledger, tmp_path / "cache", client),
+            ledger, seen)
+
+
+@pytest.fixture
+def llm(tmp_path):
+    """A fake OpenAI-compatible server, and a workflow pointing at it."""
+    asked = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            asked.append((self.path, self.headers.get("Authorization"),
+                          json.loads(self.rfile.read(
+                              int(self.headers["Content-Length"])))))
+            body = json.dumps({
+                "id": "x", "object": "chat.completion", "created": 0,
+                "model": "sarvam-105b",
+                "choices": [{"index": 0, "finish_reason": "stop", "message": {
+                    "role": "assistant", "content": "नमस्ते, कैसे मदद करूँ?"}}],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 20,
+                          "total_tokens": 120}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    text = (Path(__file__).parent.parent / "workflow.yml").read_text(encoding="utf-8")
+    path = tmp_path / "workflow.yml"
+    path.write_text(text.replace("https://api.sarvam.ai/v2",
+                                 f"http://127.0.0.1:{server.server_port}/v2"),
+                    encoding="utf-8")
+    yield path, asked
+    server.shutdown()
+
+
+def test_a_spoken_turn_goes_through_ovat(sarvam, llm, monkeypatch):
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key")
+    speech, ledger, seen = sarvam
+    path, asked = llm
+    voice = VoiceAgent(speech, ledger, path)
+    events = list(voice.turn(wav()))
+    assert [e["type"] for e in events] == ["heard", "answer", "audio", "done"]
+    assert events[1]["text"] == "नमस्ते, कैसे मदद करूँ?"
+    url, auth, body = asked[0]
+    assert url == "/v2/chat/completions" and auth == "Bearer test-key"
+    assert body["model"] == "sarvam-105b" and body["max_tokens"] == 1024
+    assert body["messages"][-1] == {"role": "user", "content": "नमस्ते"}
+    spoken = json.loads(seen[1].content)
+    assert spoken["language_code"] == "hi-IN"
+    assert spoken["speaker"] == "aparna_hi_customer"
+    assert len(ledger.entries()) == 3
+
+    voice.reset()
+    assert [m["role"] for m in voice.agent.session.snapshot()] == ["system"]
+
+
+def test_the_same_audio_is_paid_for_once(sarvam):
+    speech, ledger, seen = sarvam
+    assert not speech.transcribe(wav())["cached"]
+    assert speech.transcribe(wav())["cached"]
+    assert len(seen) == len(ledger.entries()) == 1
+
+
+def test_nothing_is_sent_past_the_cap(sarvam):
+    speech, ledger, seen = sarvam
+    ledger.record("test", "", 299.9999)
+    with pytest.raises(BudgetExceeded):
+        speech.transcribe(wav())
+    assert seen == []
+
+
+def test_long_or_broken_audio_is_refused_before_paying(sarvam):
+    speech, _, seen = sarvam
+    for bad in (wav(31), b"not audio"):
+        with pytest.raises(SpeechError):
+            speech.transcribe(bad)
+    assert seen == []
+
+
+def test_an_api_error_does_not_leak_the_key(tmp_path):
+    client = httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(403, json={"error": {"message": "bad key"}})))
+    speech = SarvamSpeech("secret-key", Ledger(tmp_path / "l"), None, client)
+    with pytest.raises(SpeechError) as error:
+        speech.transcribe(wav())
+    assert "403" in str(error.value) and "secret-key" not in str(error.value)
+
+
+def test_replies_are_cleaned_and_spoken_in_their_script():
+    assert speakable("**ठीक है**\n- [दूध](http://x.y) लाना") == "ठीक है दूध लाना"
+    assert spoken_language("कल मिलते हैं", None) == "hi-IN"
+    assert spoken_language("उद्या भेटू", "mr-IN") == "mr-IN"
+    assert spoken_language("நாளை", None) == "ta-IN"
+    assert spoken_language("See you", "hi-IN") == "en-IN"
+
+
+def test_the_log_adds_up():
+    assert stt_cost(60) == 0.49
+    text = render([{"at": "t", "product": "p", "units": "u", "inr": 1.25}], 300)
+    assert "Rs 1.25" in text

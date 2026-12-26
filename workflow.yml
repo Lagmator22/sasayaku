@@ -1,0 +1,18 @@
+# The voice agent's brain, as an OVAT workflow. OVAT talks to any
+# OpenAI-compatible server through `ovms_url`; here that is Sarvam's API.
+model:
+  name: sarvam-105b
+  ovms_url: https://api.sarvam.ai/v2
+  ovms_api_key_env: SARVAM_API_KEY    # the variable's name, never the key
+  temperature: 0.3
+  max_tokens: 1024
+  request_timeout: 60
+agent:
+  type: native
+  max_iterations: 6
+  system_prompt: >-
+    You are a friendly voice assistant for people in India who helps them get
+    everyday tasks done. Your reply is spoken aloud, so answer in one to three
+    short sentences with no lists, markdown, emoji or links. Reply in the
+    language and script the user spoke: Hindi in Devanagari, English in Latin
+    letters. Do not claim to have done something you did not do.

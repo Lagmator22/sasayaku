@@ -1,0 +1,160 @@
+"""Sarvam speech: Saaras (speech to text) and Bulbul (text to speech)."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import io
+import json
+import re
+import wave
+from pathlib import Path
+
+import httpx
+
+from sarvam_voice.ledger import ROOT, Ledger, stt_cost, tts_cost
+
+API = "https://api.sarvam.ai"
+STT_MODEL = "saaras:v4"
+MAX_SECONDS = 30.0          # Sarvam's limit for one REST request
+MAX_CHARS = 2500            # the same, for Bulbul
+
+# Language -> (model, speaker). Bulbul v4 voices are made for one language;
+# the rest use v3, whose voices speak all eleven.
+VOICES = {"hi-IN": ("bulbul:v4-flash", "aparna_hi_customer"),
+          "en-IN": ("bulbul:v4-flash", "aparna_en_companion")}
+FALLBACK_VOICE = ("bulbul:v3", "shubh")
+TTS_LANGUAGES = {"bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN",
+                 "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
+
+# First letter of each script's Unicode block -> language to speak it in.
+# Devanagari is also Marathi, so the heard language decides that one.
+_SCRIPTS = ((0x0900, 0x097F, "hi-IN"), (0x0980, 0x09FF, "bn-IN"),
+            (0x0A00, 0x0A7F, "pa-IN"), (0x0A80, 0x0AFF, "gu-IN"),
+            (0x0B00, 0x0B7F, "od-IN"), (0x0B80, 0x0BFF, "ta-IN"),
+            (0x0C00, 0x0C7F, "te-IN"), (0x0C80, 0x0CFF, "kn-IN"),
+            (0x0D00, 0x0D7F, "ml-IN"))
+
+
+class SpeechError(RuntimeError):
+    pass
+
+
+def wav_seconds(audio: bytes) -> float:
+    try:
+        with wave.open(io.BytesIO(audio), "rb") as wav:
+            return wav.getnframes() / wav.getframerate()
+    except (wave.Error, EOFError, ZeroDivisionError) as exc:
+        raise SpeechError("That recording is not a readable WAV file.") from exc
+
+
+def speakable(text: str) -> str:
+    """The reply without markup, which would be read out loud."""
+    text = re.sub(r"```.*?```", " ", text, flags=re.S)
+    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+    text = re.sub(r"^\s*(?:[-*#>]+|\d+\.)\s+", "", text, flags=re.M)
+    text = re.sub(r"[*_`#]", "", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def spoken_language(text: str, heard: str | None) -> str:
+    """The language to speak `text` in, from its script."""
+    counts: dict[str, int] = {}
+    for char in text:
+        for low, high, language in _SCRIPTS:
+            if low <= ord(char) <= high:
+                counts[language] = counts.get(language, 0) + 1
+    if not counts:
+        return "en-IN"
+    language = max(counts, key=counts.get)
+    return "mr-IN" if language == "hi-IN" and heard == "mr-IN" else language
+
+
+def _shorten(text: str, limit: int = MAX_CHARS) -> str:
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    end = max(cut.rfind(mark) for mark in ("।", ".", "?", "!"))
+    return cut[:end + 1] if end > 0 else cut
+
+
+class SarvamSpeech:
+    def __init__(self, api_key: str, ledger: Ledger,
+                 cache_dir: Path | None = ROOT / ".cache",
+                 client: httpx.Client | None = None):
+        self._headers = {"api-subscription-key": api_key}
+        self.ledger = ledger
+        self.cache_dir = cache_dir
+        self.client = client or httpx.Client(timeout=60)
+
+    def _cache_file(self, *parts: bytes | str) -> Path | None:
+        if self.cache_dir is None:
+            return None
+        digest = hashlib.sha256()
+        for part in parts:
+            digest.update(part if isinstance(part, bytes) else part.encode())
+            digest.update(b"\0")
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        return self.cache_dir / digest.hexdigest()
+
+    def _post(self, path: str, **kwargs) -> dict:
+        try:
+            response = self.client.post(API + path, headers=self._headers,
+                                        **kwargs)
+        except httpx.HTTPError as exc:
+            raise SpeechError(f"Could not reach Sarvam ({type(exc).__name__}).") from exc
+        if response.status_code != 200:
+            try:
+                error = response.json().get("error") or {}
+                detail = error.get("message") if isinstance(error, dict) else str(error)
+            except (ValueError, AttributeError):
+                detail = None
+            raise SpeechError(f"Sarvam {path} returned {response.status_code}: "
+                              f"{detail or response.reason_phrase}")
+        return response.json()
+
+    def transcribe(self, audio: bytes) -> dict:
+        """{"text", "language", "cached"} for one WAV of up to 30 seconds."""
+        seconds = wav_seconds(audio)
+        if seconds > MAX_SECONDS:
+            raise SpeechError("Recordings can be 30 seconds at most.")
+        cache = self._cache_file("stt", STT_MODEL, audio)
+        if cache and cache.exists():
+            return {**json.loads(cache.read_text(encoding="utf-8")), "cached": True}
+        cost = stt_cost(seconds)
+        self.ledger.check(cost)
+        body = self._post("/speech-to-text",
+                          files={"file": ("speech.wav", audio, "audio/wav")},
+                          data={"model": STT_MODEL, "mode": "transcribe",
+                                "language_code": "unknown"})
+        self.ledger.record(f"Saaras ({STT_MODEL})", f"{seconds:.1f} s", cost)
+        result = {"text": (body.get("transcript") or "").strip(),
+                  "language": body.get("language_code")}
+        if cache:
+            cache.write_text(json.dumps(result, ensure_ascii=False),
+                             encoding="utf-8")
+        return {**result, "cached": False}
+
+    def speak(self, text: str, heard: str | None = None) -> dict:
+        """{"audio" (WAV bytes), "language", "model", "cached"}."""
+        text = _shorten(speakable(text))
+        if not text:
+            raise SpeechError("There is nothing to say.")
+        language = spoken_language(text, heard)
+        if language not in TTS_LANGUAGES:
+            language = "en-IN"
+        model, speaker = VOICES.get(language, FALLBACK_VOICE)
+        meta = {"language": language, "model": model}
+        cache = self._cache_file("tts", model, speaker, language, text)
+        if cache and cache.exists():
+            return {**meta, "audio": cache.read_bytes(), "cached": True}
+        cost = tts_cost(model, len(text))
+        self.ledger.check(cost)
+        body = self._post("/text-to-speech",
+                          json={"text": text, "language_code": language,
+                                "model": model, "speaker": speaker,
+                                "output_audio_codec": "wav"})
+        self.ledger.record(f"Bulbul ({model})", f"{len(text)} chars", cost)
+        audio = b"".join(base64.b64decode(a) for a in body["audios"][:1])
+        if cache:
+            cache.write_bytes(audio)
+        return {**meta, "audio": audio, "cached": False}
