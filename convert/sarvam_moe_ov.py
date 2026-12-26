@@ -38,8 +38,7 @@ RENAMES = (("model.word_embeddings.", "model.embed_tokens."),
            (".attention.key_layernorm.", ".self_attn.k_norm."),
            (".mlp.gate.expert_bias", ".mlp.gate.e_score_correction_bias"))
 KEEP_FP32 = (".mlp.gate.",)      # the router: Sarvam computes it in fp32
-# Not bf16, though the weights have only bf16 precision: OpenVINO copies bf16
-# constants into memory to convert them, and uses fp16 ones where they are.
+# Holds every bf16 value of normal size exactly, and is what the IR stores.
 HALF = torch.float16
 
 
@@ -166,6 +165,11 @@ def register() -> None:
                            glm.Glm4MoeTopkRouter.forward)
             glm.Glm4MoeExperts.forward = lfm2_moe_experts_forward
             glm.Glm4MoeTopkRouter.forward = router_forward
+            for module in self._model.modules():
+                if hasattr(module, "ov_gate_proj"):
+                    # The mark OpenVINO's 16-bit helper skips. Without it every
+                    # expert is copied to fp32, twice: 2.4x the model in memory.
+                    module._openvino_module_extension_patch_orig_forward = module.forward
 
         def __exit__(self, *exc):
             super().__exit__(*exc)
