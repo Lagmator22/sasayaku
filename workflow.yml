@@ -5,7 +5,7 @@ model:
   ovms_url: https://api.sarvam.ai/v2
   ovms_api_key_env: SARVAM_API_KEY    # the variable's name, never the key
   temperature: 0.3
-  max_tokens: 1024
+  max_tokens: 4096     # its thinking counts too: 1024 cut some answers off
   request_timeout: 60
 tools:
   # To-dos, reminders and message drafts, kept on this machine. `python` here

@@ -124,12 +124,13 @@ def test_a_spoken_turn_goes_through_ovat(sarvam, llm, make_voice):
     assert events[1]["text"] == "नमस्ते, कैसे मदद करूँ?"
     url, auth, body = asked[0]
     assert url == "/v2/chat/completions" and auth == "Bearer test-key"
-    assert body["model"] == "sarvam-105b" and body["max_tokens"] == 1024
+    assert body["model"] == "sarvam-105b" and body["max_tokens"] == 4096
     assert body["messages"][-1]["content"] == "नमस्ते"
     assert "Current time in India: " in body["messages"][0]["content"]
     assert {t["function"]["name"] for t in body["tools"]} == {
         "add_todos", "list_tasks", "complete_todo", "set_reminder",
         "draft_message"}
+    assert b"codemix" in seen[0].content
     spoken = json.loads(seen[1].content)
     assert spoken["language_code"] == "hi-IN"
     assert spoken["speaker"] == "aparna_hi_customer"

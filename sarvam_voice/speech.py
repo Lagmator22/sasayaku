@@ -16,6 +16,9 @@ from sarvam_voice.ledger import ROOT, Ledger, stt_cost, tts_cost
 
 API = "https://api.sarvam.ai"
 STT_MODEL = "saaras:v4"
+# English words stay in English letters. "transcribe" wrote them in Hindi ones,
+# and dropped a Hindi sentence said between two English ones.
+STT_MODE = "codemix"
 MAX_SECONDS = 30.0          # Sarvam's limit for one REST request
 MAX_CHARS = 2500            # the same, for Bulbul
 STREAM_RATE = 24000         # samples a second of `stream`, 16-bit mono
@@ -119,14 +122,14 @@ class SarvamSpeech:
         seconds = wav_seconds(audio)
         if seconds > MAX_SECONDS:
             raise SpeechError("Recordings can be 30 seconds at most.")
-        cache = self._cache_file("stt", STT_MODEL, audio)
+        cache = self._cache_file("stt", STT_MODEL, STT_MODE, audio)
         if cache and cache.exists():
             return {**json.loads(cache.read_text(encoding="utf-8")), "cached": True}
         cost = stt_cost(seconds)
         self.ledger.check(cost)
         body = self._post("/speech-to-text",
                           files={"file": ("speech.wav", audio, "audio/wav")},
-                          data={"model": STT_MODEL, "mode": "transcribe",
+                          data={"model": STT_MODEL, "mode": STT_MODE,
                                 "language_code": "unknown"})
         self.ledger.record(f"Saaras ({STT_MODEL})", f"{seconds:.1f} s", cost)
         result = {"text": (body.get("transcript") or "").strip(),
