@@ -12,11 +12,14 @@ from ovat.agent.factory import build_agent, close_agent
 from ovat.config.workflow import load_workflow
 
 from sarvam_voice.ledger import ROOT, Ledger, llm_cost
-from sarvam_voice.speech import SarvamSpeech, SpeechError
+from sarvam_voice.speech import SarvamSpeech, SpeechError, spoken_language
 from sarvam_voice.tasks import TaskStore, now
 
 # Room kept under the cap for one answer: far above what a turn really uses.
 TURN_RESERVE_INR = 0.25
+
+# Said before a due reminder. Other languages get the reminder alone.
+REMINDER_INTRO = {"hi-IN": "याद दिला रही हूँ: ", "en-IN": "Reminder: "}
 
 
 class VoiceAgent:
@@ -102,7 +105,8 @@ class VoiceAgent:
             return None
         spoken = {"text": reminder["text"]}
         try:
-            audio = self.speech.speak(reminder["text"])["audio"]
+            intro = REMINDER_INTRO.get(spoken_language(reminder["text"], None), "")
+            audio = self.speech.speak(intro + reminder["text"])["audio"]
             spoken["wav"] = base64.b64encode(audio).decode()
         except (SpeechError, RuntimeError) as exc:
             spoken["problem"] = str(exc)    # still shown on the page

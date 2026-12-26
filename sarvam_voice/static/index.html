@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OVAT Voice</title>
+<link rel="icon" href="data:,">
 <style>
   :root { --bg:#f6f4ef; --ink:#1d2321; --soft:#66706b; --line:#dcd8ce;
           --card:#fff; --me:#dfeae4; --go:#0d6b50; --rec:#b8321f; }
@@ -147,7 +148,9 @@ function stop() {
 
 function play(wav) {
   player = new Audio("data:audio/wav;base64," + wav);
-  player.play().catch(() => say("The browser blocked the sound. Click the page once."));
+  player.play().catch(e => {
+    if (e.name === "NotAllowedError") say("The browser blocked the sound. Click the page once.");
+  });
 }
 
 function fill(id, items, draw) {

@@ -3,15 +3,30 @@
 A voice agent for everyday tasks that speaks Indian languages, built for the
 Sarvam Year-End Hackathon ("Stop Procrastinating" track).
 
-**Status: work in progress.** What exists today:
+**Status: work in progress.** Speak, and it gets the task done:
 
-- **Saaras** (`saaras:v4`) turns speech into text and detects the language.
-- **OVAT's agent** ([OpenVINO Agentic Toolkit](https://github.com/Lagmator22/ovat))
-  runs the conversation, with **Sarvam 105B** as its model.
-- **Bulbul** (`bulbul:v4-flash`, `bulbul:v3` for other languages) speaks the reply.
+| You say | It does |
+|---|---|
+| "मुझे आज दूध और सब्ज़ी लानी है, और बिजली का बिल भरना है।" | Splits the note into separate to-dos |
+| "मुझे कल शाम छह बजे माँ को फ़ोन करने की याद दिलाना।" | Sets a reminder and speaks it when it is due (while the page is open) |
+| "प्रिया को मैसेज लिखो कि मैं दस मिनट देर से पहुँचूँगा।" | Drafts the message. You check it and send it from WhatsApp |
+| "बिजली का बिल भर दिया है।" | Finds that to-do and ticks it off |
 
-Planned, not done yet: Sarvam-30B running locally through OpenVINO so the agent
-works offline, and tools for to-dos, reminders and Hindi messages.
+## How it works
+
+1. **Saaras** (`saaras:v4`) turns speech into text and detects the language.
+2. **[OVAT](https://github.com/Lagmator22/ovat)**, the OpenVINO Agentic Toolkit,
+   runs the agent loop with **Sarvam 105B** and calls the task tools.
+3. The tools (`sarvam_voice/tasks.py`) are a local MCP server. Tasks stay in a
+   SQLite file on your machine, and that process never gets the API key.
+4. **Bulbul** (`bulbul:v4-flash`, and `bulbul:v3` for more languages) speaks
+   the reply in the language you used.
+
+Tried from speech to spoken reply with synthetic test voices, one or more
+requests each: Hindi, English, Tamil, Telugu, Kannada, Bengali and Marathi.
+
+Next, not done yet: Sarvam-30B running locally through OpenVINO, so the agent
+works without internet.
 
 ## Run it
 
