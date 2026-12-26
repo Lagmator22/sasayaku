@@ -1,6 +1,6 @@
 # Sarvam credit log
 
-Estimated spend: **Rs 7.79** of a Rs 300 testing cap, over 173 paid calls.
+Estimated spend: **Rs 10.73** of a Rs 300 testing cap, over 202 paid calls.
 
 Costs are estimates from Sarvam's published pay-as-you-go prices, not from the billing dashboard. Cached replies are free and are not listed.
 
@@ -179,3 +179,32 @@ Costs are estimates from Sarvam's published pay-as-you-go prices, not from the b
 | 2026-12-26 19:38 | LLM (sarvam-105b) | 803 in / 828 out | 0.0287 |  |
 | 2026-12-26 19:38 | LLM (sarvam-105b) | 912 in / 138 out | 0.0126 |  |
 | 2026-12-26 19:38 | Bulbul (bulbul:v4-flash) | 75 chars | 0.1500 |  |
+| 2026-12-26 19:38 | Saaras (saaras:v4) | 4.7 s | 0.0384 |  |
+| 2026-12-26 19:38 | Saaras (saaras:v4) | 4.1 s | 0.0335 |  |
+| 2026-12-26 19:38 | LLM (sarvam-105b) | 889 in / 679 out | 0.0259 |  |
+| 2026-12-26 19:38 | Bulbul (bulbul:v4-flash) | 100 chars | 0.2000 |  |
+| 2026-12-26 19:39 | LLM (sarvam-105b) | 727 in / 128 out | 0.0105 |  |
+| 2026-12-26 19:39 | LLM (sarvam-105b) | 770 in / 97 out | 0.0101 |  |
+| 2026-12-26 19:39 | Bulbul (bulbul:v4-flash) | 36 chars | 0.0720 |  |
+| 2026-12-26 19:40 | LLM (sarvam-105b) | 735 in / 656 out | 0.0238 |  |
+| 2026-12-26 19:40 | Bulbul (bulbul:v4-flash) | 429 chars | 0.8580 |  |
+| 2026-12-26 19:40 | LLM (sarvam-105b) | 741 in / 4096 out | 0.1098 |  |
+| 2026-12-26 19:40 | LLM (sarvam-105b) | 794 in / 804 out | 0.0280 |  |
+| 2026-12-26 19:40 | LLM (sarvam-105b) | 804 in / 4096 out | 0.1104 |  |
+| 2026-12-26 19:41 | Saaras (saaras:v4) | 7.0 s | 0.0572 |  |
+| 2026-12-26 19:41 | LLM (sarvam-105b) | 946 in / 790 out | 0.0292 |  |
+| 2026-12-26 19:41 | LLM (sarvam-105b) | 274 in / 7853 out | 0.1991 | long test |
+| 2026-12-26 19:41 | Bulbul (bulbul:v4-flash) | 90 chars | 0.1800 |  |
+| 2026-12-26 19:41 | LLM (sarvam-105b) | 274 in / 4096 out | 0.1051 | long test |
+| 2026-12-26 19:41 | LLM (sarvam-105b-conversations) | 278 in / 338 out | 0.0112 | long test |
+| 2026-12-26 19:41 | Saaras (saaras:v4) | 9.2 s | 0.0751 |  |
+| 2026-12-26 19:41 | LLM (sarvam-105b) | 1004 in / 1024 out | 0.0356 |  |
+| 2026-12-26 19:41 | LLM (sarvam-105b) | 1057 in / 971 out | 0.0348 |  |
+| 2026-12-26 19:41 | Bulbul (bulbul:v4-flash) | 104 chars | 0.2080 |  |
+| 2026-12-26 19:41 | LLM (sarvam-105b) | 274 in / 8192 out | 0.2075 | long test |
+| 2026-12-26 19:42 | LLM (sarvam-105b) | 274 in / 4096 out | 0.1051 | long test |
+| 2026-12-26 19:42 | LLM (sarvam-105b-conversations) | 278 in / 230 out | 0.0085 | long test |
+| 2026-12-26 19:43 | LLM (sarvam-105b) | 1934 in / 882 out | 0.0414 |  |
+| 2026-12-26 19:43 | LLM (sarvam-105b) | 2065 in / 643 out | 0.0367 |  |
+| 2026-12-26 19:43 | LLM (sarvam-105b) | 2120 in / 847 out | 0.0424 |  |
+| 2026-12-26 19:43 | LLM (sarvam-105b) | 2382 in / 420 out | 0.0343 |  |
