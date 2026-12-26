@@ -210,3 +210,49 @@ def test_voice_agent_starts_offline_without_api_key(tmp_path, monkeypatch):
         assert local_llm.calls == 1
     finally:
         voice.close()
+
+
+def test_one_failure_does_not_keep_the_app_offline(tmp_path):
+    now = [0.0]
+    calls = []
+
+    def fails_once(request):
+        calls.append(request)
+        if len(calls) == 1:
+            raise httpx.ReadTimeout("slow", request=request)
+        return httpx.Response(200, json={"transcript": "hi", "language_code": "en-IN"})
+
+    mode = ModeState(clock=lambda: now[0])
+    speech = OfflineAwareSpeech(
+        SarvamSpeech("k", Ledger(tmp_path / "l"), None, httpx.Client(
+            transport=httpx.MockTransport(fails_once))), mode,
+        local_stt=lambda audio: {"text": "x", "language": "en-IN"})
+    assert speech.transcribe(sample_wav())["engine"] == "whisper"
+    assert speech.transcribe(sample_wav())["engine"] == "whisper"
+    assert len(calls) == 1              # not asked again right away
+    now[0] = 31
+    assert speech.transcribe(sample_wav())["engine"] == "saaras"
+    assert mode.status()["mode"] == "online"
+
+    mode.set_forced(True)
+    now[0] = 9999
+    assert mode.offline                 # forced offline never expires
+
+
+def test_the_local_model_is_not_told_to_act(tmp_path):
+    from sarvam_voice.expression import Script
+    asked = []
+
+    class Local(FakeLocalLLM):
+        def chat(self, messages, tools=None, on_token=None):
+            asked.append(messages[0]["content"])
+            return super().chat(messages, tools)
+
+    def down(request):
+        raise httpx.ConnectError("no network", request=request)
+
+    gate = Gateway("k", Ledger(tmp_path / "l"), Local, httpx.Client(
+        transport=httpx.MockTransport(down)), Script(), ModeState())
+    b"".join(gate.chat({"model": "sarvam-105b", "messages": [
+        {"role": "system", "content": "Help"}, {"role": "user", "content": "hi"}]}))
+    assert "Your voice can act" not in asked[0]

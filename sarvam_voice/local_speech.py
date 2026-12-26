@@ -6,6 +6,7 @@ import io
 import os
 import shutil
 import threading
+import time
 import wave
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -49,19 +50,33 @@ def is_offline_forced(argv: list[str] | None = None) -> bool:
         "1", "true", "yes", "on")
 
 
-class ModeState:
-    """Thread-safe online/offline mode shared across speech, gateway, and HTTP."""
+RETRY_SECONDS = 30.0
 
-    def __init__(self, forced: bool = False):
+
+class ModeState:
+    """Thread-safe online/offline mode shared across speech, gateway, and HTTP.
+
+    Forced offline stays until it is turned off. Offline because Sarvam did not
+    answer lasts RETRY_SECONDS, then the next request tries Sarvam again: one
+    slow reply must not leave the app offline for the rest of the day."""
+
+    def __init__(self, forced: bool = False, clock=time.monotonic):
         self._lock = threading.Lock()
         self._forced = bool(forced)
-        self._auto_offline = False
+        self._clock = clock
+        self._retry_at: float | None = None
         self._reason = "forced offline" if forced else ""
+
+    def _offline(self) -> bool:
+        if self._retry_at is not None and self._clock() >= self._retry_at:
+            self._retry_at = None
+            self._reason = "forced offline" if self._forced else ""
+        return self._forced or self._retry_at is not None
 
     @property
     def offline(self) -> bool:
         with self._lock:
-            return self._forced or self._auto_offline
+            return self._offline()
 
     @property
     def forced(self) -> bool:
@@ -79,18 +94,18 @@ class ModeState:
             if self._forced:
                 self._reason = "forced offline"
             else:
-                self._auto_offline = False
+                self._retry_at = None
                 self._reason = ""
 
     def mark_offline(self, reason: str) -> None:
         with self._lock:
-            self._auto_offline = True
+            self._retry_at = self._clock() + RETRY_SECONDS
             self._reason = reason
 
     def status(self, cloud_model: str = "sarvam-105b",
                local_model: str = "sarvam-30b") -> dict:
         with self._lock:
-            off = self._forced or self._auto_offline
+            off = self._offline()
             return {
                 "mode": "offline" if off else "online",
                 "forced_offline": self._forced,

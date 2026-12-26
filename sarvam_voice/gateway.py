@@ -87,9 +87,12 @@ class Gateway:
 
     def _cloud(self, body: dict, model: str) -> Iterator[bytes]:
         self.ledger.check(TURN_RESERVE_INR)
-        first = body["messages"][0]
-        if self.script is not None and first["role"] == "system":
-            first["content"] += HOW_TO_ACT
+        messages = body["messages"]
+        if self.script is not None and messages[0]["role"] == "system":
+            # A copy: if this call fails, the local model gets the original.
+            messages = [{**messages[0], "content":
+                         messages[0]["content"] + HOW_TO_ACT}, *messages[1:]]
+            body = {**body, "messages": messages}
         cleaner = Cleaner()
         asked = {k: body[k] for k in PASSED_ON if body.get(k) is not None}
         asked |= {"model": model, "stream": True,
