@@ -46,7 +46,7 @@ class VoiceAgent:
         if self.agent.last_trace["totals"].get("failed"):
             self.agent.session.truncate(before)
             raise SpeechError(answer.removeprefix("Error: "))
-        return answer
+        return answer.strip()
 
     def turn(self, audio: bytes) -> Iterator[dict]:
         """Events for the page, each sent as soon as it is ready."""

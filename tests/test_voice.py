@@ -48,7 +48,7 @@ def sarvam(tmp_path):
 def llm(tmp_path):
     """A fake OpenAI-compatible server, and a workflow pointing at it."""
     asked = []
-    replies = [["नमस्ते, ", "कैसे मदद करूँ?"]]
+    replies = [["\nनमस्ते, ", "कैसे मदद करूँ?"]]
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):
