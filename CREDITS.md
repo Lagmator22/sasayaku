@@ -1,6 +1,6 @@
 # Sarvam credit log
 
-Estimated spend: **Rs 26.61** of a Rs 300 testing cap, over 250 paid calls.
+Estimated spend: **Rs 32.25** of a Rs 300 testing cap, over 269 paid calls.
 
 Costs are estimates from Sarvam's published pay-as-you-go prices, not from the billing dashboard. Cached replies are free and are not listed.
 
@@ -256,3 +256,22 @@ Costs are estimates from Sarvam's published pay-as-you-go prices, not from the b
 | 2026-12-26 19:55 | LLM (sarvam-105b) | 768 in / 456 out | 0.0191 |  |
 | 2026-12-26 19:55 | LLM (sarvam-105b) | 846 in / 166 out | 0.0126 |  |
 | 2026-12-26 19:55 | Bulbul (latest TTS model) | 49 chars | 0.2450 | price not published, Rs 5 per 1k assumed |
+| 2026-12-26 20:04 | LLM (sarvam-105b) | 769 in / 118 out | 0.0106 |  |
+| 2026-12-26 20:04 | LLM (gemma4) | 298 in / 102 out | 0.0196 | image test |
+| 2026-12-26 20:04 | LLM (sarvam-105b) | 826 in / 242 out | 0.0143 |  |
+| 2026-12-26 20:04 | Bulbul (latest TTS model) | 53 chars | 0.2650 | price not published, Rs 5 per 1k assumed |
+| 2026-12-26 20:04 | LLM (glm5.3-flash) | 1300 in / 369 out | 0.0341 | image test |
+| 2026-12-26 20:04 | LLM (qwen38-27b) | 1032 in / 312 out | 0.0903 | image test |
+| 2026-12-26 20:05 | LLM (sarvam-105b) | 845 in / 2387 out | 0.0681 |  |
+| 2026-12-26 20:05 | Bulbul (latest TTS model) | 244 chars | 1.2200 | price not published, Rs 5 per 1k assumed |
+| 2026-12-26 20:06 | LLM (gemma4) | 1072 in / 69 out | 0.0437 |  |
+| 2026-12-26 20:06 | Bulbul (latest TTS model) | 250 chars | 1.2500 | price not published, Rs 5 per 1k assumed |
+| 2026-12-26 20:07 | LLM (gemma4) | 1072 in / 54 out | 0.0424 |  |
+| 2026-12-26 20:07 | Bulbul (latest TTS model) | 182 chars | 0.9100 | price not published, Rs 5 per 1k assumed |
+| 2026-12-26 20:08 | LLM (gemma4) | 564 in / 29 out | 0.0223 |  |
+| 2026-12-26 20:08 | Bulbul (latest TTS model) | 88 chars | 0.4400 | price not published, Rs 5 per 1k assumed |
+| 2026-12-26 20:08 | LLM (gemma4) | 564 in / 29 out | 0.0223 |  |
+| 2026-12-26 20:08 | LLM (gemma4) | 568 in / 36 out | 0.0231 |  |
+| 2026-12-26 20:08 | Bulbul (latest TTS model) | 116 chars | 0.5800 | price not published, Rs 5 per 1k assumed |
+| 2026-12-26 20:08 | LLM (gemma4) | 568 in / 36 out | 0.0231 |  |
+| 2026-12-26 20:08 | Bulbul (latest TTS model) | 114 chars | 0.5700 | price not published, Rs 5 per 1k assumed |
