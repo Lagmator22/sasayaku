@@ -2,3 +2,5 @@ ovat==1.6.0
 httpx
 python-dotenv
 pytest
+jinja2
+openvino-genai>=2026.5
