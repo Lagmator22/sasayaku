@@ -17,6 +17,7 @@ import httpx
 from sarvam_voice.agent import TURN_RESERVE_INR, with_clock
 from sarvam_voice.expression import HOW_TO_ACT, Cleaner, Script
 from sarvam_voice.ledger import ROOT, Ledger, llm_cost
+from sarvam_voice.local_speech import ModeState
 
 CLOUD, LOCAL = "sarvam-105b", "sarvam-30b"
 EYES = "gemma4"
@@ -37,11 +38,13 @@ def has_picture(messages: list[dict]) -> bool:
 class Gateway:
     def __init__(self, api_key: str, ledger: Ledger, load_local=None,
                  client: httpx.Client | None = None,
-                 script: Script | None = None):
+                 script: Script | None = None,
+                 mode: ModeState | None = None):
         self._key, self.ledger = api_key, ledger
         self._load_local = load_local or self._load
         self._local = None
         self.script = script            # set when the voice can act
+        self.mode = mode                # shared online/offline state
         self._lock = threading.Lock()       # one local answer at a time
         self.client = client or httpx.Client(timeout=httpx.Timeout(90, connect=10))
 
@@ -59,12 +62,28 @@ class Gateway:
         if body["messages"] and body["messages"][0]["role"] == "system":
             first = body["messages"][0]
             first["content"] = with_clock(first["content"] or "")
-        if body.get("model") == CLOUD:
-            return self._cloud(body, EYES if has_picture(body["messages"])
-                               else CLOUD)
         if body.get("model") == LOCAL:
             return self._here(body)
+        if body.get("model") == CLOUD:
+            if self.mode is not None and self.mode.offline:
+                return self._here(body)
+            return self._cloud_or_local(body, EYES if has_picture(body["messages"])
+                                        else CLOUD)
         raise GatewayError(f"Unknown model. Use {CLOUD} or {LOCAL}.")
+
+    def _cloud_or_local(self, body: dict, model: str) -> Iterator[bytes]:
+        """Use Sarvam's cloud API; if unreachable before streaming begins,
+        switch to offline mode and answer locally with Sarvam-30B."""
+        sent_any = False
+        try:
+            for chunk in self._cloud(body, model):
+                sent_any = True
+                yield chunk
+        except httpx.HTTPError as exc:
+            if sent_any or self.mode is None:
+                raise
+            self.mode.mark_offline(f"Could not reach Sarvam ({type(exc).__name__}).")
+            yield from self._here(body)
 
     def _cloud(self, body: dict, model: str) -> Iterator[bytes]:
         self.ledger.check(TURN_RESERVE_INR)

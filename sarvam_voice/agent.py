@@ -12,6 +12,7 @@ from ovat.agent.factory import build_agent, close_agent
 from ovat.config.workflow import load_workflow
 
 from sarvam_voice.ledger import ROOT, Ledger, llm_cost
+from sarvam_voice.local_speech import ModeState, OfflineTTSRequired
 from sarvam_voice.speech import SarvamSpeech, SpeechError, spoken_language
 from sarvam_voice.tasks import TaskStore, now
 
@@ -33,9 +34,13 @@ def with_clock(prompt: str) -> str:
 class VoiceAgent:
     def __init__(self, speech: SarvamSpeech, ledger: Ledger,
                  workflow: Path = ROOT / "workflow.yml",
-                 store: TaskStore | None = None):
+                 store: TaskStore | None = None,
+                 mode: ModeState | None = None,
+                 get_local_llm=None):
         self.speech = speech
         self.ledger = ledger
+        self.mode = mode
+        self._get_local_llm = get_local_llm
         self.config = load_workflow(str(workflow))
         self.store = store or TaskStore()
         for tool in self.config.tools:
@@ -44,6 +49,7 @@ class VoiceAgent:
                 tool.env = {**(tool.env or {}),
                             "VOICE_TASKS_DB": self.store.path}
         self.agent = build_agent(self.config)
+        self._cloud_llm = self.agent.llm
         self._used: list[str] = []
         self.agent.events.subscribe(self._note_tool)
 
@@ -58,53 +64,92 @@ class VoiceAgent:
         keep = 1 if self.config.agent.system_prompt else 0
         self.agent.session.replace(self.agent.session.snapshot()[:keep])
 
+    def _use_offline_llm(self) -> bool:
+        return bool(self.mode is not None and self.mode.offline
+                    and self._get_local_llm is not None)
+
+    def _run_llm(self, text: str, offline: bool) -> str:
+        self.agent.llm = self._get_local_llm() if offline else self._cloud_llm
+        return self.agent.run(text)
+
     def _answer(self, text: str) -> str:
-        self.ledger.check(TURN_RESERVE_INR)
+        offline = self._use_offline_llm()
+        if not offline:
+            self.ledger.check(TURN_RESERVE_INR)
         before = len(self.agent.session.snapshot())
         self._used.clear()
         first = self.agent.session.messages[0]
         first["content"] = with_clock(first["content"])
+        used_offline = offline
         try:
-            answer = self.agent.run(text)
-        except Exception:
+            answer = self._run_llm(text, offline)
+        except Exception as exc:
             self.agent.session.truncate(before)   # no half-finished turn
-            raise
+            if (not offline and self.mode is not None
+                    and self._get_local_llm is not None
+                    and self._looks_offline_error(exc)):
+                self.mode.mark_offline(f"Could not reach Sarvam ({type(exc).__name__}).")
+                used_offline = True
+                self._used.clear()
+                answer = self._run_llm(text, True)
+            else:
+                raise
         finally:
-            model = self.config.model.name
-            for turn in self.agent.last_trace.get("turns", ()):
-                sent = turn.get("prompt_tokens") or 0
-                got = turn.get("completion_tokens") or 0
-                self.ledger.record(f"LLM ({model})", f"{sent} in / {got} out",
-                                   llm_cost(model, sent, got))
+            if not used_offline:
+                model = self.config.model.name
+                for turn in self.agent.last_trace.get("turns", ()):
+                    sent = turn.get("prompt_tokens") or 0
+                    got = turn.get("completion_tokens") or 0
+                    self.ledger.record(f"LLM ({model})", f"{sent} in / {got} out",
+                                       llm_cost(model, sent, got))
         if self.agent.last_trace["totals"].get("failed"):
             self.agent.session.truncate(before)
             raise SpeechError(answer.removeprefix("Error: "))
         return answer.strip()
+
+    @staticmethod
+    def _looks_offline_error(exc: Exception) -> bool:
+        name = type(exc).__name__
+        text = str(exc).lower()
+        return ("Connection" in name or "Timeout" in name
+                or "connect" in text or "name or service not known" in text
+                or "getaddrinfo" in text or "network" in text)
 
     def turn(self, audio: bytes) -> Iterator[dict]:
         """Events for the page, each sent as soon as it is ready."""
         started = time.monotonic()
         heard = self.speech.transcribe(audio)
         stt_s = time.monotonic() - started
+        mode_name = "offline" if (self.mode and self.mode.offline) else "online"
         yield {"type": "heard", "text": heard["text"],
                "language": heard["language"], "seconds": round(stt_s, 2),
-               "cached": heard["cached"]}
+               "cached": heard["cached"],
+               "engine": heard.get("engine", "saaras"), "mode": mode_name}
         if not heard["text"]:
             yield {"type": "error", "message": "I did not hear any words."}
             return
 
         mark = time.monotonic()
         answer = self._answer(heard["text"])
+        mode_name = "offline" if (self.mode and self.mode.offline) else "online"
         yield {"type": "answer", "text": answer, "tools": list(self._used),
-               "seconds": round(time.monotonic() - mark, 2)}
+               "seconds": round(time.monotonic() - mark, 2),
+               "mode": mode_name}
 
         mark = time.monotonic()
-        spoken = self.speech.speak(answer, heard["language"])
-        yield {"type": "audio", "wav": base64.b64encode(spoken["audio"]).decode(),
-               "language": spoken["language"],
-               "seconds": round(time.monotonic() - mark, 2)}
+        try:
+            spoken = self.speech.speak(answer, heard["language"])
+            yield {"type": "audio", "wav": base64.b64encode(spoken["audio"]).decode(),
+                   "language": spoken["language"],
+                   "seconds": round(time.monotonic() - mark, 2)}
+        except OfflineTTSRequired as local_tts:
+            yield {"type": "audio_local", "text": local_tts.text,
+                   "language": local_tts.language,
+                   "seconds": round(time.monotonic() - mark, 2)}
+        mode_name = "offline" if (self.mode and self.mode.offline) else "online"
         yield {"type": "done", "seconds": round(time.monotonic() - started, 2),
-               "spent": round(self.ledger.spent(), 2), "cap": self.ledger.cap}
+               "spent": round(self.ledger.spent(), 2), "cap": self.ledger.cap,
+               "mode": mode_name}
 
     def remind(self, reminder_id: int) -> dict | None:
         """A due reminder, spoken. None if it was already given."""
@@ -116,6 +161,9 @@ class VoiceAgent:
             intro = REMINDER_INTRO.get(spoken_language(reminder["text"], None), "")
             audio = self.speech.speak(intro + reminder["text"])["audio"]
             spoken["wav"] = base64.b64encode(audio).decode()
+        except OfflineTTSRequired as local_tts:
+            spoken["offline"] = True
+            spoken["language"] = local_tts.language
         except (SpeechError, RuntimeError) as exc:
             spoken["problem"] = str(exc)    # still shown on the page
         return spoken

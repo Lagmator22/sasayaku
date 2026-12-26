@@ -15,6 +15,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from sarvam_voice.ledger import ROOT, BudgetExceeded, Ledger
+from sarvam_voice.local_speech import (ModeState, OfflineAwareSpeech,
+                                       OfflineTTSRequired, is_offline_forced)
 from sarvam_voice.speech import SarvamSpeech, SpeechError, early_voice
 
 PORT = int(os.environ.get("VOICE_PORT", 8791))
@@ -23,8 +25,9 @@ PAGE = Path(__file__).parent / "static" / "index.html"
 LOCAL_HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
 
 
-def make_handler(voice, gateway):
+def make_handler(voice, gateway, mode: ModeState | None = None):
     one_turn = threading.Lock()     # one conversation, one turn at a time
+    state = mode or getattr(gateway, "mode", None) or ModeState()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -52,9 +55,14 @@ def make_handler(voice, gateway):
             if self.path == "/":
                 self._reply(200, PAGE.read_bytes(), "text/html; charset=utf-8")
             elif self.path == "/api/status":
-                self._json(200, {"model": voice.config.model.name,
-                                 "spent": round(voice.ledger.spent(), 2),
-                                 "cap": voice.ledger.cap})
+                cloud_model = getattr(getattr(voice, "config", None), "model", None)
+                model_name = cloud_model.name if cloud_model else "sarvam-105b"
+                self._json(200, {
+                    "model": "sarvam-30b" if state.offline else model_name,
+                    "spent": round(voice.ledger.spent(), 2),
+                    "cap": voice.ledger.cap,
+                    **state.status(cloud_model=model_name),
+                })
             elif self.path == "/v3/models":
                 self._json(200, {"object": "list", "data": [
                     {"id": m, "object": "model"} for m in gateway.models()]})
@@ -116,6 +124,12 @@ def make_handler(voice, gateway):
                     self.wfile.flush()
             except ConnectionError:
                 pass                        # interrupted: stop paying attention
+            except OfflineTTSRequired as local_tts:
+                if not started:
+                    self.send_response(204)
+                    self.send_header("X-Voice-Mode", "offline")
+                    self.send_header("X-Voice-Language", local_tts.language)
+                    self.end_headers()
             except (SpeechError, BudgetExceeded) as exc:
                 if not started:
                     self._json(400, {"message": str(exc)})
@@ -129,6 +143,10 @@ def make_handler(voice, gateway):
                 size = int(self.headers.get("Content-Length", 0))
             except ValueError:
                 size = 0
+            if self.path == "/api/mode":
+                body = json.loads(self.rfile.read(size) or b"{}")
+                state.set_forced(bool(body.get("offline")))
+                return self._json(200, state.status())
             if self.path == "/api/reset":
                 with one_turn:
                     voice.reset()
@@ -173,20 +191,35 @@ def make_handler(voice, gateway):
 
 def main() -> None:
     load_dotenv(ROOT / ".env")
+    forced_offline = is_offline_forced(sys.argv[1:])
     key = os.environ.get("SARVAM_API_KEY", "").strip()
-    if not key:
-        sys.exit("No SARVAM_API_KEY. Run: python scripts/set_key.py")
+    if not key and not forced_offline:
+        sys.exit("No SARVAM_API_KEY. Run: python scripts/set_key.py "
+                 "(or start with --offline / SARVAM_OFFLINE=1)")
     from sarvam_voice.agent import VoiceAgent
     from sarvam_voice.gateway import Gateway
     ledger = Ledger()
-    voice = VoiceAgent(SarvamSpeech(key, ledger), ledger)
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), make_handler(
-        voice, Gateway(key, ledger, script=voice.speech.script
-                       if early_voice() else None)))
+    mode = ModeState(forced=forced_offline)
+    online_speech = SarvamSpeech(key, ledger) if key else None
+    speech = OfflineAwareSpeech(online_speech, mode)
+    gate = Gateway(key, ledger, script=speech.script
+                   if (online_speech and early_voice()) else None,
+                   mode=mode)
+
+    def get_local_llm():
+        with gate._lock:
+            if gate._local is None:
+                gate._local = gate._load_local()
+            return gate._local
+
+    voice = VoiceAgent(speech, ledger, mode=mode, get_local_llm=get_local_llm)
+    server = ThreadingHTTPServer(("127.0.0.1", PORT),
+                                 make_handler(voice, gate, mode=mode))
     if "--until-eof" in sys.argv:       # stop when the SSH session goes away
         threading.Thread(target=lambda: (sys.stdin.read(), server.shutdown()),
                          daemon=True).start()
-    print(f"Voice agent ready: http://localhost:{PORT}  "
+    tag = "OFFLINE (Whisper + Sarvam-30B)" if mode.offline else "online"
+    print(f"Voice agent ready [{tag}]: http://localhost:{PORT}  "
           f"(Rs {ledger.spent():.2f} of {ledger.cap:.0f} used)", flush=True)
     try:
         server.serve_forever()

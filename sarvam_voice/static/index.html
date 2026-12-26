@@ -20,8 +20,12 @@
            border-bottom:1px solid var(--line); }
   h1 { font-size:20px; margin:0; }
   #model { color:var(--soft); font-size:15px; }
-  #reset { margin-left:auto; background:none; border:0; color:var(--soft);
+  #mode-badge { font-size:13px; padding:3px 10px; border-radius:999px;
+                border:1px solid var(--line); color:var(--soft); }
+  #mode-badge.offline { border-color:var(--rec); color:var(--rec); font-weight:600; }
+  #offline-toggle, #reset { background:none; border:0; color:var(--soft);
            font:inherit; font-size:15px; cursor:pointer; text-decoration:underline; }
+  #offline-toggle { margin-left:auto; }
   #body { flex:1; min-height:0; width:100%; max-width:1080px; margin:0 auto;
           display:grid; grid-template-columns:1fr 340px; }
   aside { overflow-y:auto; padding:24px; border-left:1px solid var(--line); }
@@ -56,7 +60,8 @@
 </head>
 <body>
 <header>
-  <h1>OVAT Voice</h1><span id="model"></span>
+  <h1>Sasayaku</h1><span id="model"></span><span id="mode-badge">Online</span>
+  <button id="offline-toggle">Force offline</button>
   <button id="reset">New conversation</button>
 </header>
 <div id="body">
@@ -211,19 +216,45 @@ async function showTasks() {
   }
 }
 
+function showMode(s) {
+  const off = s.mode === "offline";
+  $("model").textContent = s.llm || s.model || "";
+  $("mode-badge").textContent = off ? "OFFLINE · Whisper + Sarvam-30B" : "Online · Sarvam API";
+  $("mode-badge").classList.toggle("offline", off);
+  $("offline-toggle").textContent = s.forced_offline ? "Use online" : "Force offline";
+  $("offline-toggle").dataset.forced = s.forced_offline ? "1" : "0";
+}
+
+function speakLocal(text, lang) {
+  if (!("speechSynthesis" in window) || !text) return;
+  const u = new SpeechSynthesisUtterance(text);
+  if (lang) u.lang = lang;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
 const EVENTS = {
   heard(e) {
-    if (e.text) add(e.text, "me", `Saaras · ${e.language || "?"} · ${e.seconds}s${e.cached ? " · cached" : ""}`);
+    const src = e.engine === "whisper" ? "Whisper (offline)" : "Saaras";
+    if (e.text) add(e.text, "me", `${src} · ${e.language || "?"} · ${e.seconds}s${e.cached ? " · cached" : ""}`);
+    if (e.mode === "offline") fetch("/api/status").then(r => r.json()).then(showMode);
     say("Thinking");
   },
   answer(e) {
     const tools = e.tools.length ? ` · did: ${e.tools.join(", ").replaceAll("_", " ")}` : "";
     add(e.text, "agent", `${$("model").textContent} · ${e.seconds}s${tools}`);
-    say("Preparing speech");
+    say(e.mode === "offline" ? "Speaking locally" : "Preparing speech");
     showTasks();
   },
   audio(e) { play(e.wav); },
-  done(e) { say(`${e.seconds}s in total · Rs ${e.spent} of ${e.cap} used`); },
+  audio_local(e) { speakLocal(e.text, e.language); },
+  done(e) {
+    const note = e.mode === "offline"
+      ? `${e.seconds}s in total · offline (Rs 0)`
+      : `${e.seconds}s in total · Rs ${e.spent} of ${e.cap} used`;
+    say(note);
+    fetch("/api/status").then(r => r.json()).then(showMode);
+  },
   error(e) { add(e.message, "error"); say("Ready"); },
 };
 
@@ -253,6 +284,13 @@ function toggle() {
 }
 
 $("talk").onclick = toggle;
+$("offline-toggle").onclick = async () => {
+  const next = $("offline-toggle").dataset.forced !== "1";
+  await fetch("/api/mode", { method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" },
+                             body: JSON.stringify({ offline: next }) });
+  const s = await (await fetch("/api/status")).json();
+  showMode(s);
+};
 $("reset").onclick = async () => {
   await fetch("/api/reset", { method: "POST", headers: HEADERS });
   document.querySelectorAll(".turn").forEach(t => t.remove());
@@ -263,7 +301,7 @@ addEventListener("keydown", e => {
 });
 showTasks();
 setInterval(showTasks, 5000);
-fetch("/api/status").then(r => r.json()).then(s => { $("model").textContent = s.model; });
+fetch("/api/status").then(r => r.json()).then(showMode);
 </script>
 </body>
 </html>

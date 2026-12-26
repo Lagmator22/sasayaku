@@ -21,11 +21,25 @@ from queue import Queue
 import httpx
 import numpy as np
 
+from sarvam_voice.local_speech import (has_mac_say, is_offline_forced,
+                                       mac_say_command)
 from sarvam_voice.speech import STREAM_RATE
 
 SERVER = os.environ.get("SARVAM_VOICE_SERVER", "http://localhost:8791")
 RATE = 16000
 client = httpx.Client(base_url=SERVER, headers={"X-Voice-Agent": "1"}, timeout=60)
+_state = {"offline": is_offline_forced(), "heard": None}
+
+
+def refresh_mode() -> bool:
+    """Sync local mode flag from the voice server's /api/status."""
+    try:
+        r = client.get("/api/status", timeout=5)
+        if r.status_code == 200:
+            _state["offline"] = (r.json().get("mode") == "offline") or _state["offline"]
+    except httpx.HTTPError:
+        pass
+    return _state["offline"]
 
 
 def to_wav(audio: np.ndarray) -> bytes:
@@ -60,21 +74,33 @@ def use_saaras() -> None:
             return "", []
         reply = client.post("/api/listen", content=to_wav(audio[:RATE * 29]))
         reply.raise_for_status()
-        return reply.json()["text"], []
+        body = reply.json()
+        if body.get("mode") == "offline":
+            _state["offline"] = True
+        if body.get("language"):
+            _state["heard"] = body["language"]
+        return body["text"], []
 
     voice.VoiceManager.__init__ = init
     voice.VoiceManager._decode = decode
 
 
 def say_where_the_model_runs() -> None:
-    """OVAT shows the workflow's device, which is wrong for a remote model."""
+    """OVAT shows the workflow's device, which is wrong for a remote model,
+    and also shows clearly whether online or offline mode is active."""
     from ovat.agentic import session
     describe = session.describe_agent
 
     def labelled(*args, **kwargs):
         info = describe(*args, **kwargs)
-        info["device"] = {"sarvam-105b": "Sarvam cloud",
-                          "sarvam-30b": "AI PC GPU"}.get(info["model"], info["device"])
+        if refresh_mode():
+            info["device"] = "OFFLINE · AI PC GPU (Whisper + Sarvam-30B + Mac say)"
+            info["model"] = "sarvam-30b"
+        else:
+            info["device"] = {
+                "sarvam-105b": "Online · Sarvam cloud (Saaras + Bulbul)",
+                "sarvam-30b": "Hybrid · AI PC GPU + Sarvam speech",
+            }.get(info["model"], info["device"])
         return info
 
     session.describe_agent = labelled
@@ -123,11 +149,12 @@ class BulbulNarrator:
 
     def on_turn_start(self, user_message: str) -> None:
         self.cancel()
-        # Started while the model thinks, so it is ready when the reply is.
-        self._player = subprocess.Popen(
-            [sys.executable, "-c", PLAYER, str(STREAM_RATE)],
-            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL)
+        if not _state["offline"]:
+            # Started while the model thinks, so it is ready when the reply is.
+            self._player = subprocess.Popen(
+                [sys.executable, "-c", PLAYER, str(STREAM_RATE)],
+                stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL)
 
     def on_user_message(self, message_id: str) -> None:
         pass
@@ -143,30 +170,61 @@ class BulbulNarrator:
 
     def on_turn_end(self) -> None:
         text, self._text = self._text.strip(), ""
-        if text and self._player is not None:
-            threading.Thread(target=self._say, args=(text, self._player),
+        if not text:
+            self.cancel()
+            return
+        if _state["offline"] or self._player is None:
+            self.cancel()
+            threading.Thread(target=self._say_local, args=(text,),
                              daemon=True).start()
         else:
-            self.cancel()
+            threading.Thread(target=self._say, args=(text, self._player),
+                             daemon=True).start()
 
-    def _fetch(self, text: str, player: subprocess.Popen, sound: Queue) -> None:
+    def _say_local(self, text: str) -> None:
+        """Speak offline using macOS built-in `say` (Lekha for Hindi, Vani for Tamil)."""
+        cmd = mac_say_command(text, _state.get("heard"))
+        if not cmd or not has_mac_say():
+            return
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+        self._player = proc
+        self._set(self._states.SPEAKING)
+        try:
+            proc.wait()
+        finally:
+            if proc is self._player:
+                self._player = None
+                self._set(self._states.IDLE)
+
+    def _fetch(self, text: str, player: subprocess.Popen, sound: Queue,
+               fallback: list[bool]) -> None:
         """Takes the sound as fast as it comes. A long reply is ready minutes
         before it has been said, and Sarvam would not wait for the speaker."""
         try:
-            with client.stream("POST", "/api/speak", json={"text": text}) as reply:
+            with client.stream("POST", "/api/speak", json={
+                    "text": text, "heard": _state.get("heard")}) as reply:
+                if reply.status_code == 204 or reply.headers.get("X-Voice-Mode") == "offline":
+                    _state["offline"] = True
+                    fallback.append(True)
+                    return
                 if reply.status_code == 200:
                     for piece in reply.iter_bytes():
                         if player.poll() is not None:
                             break           # interrupted
                         sound.put(piece)
+                else:
+                    fallback.append(True)
         except httpx.HTTPError:
-            pass                            # the reply is still on the screen
+            _state["offline"] = True
+            fallback.append(True)
         finally:
             sound.put(None)
 
     def _say(self, text: str, player: subprocess.Popen) -> None:
         sound: Queue = Queue()
-        threading.Thread(target=self._fetch, args=(text, player, sound),
+        fallback: list[bool] = []
+        threading.Thread(target=self._fetch, args=(text, player, sound, fallback),
                          daemon=True).start()
         try:
             while (piece := sound.get()) is not None:
@@ -182,6 +240,8 @@ class BulbulNarrator:
             if player is self._player:
                 self._player = None
                 self._set(self._states.IDLE)
+        if fallback:
+            self._say_local(text)
 
     def cancel(self) -> None:
         self._text = ""
@@ -208,8 +268,17 @@ class BulbulNarrator:
 
 def main() -> None:
     root = Path(__file__).resolve().parent.parent
+    args = [a for a in sys.argv[1:] if a != "--offline"]
+    forced = is_offline_forced(sys.argv[1:])
+    if forced:
+        _state["offline"] = True
     try:
-        client.get("/api/status").raise_for_status()
+        status = client.get("/api/status")
+        status.raise_for_status()
+        if forced:
+            client.post("/api/mode", json={"offline": True}).raise_for_status()
+        elif status.json().get("mode") == "offline":
+            _state["offline"] = True
     except httpx.HTTPError:
         sys.exit(f"The voice server is not answering at {SERVER}. "
                  f"Start both with scripts/ovat.sh")
@@ -221,7 +290,8 @@ def main() -> None:
     from ovat.tui import agent_app
     agent_app._noop_narrator_manager = BulbulNarrator
     from ovat.cli.main import app
-    app(["agent", *(sys.argv[1:] or ["workflow-terminal.yml"])])
+    default_wf = "workflow-offline.yml" if _state["offline"] else "workflow-terminal.yml"
+    app(["agent", *(args or [default_wf])])
 
 
 if __name__ == "__main__":
