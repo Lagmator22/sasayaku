@@ -82,6 +82,16 @@ def _shorten(text: str, limit: int = MAX_CHARS) -> str:
     return cut[:end + 1] if end > 0 else cut
 
 
+def in_pieces(text: str, limit: int = MAX_CHARS) -> list[str]:
+    """`text` in parts Bulbul accepts, cut where a sentence ends."""
+    pieces = []
+    while len(text) > limit:
+        piece = _shorten(text, limit)
+        pieces.append(piece.strip())
+        text = text[len(piece):].strip()
+    return [*pieces, text] if text else pieces
+
+
 class SarvamSpeech:
     def __init__(self, api_key: str, ledger: Ledger,
                  cache_dir: Path | None = ROOT / ".cache",
@@ -142,7 +152,7 @@ class SarvamSpeech:
     @staticmethod
     def _voice(text: str, heard: str | None) -> tuple[str, str, str, str]:
         """(what to say, language, model, speaker)."""
-        text = _shorten(speakable(text))
+        text = speakable(text)
         if not text:
             raise SpeechError("There is nothing to say.")
         language = spoken_language(text, heard)
@@ -151,8 +161,14 @@ class SarvamSpeech:
         return text, language, *VOICES.get(language, FALLBACK_VOICE)
 
     def stream(self, text: str, heard: str | None = None) -> Iterator[bytes]:
-        """Raw sound (STREAM_RATE), each piece as soon as Bulbul has it."""
+        """Raw sound (STREAM_RATE), each piece as soon as Bulbul has it.
+        Any length: long text is several requests, one after the other."""
         text, language, model, speaker = self._voice(text, heard)
+        for part in in_pieces(text):
+            yield from self._stream(part, language, model, speaker)
+
+    def _stream(self, text: str, language: str, model: str,
+                speaker: str) -> Iterator[bytes]:
         cache = self._cache_file("stream", model, speaker, language, text)
         if cache and cache.exists():
             yield cache.read_bytes()
@@ -182,6 +198,7 @@ class SarvamSpeech:
     def speak(self, text: str, heard: str | None = None) -> dict:
         """{"audio" (WAV bytes), "language", "model", "cached"}."""
         text, language, model, speaker = self._voice(text, heard)
+        text = _shorten(text)           # one request; `stream` has no limit
         meta = {"language": language, "model": model}
         cache = self._cache_file("tts", model, speaker, language, text)
         if cache and cache.exists():

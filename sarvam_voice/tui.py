@@ -16,6 +16,7 @@ import sys
 import threading
 import wave
 from pathlib import Path
+from queue import Queue
 
 import httpx
 import numpy as np
@@ -148,19 +149,35 @@ class BulbulNarrator:
         else:
             self.cancel()
 
-    def _say(self, text: str, player: subprocess.Popen) -> None:
+    def _fetch(self, text: str, player: subprocess.Popen, sound: Queue) -> None:
+        """Takes the sound as fast as it comes. A long reply is ready minutes
+        before it has been said, and Sarvam would not wait for the speaker."""
         try:
             with client.stream("POST", "/api/speak", json={"text": text}) as reply:
                 if reply.status_code == 200:
                     for piece in reply.iter_bytes():
-                        if not self.is_playing and player is self._player:
-                            self._set(self._states.SPEAKING)
-                        player.stdin.write(piece)
-                        player.stdin.flush()
+                        if player.poll() is not None:
+                            break           # interrupted
+                        sound.put(piece)
+        except httpx.HTTPError:
+            pass                            # the reply is still on the screen
+        finally:
+            sound.put(None)
+
+    def _say(self, text: str, player: subprocess.Popen) -> None:
+        sound: Queue = Queue()
+        threading.Thread(target=self._fetch, args=(text, player, sound),
+                         daemon=True).start()
+        try:
+            while (piece := sound.get()) is not None:
+                if not self.is_playing and player is self._player:
+                    self._set(self._states.SPEAKING)
+                player.stdin.write(piece)
+                player.stdin.flush()
             player.stdin.close()
             player.wait()
-        except (httpx.HTTPError, OSError, ValueError):
-            player.kill()           # interrupted; the reply is on the screen
+        except (OSError, ValueError):
+            player.kill()                   # interrupted
         finally:
             if player is self._player:
                 self._player = None

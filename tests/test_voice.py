@@ -14,8 +14,8 @@ import pytest
 from sarvam_voice.agent import VoiceAgent
 from sarvam_voice.ledger import BudgetExceeded, Ledger, render, stt_cost
 from sarvam_voice.tasks import TaskStore, now, set_reminder
-from sarvam_voice.speech import (SarvamSpeech, SpeechError, speakable,
-                                 spoken_language)
+from sarvam_voice.speech import (SarvamSpeech, SpeechError, in_pieces,
+                                 speakable, spoken_language)
 
 
 def wav(seconds=1.0):
@@ -209,6 +209,16 @@ def test_streamed_speech_is_paid_for_once(sarvam):
     assert first == b"\1\0" * 500 == b"".join(speech.stream("नमस्ते"))
     assert len(seen) == len(ledger.entries()) == 1
     assert json.loads(seen[0].content)["output_audio_codec"] == "linear16"
+
+
+def test_long_text_is_all_said_in_parts_that_end_at_sentences(sarvam):
+    speech, _, seen = sarvam
+    text = " ".join(f"यह वाक्य नंबर {n} है।" for n in range(400))
+    parts = in_pieces(text)
+    assert " ".join(parts) == text and max(map(len, parts)) <= 2500
+    assert all(part.endswith("।") for part in parts)
+    b"".join(speech.stream(text))
+    assert [json.loads(r.content)["text"] for r in seen] == parts
 
 
 def test_nothing_is_sent_past_the_cap(sarvam):
