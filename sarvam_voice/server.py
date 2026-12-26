@@ -15,7 +15,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from sarvam_voice.ledger import ROOT, BudgetExceeded, Ledger
-from sarvam_voice.speech import SarvamSpeech, SpeechError
+from sarvam_voice.speech import SarvamSpeech, SpeechError, early_voice
 
 PORT = int(os.environ.get("VOICE_PORT", 8791))
 MAX_BODY = 2_000_000        # 30 s of 16 kHz mono WAV is under 1 MB
@@ -181,7 +181,8 @@ def main() -> None:
     ledger = Ledger()
     voice = VoiceAgent(SarvamSpeech(key, ledger), ledger)
     server = ThreadingHTTPServer(("127.0.0.1", PORT), make_handler(
-        voice, Gateway(key, ledger)))
+        voice, Gateway(key, ledger, script=voice.speech.script
+                       if early_voice() else None)))
     if "--until-eof" in sys.argv:       # stop when the SSH session goes away
         threading.Thread(target=lambda: (sys.stdin.read(), server.shutdown()),
                          daemon=True).start()

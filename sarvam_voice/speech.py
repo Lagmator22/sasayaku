@@ -12,6 +12,7 @@ from pathlib import Path
 
 import httpx
 
+from sarvam_voice.expression import Script, clean
 from sarvam_voice.ledger import (ROOT, TTS_PER_1K_CHARS, Ledger, stt_cost,
                                  tts_cost)
 
@@ -88,6 +89,11 @@ def _shorten(text: str, limit: int = MAX_CHARS) -> str:
     return cut[:end + 1] if end > 0 else cut
 
 
+def early_voice() -> list[str] | None:
+    parts = [x.strip() for x in os.environ.get(EARLY, "").split(",")]
+    return parts if len(parts) == 3 else None
+
+
 def in_pieces(text: str, limit: int = MAX_CHARS) -> list[str]:
     """`text` in parts Bulbul accepts, cut where a sentence ends."""
     pieces = []
@@ -105,6 +111,7 @@ class SarvamSpeech:
         self._headers = {"api-subscription-key": api_key}
         self.ledger = ledger
         self.cache_dir = cache_dir
+        self.script = Script()
         self.client = client or httpx.Client(timeout=60)
 
     def _cache_file(self, *parts: bytes | str) -> Path | None:
@@ -155,18 +162,17 @@ class SarvamSpeech:
                              encoding="utf-8")
         return {**result, "cached": False}
 
-    @staticmethod
-    def _voice(text: str, heard: str | None) -> tuple[str, str, str, str]:
+    def _voice(self, text: str, heard: str | None) -> tuple[str, str, str, str]:
         """(what to say, language, model, speaker)."""
-        text = speakable(text)
+        marked, text = speakable(self.script.acted(text)), speakable(clean(text))
         if not text:
             raise SpeechError("There is nothing to say.")
         language = spoken_language(text, heard)
         if language not in TTS_LANGUAGES:
             language = "en-IN"
-        early = [x.strip() for x in os.environ.get(EARLY, "").split(",")]
-        if len(early) == 3 and language in VOICES:
-            return text, language, early[0], early[1 if language == "hi-IN" else 2]
+        early = early_voice()
+        if early and language in VOICES:
+            return marked, language, early[0], early[1 if language == "hi-IN" else 2]
         return text, language, *VOICES.get(language, FALLBACK_VOICE)
 
     def stream(self, text: str, heard: str | None = None) -> Iterator[bytes]:

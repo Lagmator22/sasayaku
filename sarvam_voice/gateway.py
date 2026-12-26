@@ -15,6 +15,7 @@ from collections.abc import Iterator
 import httpx
 
 from sarvam_voice.agent import TURN_RESERVE_INR, with_clock
+from sarvam_voice.expression import HOW_TO_ACT, Cleaner, Script
 from sarvam_voice.ledger import ROOT, Ledger, llm_cost
 
 CLOUD, LOCAL = "sarvam-105b", "sarvam-30b"
@@ -35,10 +36,12 @@ def has_picture(messages: list[dict]) -> bool:
 
 class Gateway:
     def __init__(self, api_key: str, ledger: Ledger, load_local=None,
-                 client: httpx.Client | None = None):
+                 client: httpx.Client | None = None,
+                 script: Script | None = None):
         self._key, self.ledger = api_key, ledger
         self._load_local = load_local or self._load
         self._local = None
+        self.script = script            # set when the voice can act
         self._lock = threading.Lock()       # one local answer at a time
         self.client = client or httpx.Client(timeout=httpx.Timeout(90, connect=10))
 
@@ -65,6 +68,10 @@ class Gateway:
 
     def _cloud(self, body: dict, model: str) -> Iterator[bytes]:
         self.ledger.check(TURN_RESERVE_INR)
+        first = body["messages"][0]
+        if self.script is not None and first["role"] == "system":
+            first["content"] += HOW_TO_ACT
+        cleaner = Cleaner()
         asked = {k: body[k] for k in PASSED_ON if body.get(k) is not None}
         asked |= {"model": model, "stream": True,
                   "stream_options": {"include_usage": True}}
@@ -81,12 +88,30 @@ class Gateway:
                         continue
                     if '"usage"' in line:
                         usage = json.loads(line[5:]).get("usage") or usage
+                    if self.script is not None:
+                        line = self._cleaned(line, cleaner)
                     yield line.encode() + b"\n\n"
             finally:
+                if self.script is not None:
+                    self.script.remember(cleaner.marked)
                 if usage:
                     sent, got = usage["prompt_tokens"], usage["completion_tokens"]
                     self.ledger.record(f"LLM ({model})", f"{sent} in / {got} out",
                                        llm_cost(model, sent, got))
+
+    @staticmethod
+    def _cleaned(line: str, cleaner: Cleaner) -> str:
+        if line.strip() == "data: [DONE]":
+            return line
+        chunk = json.loads(line[5:])
+        for choice in chunk.get("choices") or ():
+            delta = choice.setdefault("delta", {})
+            text = cleaner.feed(delta.get("content") or "")
+            if choice.get("finish_reason"):
+                text += cleaner.rest()
+            if text or delta.get("content"):
+                delta["content"] = text
+        return "data: " + json.dumps(chunk, ensure_ascii=False)
 
     def _here(self, body: dict) -> Iterator[bytes]:
         with self._lock:
