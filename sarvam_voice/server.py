@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 from sarvam_voice.ledger import ROOT, BudgetExceeded, Ledger
 from sarvam_voice.speech import SarvamSpeech, SpeechError
 
-PORT = 8791
+PORT = int(os.environ.get("VOICE_PORT", 8791))
 MAX_BODY = 2_000_000        # 30 s of 16 kHz mono WAV is under 1 MB
 PAGE = Path(__file__).parent / "static" / "index.html"
 LOCAL_HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
