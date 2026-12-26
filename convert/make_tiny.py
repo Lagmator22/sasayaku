@@ -11,7 +11,9 @@ from huggingface_hub import snapshot_download
 from transformers import AutoConfig, AutoModelForCausalLM
 
 out = Path(sys.argv[1])
-code = snapshot_download("sarvamai/sarvam-30b", allow_patterns=[
+# This runs code from the Hub, so it is pinned to the revision that was read.
+REVISION = "c4565384b0c451d85d6edc1ec799d960210f97b7"
+code = snapshot_download("sarvamai/sarvam-30b", revision=REVISION, allow_patterns=[
     "*.py", "config.json", "generation_config.json", "token*.json",
     "special_tokens_map.json", "chat_template.jinja"])
 config = AutoConfig.from_pretrained(code, trust_remote_code=True)

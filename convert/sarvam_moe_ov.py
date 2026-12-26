@@ -26,6 +26,7 @@ import torch
 from safetensors import safe_open
 from safetensors.torch import save_file
 
+REVISION = "c4565384b0c451d85d6edc1ec799d960210f97b7"   # of sarvamai/sarvam-30b
 SIDE_FILES = ("config.json", "generation_config.json", "tokenizer.json",
               "tokenizer_config.json", "special_tokens_map.json",
               "chat_template.jinja")
@@ -63,7 +64,8 @@ def prepare(source: str, out: Path) -> None:
         if local:
             return local / name
         from huggingface_hub import hf_hub_download
-        return Path(hf_hub_download(source, name, local_dir=out / "download"))
+        return Path(hf_hub_download(source, name, revision=REVISION,
+                                    local_dir=out / "download"))
 
     for name in SIDE_FILES:
         try:
@@ -234,7 +236,91 @@ def load_model(prepared: Path):
     return model.eval()
 
 
-def export(prepared: Path, out: Path, weights: str, group_size: int) -> None:
+PROMPTS = ("भारत की राजधानी क्या है? एक वाक्य में बताइए।",
+           "Write one short sentence reminding me to pay the electricity bill.",
+           "தண்ணீர் குடிக்க எனக்கு ஒரு வரியில் நினைவூட்டு.")
+
+
+def reference(prepared: Path, out: Path, tokens: int) -> None:
+    """What the original bf16 weights answer, to compare the 4-bit IR with."""
+    from transformers import AutoTokenizer
+    from transformers.models.glm4_moe import modeling_glm4_moe as glm
+
+    def only_chosen_experts(self, x, chosen, weights):
+        """Reads just the experts in use, so the rest stay on disk."""
+        out = torch.zeros_like(x)
+        for expert in chosen.unique().tolist():
+            token, slot = torch.where(chosen == expert)
+            y = x[token]
+            y = self.act_fn(y @ self.ov_gate_proj[expert].T) * (y @ self.ov_up_proj[expert].T)
+            y = (y @ self.down_proj[expert].T) * weights[token, slot, None]
+            out.index_add_(0, token, y.to(out.dtype))
+        return out
+
+    register()
+    glm.Glm4MoeExperts.forward = only_chosen_experts
+    model = load_model(prepared)
+    known = prepared / "reference_ids.pt"       # the tiny check's input
+    if known.exists():
+        ids = torch.load(known)
+        with torch.no_grad():
+            torch.save(model(input_ids=ids, use_cache=False).logits.float(), out)
+        return
+    tokenizer = AutoTokenizer.from_pretrained(prepared)
+    results = []
+    for prompt in PROMPTS:
+        text = tokenizer.apply_chat_template(
+            [{"role": "user", "content": prompt}], tokenize=False,
+            add_generation_prompt=True, enable_thinking=False)
+        ids = tokenizer(text, return_tensors="pt", add_special_tokens=False).input_ids
+        with torch.no_grad():
+            full = model.generate(ids, attention_mask=torch.ones_like(ids),
+                                  max_new_tokens=tokens, do_sample=False,
+                                  eos_token_id=26, pad_token_id=0)
+            logits = model(input_ids=full, use_cache=False).logits.float()
+        answer = tokenizer.decode(full[0, ids.shape[1]:], skip_special_tokens=True)
+        print(f"ORIGINAL {prompt}\n      -> {answer}", flush=True)
+        results.append({"prompt": prompt, "text": text, "ids": full,
+                        "prompt_length": ids.shape[1], "answer": answer,
+                        "logits": logits.half()})
+    torch.save(results, out)
+
+
+def compare(ir: Path, saved: Path, device: str) -> None:
+    """The IR on the original's own token sequences, and its own answers."""
+    import numpy as np
+    import openvino as ov
+    import openvino_genai
+    results = torch.load(saved)
+    compiled = ov.Core().compile_model(ir / "openvino_model.xml", device)
+    request = compiled.create_infer_request()
+    names = {n for i in compiled.inputs for n in i.names}
+    same = total = 0
+    for item in results:
+        ids = item["ids"].numpy()
+        request.reset_state()
+        feed = {"input_ids": ids, "attention_mask": np.ones_like(ids),
+                "position_ids": np.arange(ids.shape[1])[None],
+                "beam_idx": np.zeros(1, dtype=np.int32)}
+        got = request.infer({k: v for k, v in feed.items() if k in names})[0]
+        want = item["logits"].float().numpy()
+        agree = got.argmax(-1) == want.argmax(-1)
+        same, total = same + int(agree.sum()), total + agree.size
+    print(f"{device}: same next token as the original on {same}/{total} "
+          f"positions ({same / total:.1%})", flush=True)
+    del request, compiled
+    pipe = openvino_genai.LLMPipeline(ir, device)
+    for item in results:
+        config = pipe.get_generation_config()
+        config.max_new_tokens = item["ids"].shape[1] - item["prompt_length"]
+        config.do_sample = False
+        config.apply_chat_template = False
+        print(f"4-BIT    {item['prompt']}\n      -> {pipe.generate(item['text'], config)}",
+              flush=True)
+
+
+def export(prepared: Path, out: Path, weights: str, group_size: int,
+           free_disk: bool = False) -> None:
     import nncf
     import openvino as ov
     from optimum.exporters.openvino.convert import export_from_model
@@ -246,6 +332,9 @@ def export(prepared: Path, out: Path, weights: str, group_size: int) -> None:
     export_from_model(model, raw, task="text-generation-with-past",
                       stateful=True, patch_16bit_model=True)
     del model
+    if free_disk:
+        for part in prepared.glob("part-*.safetensors"):
+            part.unlink()
     if weights == "int4":
         # Read back from disk: NNCF then maps the big constants as it goes.
         out.mkdir(parents=True, exist_ok=True)
@@ -256,6 +345,7 @@ def export(prepared: Path, out: Path, weights: str, group_size: int) -> None:
     for name in SIDE_FILES:
         if (prepared / name).exists():
             shutil.copy(prepared / name, out / name)
+    shutil.copy(Path(__file__).with_name("chat_template.jinja"), out)
     if (prepared / "tokenizer.json").exists():
         tokenizer = AutoTokenizer.from_pretrained(prepared)
         encoder, decoder = convert_tokenizer(tokenizer, with_detokenizer=True)
@@ -274,8 +364,21 @@ if __name__ == "__main__":
     step.add_argument("prepared", type=Path), step.add_argument("out", type=Path)
     step.add_argument("--weights", choices=("int4", "fp16"), default="int4")
     step.add_argument("--group-size", type=int, default=128)
+    step.add_argument("--free-disk", action="store_true",
+                      help="delete the prepared weights once they are traced")
+    step = steps.add_parser("reference")
+    step.add_argument("prepared", type=Path), step.add_argument("out", type=Path)
+    step.add_argument("--tokens", type=int, default=32)
+    step = steps.add_parser("compare")
+    step.add_argument("ir", type=Path), step.add_argument("saved", type=Path)
+    step.add_argument("--device", default="CPU")
     args = parser.parse_args()
     if args.step == "prepare":
         prepare(args.source, args.out)
+    elif args.step == "export":
+        export(args.prepared, args.out, args.weights, args.group_size,
+               args.free_disk)
+    elif args.step == "reference":
+        reference(args.prepared, args.out, args.tokens)
     else:
-        export(args.prepared, args.out, args.weights, args.group_size)
+        compare(args.ir, args.saved, args.device)
