@@ -259,6 +259,7 @@ def test_an_api_error_does_not_leak_the_key(tmp_path):
 
 def test_replies_are_cleaned_and_spoken_in_their_script():
     assert speakable("**ठीक है**\n- [दूध](http://x.y) लाना") == "ठीक है दूध लाना"
+    assert speakable("वाह! 😍✨ मज़ा आया ❤️") == "वाह! मज़ा आया"
     assert spoken_language("कल मिलते हैं", None) == "hi-IN"
     assert spoken_language("उद्या भेटू", "mr-IN") == "mr-IN"
     assert spoken_language("நாளை", None) == "ta-IN"

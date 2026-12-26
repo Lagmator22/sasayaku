@@ -63,7 +63,7 @@ def speakable(text: str) -> str:
     text = re.sub(r"```.*?```", " ", text, flags=re.S)
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
     text = re.sub(r"^\s*(?:[-*#>]+|\d+\.)\s+", "", text, flags=re.M)
-    text = re.sub(r"[*_`#]", "", text)
+    text = re.sub(r"[*_`#\u2600-\u27bf\ufe0f\U0001f000-\U0001faff]", "", text)
     return re.sub(r"\s+", " ", text).strip()
 
 

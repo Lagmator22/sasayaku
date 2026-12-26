@@ -21,7 +21,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 
 STT_PER_MINUTE = 0.49
 TTS_PER_1K_CHARS = {"bulbul:v4-flash": 2.00, "bulbul:v3": 3.00}
-LLM_PER_1M = {"sarvam-105b": (10.0, 25.0)}  # input, output
+LLM_PER_1M = {"sarvam-105b": (10.0, 25.0), "gemma4": (35.0, 90.0)}  # input, output
 
 UNKNOWN_TTS_PRICE = 5.00     # early-access voices have no published price
 DEFAULT_CAP = 300.0

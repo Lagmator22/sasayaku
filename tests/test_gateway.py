@@ -62,6 +62,15 @@ def test_ovat_reaches_the_cloud_model_and_it_is_paid_for(gateway):
     assert ledger.spent() == pytest.approx(0.0125)
 
 
+def test_a_picture_goes_to_the_model_that_can_see(gateway):
+    url, _, seen = gateway
+    look = [{"role": "user", "content": [
+        {"type": "text", "text": "क्या है?"},
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64,AA"}}]}]
+    OVMSLLMProvider(f"{url}/v3", "sarvam-105b").chat(look, on_token=lambda t: None)
+    assert json.loads(seen[0].content)["model"] == "gemma4"
+
+
 def test_ovat_gets_tool_calls_from_the_local_model_for_free(gateway):
     url, ledger, seen = gateway
     call = ask(url, "sarvam-30b")["tool_calls"][0]

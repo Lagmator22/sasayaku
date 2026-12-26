@@ -1,7 +1,9 @@
 """An OpenAI-compatible door to both Sarvam models, for OVAT on another machine.
 
 `sarvam-105b` goes to Sarvam's API with the key that stays on this machine.
-`sarvam-30b` runs here through OpenVINO and uses no network.
+`sarvam-30b` runs here through OpenVINO and uses no network. A conversation
+with a picture in it goes to a model on Sarvam's Token Factory that can see,
+because neither of the two can.
 """
 from __future__ import annotations
 
@@ -16,6 +18,7 @@ from sarvam_voice.agent import TURN_RESERVE_INR, with_clock
 from sarvam_voice.ledger import ROOT, Ledger, llm_cost
 
 CLOUD, LOCAL = "sarvam-105b", "sarvam-30b"
+EYES = "gemma4"
 API = "https://api.sarvam.ai/v2/chat/completions"
 LOCAL_MODEL = ROOT / "models" / "sarvam-30b-int4-ov"
 PASSED_ON = ("messages", "tools", "tool_choice", "max_tokens", "temperature")
@@ -23,6 +26,11 @@ PASSED_ON = ("messages", "tools", "tool_choice", "max_tokens", "temperature")
 
 class GatewayError(RuntimeError):
     pass
+
+
+def has_picture(messages: list[dict]) -> bool:
+    return any(part.get("type") == "image_url" for m in messages
+               if isinstance(m.get("content"), list) for part in m["content"])
 
 
 class Gateway:
@@ -49,15 +57,16 @@ class Gateway:
             first = body["messages"][0]
             first["content"] = with_clock(first["content"] or "")
         if body.get("model") == CLOUD:
-            return self._cloud(body)
+            return self._cloud(body, EYES if has_picture(body["messages"])
+                               else CLOUD)
         if body.get("model") == LOCAL:
             return self._here(body)
         raise GatewayError(f"Unknown model. Use {CLOUD} or {LOCAL}.")
 
-    def _cloud(self, body: dict) -> Iterator[bytes]:
+    def _cloud(self, body: dict, model: str) -> Iterator[bytes]:
         self.ledger.check(TURN_RESERVE_INR)
         asked = {k: body[k] for k in PASSED_ON if body.get(k) is not None}
-        asked |= {"model": CLOUD, "stream": True,
+        asked |= {"model": model, "stream": True,
                   "stream_options": {"include_usage": True}}
         with self.client.stream("POST", API, json=asked, headers={
                 "Authorization": f"Bearer {self._key}"}) as reply:
@@ -76,8 +85,8 @@ class Gateway:
             finally:
                 if usage:
                     sent, got = usage["prompt_tokens"], usage["completion_tokens"]
-                    self.ledger.record(f"LLM ({CLOUD})", f"{sent} in / {got} out",
-                                       llm_cost(CLOUD, sent, got))
+                    self.ledger.record(f"LLM ({model})", f"{sent} in / {got} out",
+                                       llm_cost(model, sent, got))
 
     def _here(self, body: dict) -> Iterator[bytes]:
         with self._lock:
