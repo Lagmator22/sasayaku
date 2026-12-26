@@ -3,6 +3,10 @@
 A voice agent for everyday tasks that speaks Indian languages, built for the
 Sarvam Year-End Hackathon ("Stop Procrastinating" track).
 
+[Demo video (15 s)](https://drive.google.com/file/d/1yOoNErl4w83LYCIVXOUBPwc_8qmE-pkU/view?usp=sharing) ·
+[Sarvam-30B for OpenVINO](https://huggingface.co/lagmator22/sarvam-30b-int4-ov) ·
+[OVAT](https://github.com/Lagmator22/ovat)
+
 **Status: work in progress.** Speak, and it gets the task done:
 
 | You say | It does |
@@ -30,7 +34,8 @@ Sarvam Year-End Hackathon ("Stop Procrastinating" track).
 Tried from speech to spoken reply with synthetic test voices, one or more
 requests each: Hindi, English, Tamil, Telugu, Kannada, Bengali and Marathi.
 
-**Sarvam-30B on OpenVINO:** `convert/` exports the model to 4-bit OpenVINO IR,
+**Sarvam-30B on OpenVINO:** `convert/` exports the model to 4-bit OpenVINO IR
+([download it](https://huggingface.co/lagmator22/sarvam-30b-int4-ov)),
 which `optimum-intel` 2.4.1 cannot do. It runs on an Intel Core Ultra 7 258V
 (32 GB) and calls these tools. Still in progress: its spoken replies repeat
 earlier ones, and speech without internet is not in the app yet.
