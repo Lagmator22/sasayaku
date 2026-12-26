@@ -1,6 +1,6 @@
 # Sarvam credit log
 
-Estimated spend: **Rs 4.48** of a Rs 300 testing cap, over 102 paid calls.
+Estimated spend: **Rs 4.77** of a Rs 300 testing cap, over 110 paid calls.
 
 Costs are estimates from Sarvam's published pay-as-you-go prices, not from the billing dashboard. Cached replies are free and are not listed.
 
@@ -108,3 +108,11 @@ Costs are estimates from Sarvam's published pay-as-you-go prices, not from the b
 | 2026-12-26 17:26 | LLM (sarvam-105b) | 1054 in / 364 out | 0.0196 |  |
 | 2026-12-26 17:26 | Bulbul (bulbul:v4-flash) | 47 chars | 0.0940 |  |
 | 2026-12-26 17:27 | Bulbul (bulbul:v4-flash) | 11 chars | 0.0220 |  |
+| 2026-12-26 19:18 | Saaras (saaras:v4) | 3.0 s | 0.0245 |  |
+| 2026-12-26 19:18 | Saaras (saaras:v4) | 3.4 s | 0.0278 |  |
+| 2026-12-26 19:18 | LLM (sarvam-105b) | 695 in / 120 out | 0.0100 |  |
+| 2026-12-26 19:18 | LLM (sarvam-105b) | 739 in / 116 out | 0.0103 |  |
+| 2026-12-26 19:18 | Bulbul (bulbul:v4-flash) | 46 chars | 0.0920 |  |
+| 2026-12-26 19:19 | Saaras (saaras:v4) | 5.6 s | 0.0457 |  |
+| 2026-12-26 19:19 | Saaras (saaras:v4) | 5.0 s | 0.0408 |  |
+| 2026-12-26 19:19 | Saaras (saaras:v4) | 4.7 s | 0.0384 |  |

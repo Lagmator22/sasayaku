@@ -25,8 +25,10 @@ Sarvam Year-End Hackathon ("Stop Procrastinating" track).
 Tried from speech to spoken reply with synthetic test voices, one or more
 requests each: Hindi, English, Tamil, Telugu, Kannada, Bengali and Marathi.
 
-Next, not done yet: Sarvam-30B running locally through OpenVINO, so the agent
-works without internet.
+**Sarvam-30B on OpenVINO:** `convert/` exports the model to 4-bit OpenVINO IR,
+which `optimum-intel` 2.4.1 cannot do. It runs on an Intel Core Ultra 7 258V
+(32 GB) and calls these tools. Still in progress: its spoken replies repeat
+earlier ones, and speech without internet is not in the app yet.
 
 ## Run it
 
@@ -39,6 +41,13 @@ python -m venv .venv
 
 If the agent runs on another machine, `scripts/talk.sh` starts it over SSH and
 opens the page locally. The browser handles the microphone and speaker.
+
+### In OVAT's own terminal app
+
+`scripts/ovat.sh` runs OVAT here while the models and the API key stay on the
+other machine. **Ctrl+R** listens with Saaras instead of Whisper, and Bulbul
+reads the replies out. `scripts/ovat.sh workflow-offline.yml` uses Sarvam-30B
+running on the AI PC through OpenVINO; speech still goes through Sarvam's API.
 
 Tests need no key and cost nothing: `python -m pytest`.
 

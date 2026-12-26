@@ -62,6 +62,20 @@ def use_saaras() -> None:
     voice.VoiceManager._decode = decode
 
 
+def say_where_the_model_runs() -> None:
+    """OVAT shows the workflow's device, which is wrong for a remote model."""
+    from ovat.agentic import session
+    describe = session.describe_agent
+
+    def labelled(*args, **kwargs):
+        info = describe(*args, **kwargs)
+        info["device"] = {"sarvam-105b": "Sarvam cloud",
+                          "sarvam-30b": "AI PC GPU"}.get(info["model"], info["device"])
+        return info
+
+    session.describe_agent = labelled
+
+
 class BulbulNarrator:
     """OVAT's narrator: collects the reply of a turn and says it."""
 
@@ -158,6 +172,7 @@ def main() -> None:
     os.environ["PATH"] = f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}"
     os.chdir(root)
     use_saaras()
+    say_where_the_model_runs()
     from ovat.tui import agent_app
     agent_app._noop_narrator_manager = BulbulNarrator
     from ovat.cli.main import app
