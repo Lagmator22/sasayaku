@@ -12,9 +12,9 @@ STEPS = (
     "pip install -q torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu",
     "pip install -q 'optimum-intel[openvino]==2.4.1' transformers==5.15.1 "
     "openvino==2026.5.1 openvino-genai==2026.5.1.0 nncf==3.5.0 hf_xet",
-    "python -W ignore sarvam_moe_ov.py prepare sarvamai/sarvam-30b work/bf16",
-    "python -W ignore sarvam_moe_ov.py reference work/bf16 work/reference.pt",
-    "python -W ignore sarvam_moe_ov.py export work/bf16 work/sarvam-30b-int4-ov --free-disk",
+    "python -W ignore sarvam_moe_ov.py prepare sarvamai/sarvam-30b work/fp16",
+    "python -W ignore sarvam_moe_ov.py reference work/fp16 work/reference.pt",
+    "python -W ignore sarvam_moe_ov.py export work/fp16 work/sarvam-30b-int4-ov --free-disk",
     "python -W ignore sarvam_moe_ov.py compare work/sarvam-30b-int4-ov work/reference.pt",
     "ls -la work/sarvam-30b-int4-ov",
 )

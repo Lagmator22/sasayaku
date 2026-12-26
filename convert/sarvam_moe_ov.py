@@ -5,13 +5,13 @@ knows the architecture is newer than optimum-intel accepts. Sarvam-30B is
 GLM-4-MoE with other weight names, one fused query/key/value matrix and rotary
 positions over the whole head, so this file
 
-  1. `prepare`: renames and stacks the weights into bf16 files, one source
+  1. `prepare`: renames and stacks the weights into fp16 files, one source
      shard at a time, so 128 GB of F32 never has to be on disk or in memory;
   2. `export`: maps those files into a GLM-4-MoE model, traces it, and
      compresses the weights with NNCF.
 
-    python convert/sarvam_moe_ov.py prepare sarvamai/sarvam-30b work/bf16
-    python convert/sarvam_moe_ov.py export work/bf16 work/ir --weights int4
+    python convert/sarvam_moe_ov.py prepare sarvamai/sarvam-30b work/fp16
+    python convert/sarvam_moe_ov.py export work/fp16 work/ir --weights int4
 """
 from __future__ import annotations
 
@@ -38,6 +38,9 @@ RENAMES = (("model.word_embeddings.", "model.embed_tokens."),
            (".attention.key_layernorm.", ".self_attn.k_norm."),
            (".mlp.gate.expert_bias", ".mlp.gate.e_score_correction_bias"))
 KEEP_FP32 = (".mlp.gate.",)      # the router: Sarvam computes it in fp32
+# Not bf16, though the weights have only bf16 precision: OpenVINO copies bf16
+# constants into memory to convert them, and uses fp16 ones where they are.
+HALF = torch.float16
 
 
 # --- 1. prepare --------------------------------------------------------------
@@ -92,7 +95,7 @@ def prepare(source: str, out: Path) -> None:
                 if found:
                     layer, expert, kind = found.groups()
                     group = experts[int(layer), kind]
-                    group[int(expert)] = tensor.to(torch.bfloat16)
+                    group[int(expert)] = tensor.to(HALF)
                     if len(group) == config["num_experts"]:
                         stacked = torch.stack([group[i] for i in range(len(group))])
                         ready[f"model.layers.{layer}.mlp.experts.{kind}"] = stacked
@@ -101,7 +104,7 @@ def prepare(source: str, out: Path) -> None:
                 for new, part in convert_tensor(name, tensor, config):
                     keep = any(k in new for k in KEEP_FP32)
                     ready[new] = (part.float() if keep else
-                                  part.to(torch.bfloat16)).contiguous().clone()
+                                  part.to(HALF)).contiguous().clone()
         if ready:
             save_file(ready, out / f"part-{number:03}.safetensors")
             written += len(ready)
@@ -197,7 +200,7 @@ def load_model(prepared: Path):
     assert config.use_qk_norm == raw["use_qk_norm"]
 
     with torch.device("meta"):
-        model = AutoModelForCausalLM.from_config(config, dtype=torch.bfloat16)
+        model = AutoModelForCausalLM.from_config(config, dtype=HALF)
     model.model.rotary_emb = Glm4MoeRotaryEmbedding(config)
 
     loaded = 0
@@ -242,7 +245,7 @@ PROMPTS = ("भारत की राजधानी क्या है? ए�
 
 
 def reference(prepared: Path, out: Path, tokens: int) -> None:
-    """What the original bf16 weights answer, to compare the 4-bit IR with."""
+    """What the original 16-bit weights answer, to compare the 4-bit IR with."""
     from transformers import AutoTokenizer
     from transformers.models.glm4_moe import modeling_glm4_moe as glm
 
