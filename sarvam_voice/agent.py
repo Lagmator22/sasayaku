@@ -1,16 +1,19 @@
-"""One spoken turn: Saaras hears it, OVAT's agent answers, Bulbul says it."""
+"""One spoken turn: Saaras hears it, OVAT's agent acts, Bulbul answers."""
 from __future__ import annotations
 
 import base64
+import sys
 import time
 from collections.abc import Iterator
 from pathlib import Path
 
-from ovat.agent.factory import build_agent
+from ovat.agent.events import TOOL_ENDED
+from ovat.agent.factory import build_agent, close_agent
 from ovat.config.workflow import load_workflow
 
 from sarvam_voice.ledger import ROOT, Ledger, llm_cost
 from sarvam_voice.speech import SarvamSpeech, SpeechError
+from sarvam_voice.tasks import TaskStore, now
 
 # Room kept under the cap for one answer: far above what a turn really uses.
 TURN_RESERVE_INR = 0.25
@@ -18,11 +21,27 @@ TURN_RESERVE_INR = 0.25
 
 class VoiceAgent:
     def __init__(self, speech: SarvamSpeech, ledger: Ledger,
-                 workflow: Path = ROOT / "workflow.yml", agent=None):
+                 workflow: Path = ROOT / "workflow.yml",
+                 store: TaskStore | None = None):
         self.speech = speech
         self.ledger = ledger
         self.config = load_workflow(str(workflow))
-        self.agent = agent or build_agent(self.config)
+        self.store = store or TaskStore()
+        for tool in self.config.tools:
+            if tool.type == "mcp_stdio" and tool.command[0] == "python":
+                tool.command[0] = sys.executable
+                tool.env = {**(tool.env or {}),
+                            "VOICE_TASKS_DB": self.store.path}
+        self.agent = build_agent(self.config)
+        self._used: list[str] = []
+        self.agent.events.subscribe(self._note_tool)
+
+    def _note_tool(self, event) -> None:
+        if event.type == TOOL_ENDED and event.data.get("status") == "ok":
+            self._used.append(event.data["name"])
+
+    def close(self) -> None:
+        close_agent(self.agent)
 
     def reset(self) -> None:
         keep = 1 if self.config.agent.system_prompt else 0
@@ -31,6 +50,8 @@ class VoiceAgent:
     def _answer(self, text: str) -> str:
         self.ledger.check(TURN_RESERVE_INR)
         before = len(self.agent.session.snapshot())
+        self._used.clear()
+        text = f"[{now().strftime('%A %Y-%m-%d %H:%M')}] {text}"
         try:
             answer = self.agent.run(text)
         except Exception:
@@ -62,7 +83,7 @@ class VoiceAgent:
 
         mark = time.monotonic()
         answer = self._answer(heard["text"])
-        yield {"type": "answer", "text": answer,
+        yield {"type": "answer", "text": answer, "tools": list(self._used),
                "seconds": round(time.monotonic() - mark, 2)}
 
         mark = time.monotonic()
@@ -73,3 +94,16 @@ class VoiceAgent:
                "cached": spoken["cached"]}
         yield {"type": "done", "seconds": round(time.monotonic() - started, 2),
                "spent": round(self.ledger.spent(), 2), "cap": self.ledger.cap}
+
+    def remind(self, reminder_id: int) -> dict | None:
+        """A due reminder, spoken. None if it was already given."""
+        reminder = self.store.take(reminder_id)
+        if reminder is None:
+            return None
+        spoken = {"text": reminder["text"]}
+        try:
+            audio = self.speech.speak(reminder["text"])["audio"]
+            spoken["wav"] = base64.b64encode(audio).decode()
+        except (SpeechError, RuntimeError) as exc:
+            spoken["problem"] = str(exc)    # still shown on the page
+        return spoken

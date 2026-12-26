@@ -55,8 +55,15 @@ def make_handler(voice):
                 self._json(200, {"model": voice.config.model.name,
                                  "spent": round(voice.ledger.spent(), 2),
                                  "cap": voice.ledger.cap})
+            elif self.path == "/api/tasks" and self._allowed():
+                self._json(200, voice.store.snapshot())
             else:
                 self._json(404, {"message": "Not found"})
+
+        def _item(self) -> int | None:
+            """The number in /api/<kind>/<number>."""
+            number = self.path.rsplit("/", 1)[-1]
+            return int(number) if number.isdecimal() else None
 
         def do_POST(self):
             if not self._allowed():
@@ -69,6 +76,11 @@ def make_handler(voice):
                 with one_turn:
                     voice.reset()
                 return self._json(200, {"ok": True})
+            if self.path.startswith("/api/done/") and self._item():
+                return self._json(200, {"ok": voice.store.set_done(self._item())})
+            if self.path.startswith("/api/remind/") and self._item():
+                given = voice.remind(self._item())
+                return self._json(200 if given else 404, given or {})
             if self.path != "/api/turn":
                 return self._json(404, {"message": "Not found"})
             if not 0 < size <= MAX_BODY:
@@ -115,6 +127,8 @@ def main() -> None:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        voice.close()
 
 
 if __name__ == "__main__":

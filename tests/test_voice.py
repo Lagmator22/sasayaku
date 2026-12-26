@@ -1,5 +1,6 @@
 """The voice loop against a fake Sarvam. No key, no network, no cost."""
 import base64
+import datetime as dt
 import io
 import json
 import threading
@@ -12,6 +13,7 @@ import pytest
 
 from sarvam_voice.agent import VoiceAgent
 from sarvam_voice.ledger import BudgetExceeded, Ledger, render, stt_cost
+from sarvam_voice.tasks import TaskStore, now, set_reminder
 from sarvam_voice.speech import (SarvamSpeech, SpeechError, speakable,
                                  spoken_language)
 
@@ -45,6 +47,20 @@ def sarvam(tmp_path):
 
 
 @pytest.fixture
+def make_voice(tmp_path, monkeypatch):
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key")
+    made = []
+
+    def make(speech, ledger, path):
+        made.append(VoiceAgent(speech, ledger, path,
+                               TaskStore(tmp_path / "tasks.db")))
+        return made[-1]
+    yield make
+    for voice in made:
+        voice.close()
+
+
+@pytest.fixture
 def llm(tmp_path):
     """A fake OpenAI-compatible server, and a workflow pointing at it."""
     asked = []
@@ -64,9 +80,15 @@ def llm(tmp_path):
                     "model": "sarvam-105b", "choices": choices,
                     "usage": usage}).encode() + b"\n\n"
             assert asked[-1][2]["stream"] is True
+            reply = replies.pop(0) if len(replies) > 1 else replies[0]
             pieces = [chunk([{"index": 0, "finish_reason": None,
-                              "delta": {"content": piece}}])
-                      for piece in replies[0]]
+                              "delta": {"content": piece}
+                              if isinstance(piece, str) else
+                              {"tool_calls": [{"index": 0, "id": "c1",
+                               "type": "function", "function": {
+                                   "name": piece[0],
+                                   "arguments": json.dumps(piece[1])}}]}}])
+                      for piece in reply]
             body = b"".join([*pieces,
                              chunk([{"index": 0, "finish_reason": "stop",
                                      "delta": {}}]),
@@ -91,18 +113,20 @@ def llm(tmp_path):
     server.shutdown()
 
 
-def test_a_spoken_turn_goes_through_ovat(sarvam, llm, monkeypatch):
-    monkeypatch.setenv("SARVAM_API_KEY", "test-key")
+def test_a_spoken_turn_goes_through_ovat(sarvam, llm, make_voice):
     speech, ledger, seen = sarvam
     path, asked, _ = llm
-    voice = VoiceAgent(speech, ledger, path)
+    voice = make_voice(speech, ledger, path)
     events = list(voice.turn(wav()))
     assert [e["type"] for e in events] == ["heard", "answer", "audio", "done"]
     assert events[1]["text"] == "नमस्ते, कैसे मदद करूँ?"
     url, auth, body = asked[0]
     assert url == "/v2/chat/completions" and auth == "Bearer test-key"
     assert body["model"] == "sarvam-105b" and body["max_tokens"] == 1024
-    assert body["messages"][-1] == {"role": "user", "content": "नमस्ते"}
+    assert body["messages"][-1]["content"].endswith("] नमस्ते")
+    assert {t["function"]["name"] for t in body["tools"]} == {
+        "add_todos", "list_tasks", "complete_todo", "set_reminder",
+        "draft_message"}
     spoken = json.loads(seen[1].content)
     assert spoken["language_code"] == "hi-IN"
     assert spoken["speaker"] == "aparna_hi_customer"
@@ -112,16 +136,58 @@ def test_a_spoken_turn_goes_through_ovat(sarvam, llm, monkeypatch):
     assert [m["role"] for m in voice.agent.session.snapshot()] == ["system"]
 
 
-def test_a_failed_answer_is_not_spoken_or_remembered(sarvam, llm, monkeypatch):
-    monkeypatch.setenv("SARVAM_API_KEY", "test-key")
+def test_a_failed_answer_is_not_spoken_or_remembered(sarvam, llm, make_voice):
     speech, ledger, seen = sarvam
     path, _, replies = llm
     replies[0] = []
-    voice = VoiceAgent(speech, ledger, path)
+    voice = make_voice(speech, ledger, path)
     with pytest.raises(SpeechError):
         list(voice.turn(wav()))
     assert [r.url.path for r in seen] == ["/speech-to-text"]
     assert [m["role"] for m in voice.agent.session.snapshot()] == ["system"]
+
+
+def soon(minutes=5):
+    return (now() + dt.timedelta(minutes=minutes)).strftime("%Y-%m-%d %H:%M")
+
+
+@pytest.mark.parametrize("tool, arguments, kind, expected", [
+    ("add_todos", {"items": ["दूध लाना", "बिल भरना"]}, "todos",
+     ["दूध लाना", "बिल भरना"]),
+    ("set_reminder", {"text": "माँ को फ़ोन करना", "when": soon()}, "reminders",
+     ["माँ को फ़ोन करना"]),
+    ("draft_message", {"recipient": "रवि", "text": "मैं दस मिनट में पहुँचूँगा।"},
+     "drafts", ["मैं दस मिनट में पहुँचूँगा।"]),
+])
+def test_a_spoken_task_gets_done(sarvam, llm, make_voice, tool, arguments,
+                                 kind, expected):
+    """Speech in, OVAT calls the MCP tool, the task is saved, speech out."""
+    speech, ledger, _ = sarvam
+    path, asked, replies = llm
+    replies[:] = [[(tool, arguments)], ["हो गया।"]]
+    voice = make_voice(speech, ledger, path)
+    events = list(voice.turn(wav()))
+    assert events[1]["tools"] == [tool] and events[2]["type"] == "audio"
+    assert [x["text"] for x in voice.store.snapshot()[kind]] == expected
+    assert asked[1][2]["messages"][-1]["role"] == "tool"
+
+
+def test_a_due_reminder_is_spoken_once(sarvam, llm, make_voice):
+    speech, ledger, _ = sarvam
+    voice = make_voice(speech, ledger, llm[0])
+    number = voice.store.add_reminder("दवा लेना", now())
+    assert voice.store.snapshot()["due"] == [number]
+    given = voice.remind(number)
+    assert given["text"] == "दवा लेना" and given["wav"]
+    assert voice.remind(number) is None
+
+
+def test_a_reminder_needs_a_real_future_time(tmp_path, monkeypatch):
+    monkeypatch.setenv("VOICE_TASKS_DB", str(tmp_path / "t.db"))
+    call = getattr(set_reminder, "fn", set_reminder)
+    assert call("x", "tomorrow").startswith("Error")
+    assert call("x", soon(-5)).startswith("Error")
+    assert TaskStore().reminders() == []
 
 
 def test_the_same_audio_is_paid_for_once(sarvam):

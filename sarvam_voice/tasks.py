@@ -1,0 +1,149 @@
+"""To-dos, reminders and message drafts: a local store and its MCP tools.
+
+`python -m sarvam_voice.tasks` is the MCP server OVAT starts (workflow.yml).
+Everything stays in one SQLite file on this machine. Nothing here sends a
+message or uses the network.
+"""
+from __future__ import annotations
+
+import os
+import sqlite3
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from fastmcp import FastMCP
+
+IST = timezone(timedelta(hours=5, minutes=30))
+WHEN = "%Y-%m-%d %H:%M"
+DB = Path(__file__).resolve().parent.parent / "tasks.db"
+
+mcp = FastMCP("tasks")
+
+
+def now() -> datetime:
+    return datetime.now(IST)
+
+
+class TaskStore:
+    def __init__(self, path: Path | str | None = None):
+        self.path = str(path or os.environ.get("VOICE_TASKS_DB") or DB)
+        with closing(self._open()) as db, db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS todos (id INTEGER PRIMARY KEY,
+                    text TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
+                CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY,
+                    text TEXT NOT NULL, due TEXT NOT NULL,
+                    fired INTEGER NOT NULL DEFAULT 0);
+                CREATE TABLE IF NOT EXISTS drafts (id INTEGER PRIMARY KEY,
+                    recipient TEXT NOT NULL, text TEXT NOT NULL);""")
+
+    def _open(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.path, timeout=10)
+        db.row_factory = sqlite3.Row
+        return db
+
+    def _all(self, sql: str, *args) -> list[dict]:
+        with closing(self._open()) as db:
+            return [dict(row) for row in db.execute(sql, args)]
+
+    def _write(self, sql: str, *args) -> sqlite3.Cursor:
+        with closing(self._open()) as db, db:
+            return db.execute(sql, args)
+
+    def add_todo(self, text: str) -> int:
+        return self._write("INSERT INTO todos (text) VALUES (?)", text).lastrowid
+
+    def set_done(self, todo_id: int, done: bool = True) -> bool:
+        return self._write("UPDATE todos SET done = ? WHERE id = ?",
+                           int(done), todo_id).rowcount == 1
+
+    def todos(self) -> list[dict]:
+        return self._all("SELECT * FROM todos ORDER BY done, id")
+
+    def add_reminder(self, text: str, due: datetime) -> int:
+        return self._write("INSERT INTO reminders (text, due) VALUES (?, ?)",
+                           text, due.strftime(WHEN)).lastrowid
+
+    def reminders(self) -> list[dict]:
+        return self._all("SELECT * FROM reminders WHERE fired = 0 ORDER BY due")
+
+    def due(self) -> list[dict]:
+        return [r for r in self.reminders() if r["due"] <= now().strftime(WHEN)]
+
+    def take(self, reminder_id: int) -> dict | None:
+        """The reminder, once: a second caller gets None."""
+        if not self._write("UPDATE reminders SET fired = 1 WHERE id = ? "
+                           "AND fired = 0", reminder_id).rowcount:
+            return None
+        return self._all("SELECT * FROM reminders WHERE id = ?", reminder_id)[0]
+
+    def add_draft(self, recipient: str, text: str) -> int:
+        return self._write("INSERT INTO drafts (recipient, text) VALUES (?, ?)",
+                           recipient, text).lastrowid
+
+    def drafts(self) -> list[dict]:
+        return self._all("SELECT * FROM drafts ORDER BY id DESC LIMIT 5")
+
+    def snapshot(self) -> dict:
+        return {"todos": self.todos(), "reminders": self.reminders(),
+                "drafts": self.drafts(), "due": [r["id"] for r in self.due()]}
+
+
+@mcp.tool
+def add_todos(items: list[str]) -> str:
+    """Save one or more to-dos. Split a spoken note into separate short
+    items, each in the language the user spoke."""
+    items = [i.strip() for i in items if i.strip()]
+    if not items:
+        return "Error: there is no to-do to save."
+    store = TaskStore()
+    return "Saved: " + "; ".join(f"[{store.add_todo(i)}] {i}" for i in items)
+
+
+@mcp.tool
+def list_tasks() -> str:
+    """The user's to-dos (with ids) and upcoming reminders."""
+    store = TaskStore()
+    lines = [f"[{t['id']}] {'done' if t['done'] else 'open'}: {t['text']}"
+             for t in store.todos()]
+    lines += [f"reminder at {r['due']}: {r['text']}" for r in store.reminders()]
+    return "\n".join(lines) or "Nothing is saved yet."
+
+
+@mcp.tool
+def complete_todo(todo_id: int) -> str:
+    """Mark a to-do as done. Get its id from list_tasks first."""
+    if TaskStore().set_done(todo_id):
+        return f"To-do {todo_id} is done."
+    return f"Error: there is no to-do {todo_id}. Call list_tasks for the ids."
+
+
+@mcp.tool
+def set_reminder(text: str, when: str) -> str:
+    """Set a reminder. `when` is India time as YYYY-MM-DD HH:MM (24 hour);
+    work it out from the current time given with the user's message. `text`
+    is what to say then, in the user's language."""
+    try:
+        due = datetime.strptime(when.strip(), WHEN).replace(tzinfo=IST)
+    except ValueError:
+        return "Error: `when` must look like 2026-12-31 18:30."
+    if due <= now():
+        return (f"Error: {when} has passed. It is {now().strftime(WHEN)} now; "
+                f"ask the user if the time is unclear.")
+    TaskStore().add_reminder(text.strip(), due)
+    return f"Reminder set for {due.strftime('%A %d %B %Y, %H:%M')}: {text}"
+
+
+@mcp.tool
+def draft_message(recipient: str, text: str) -> str:
+    """Write a message for the user to check and send themselves. Use Hindi
+    in Devanagari unless they ask for another language. This does not send."""
+    if not text.strip():
+        return "Error: the message is empty."
+    TaskStore().add_draft(recipient.strip(), text.strip())
+    return f"Draft for {recipient} is on the screen, not sent: {text}"
+
+
+if __name__ == "__main__":
+    mcp.run(show_banner=False)

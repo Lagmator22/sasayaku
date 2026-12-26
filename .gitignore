@@ -3,7 +3,8 @@
 .env.*
 !.env.example
 
-# paid-call log and cached responses (CREDITS.md is the published summary)
+# saved tasks, paid-call log and cached responses (CREDITS.md is the published summary)
+tasks.db
 .credits.jsonl
 .cache/
 
