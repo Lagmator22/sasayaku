@@ -19,7 +19,7 @@ works offline, and tools for to-dos, reminders and Hindi messages.
 python -m venv .venv
 .venv/bin/pip install -r requirements.txt     # Windows: .venv\Scripts\pip
 .venv/bin/python scripts/set_key.py           # asks for your Sarvam API key
-.venv/bin/python -m sarvam_voice.server       # then open http://localhost:8765
+.venv/bin/python -m sarvam_voice.server       # then open http://localhost:8791
 ```
 
 If the agent runs on another machine, `scripts/talk.sh` starts it over SSH and
