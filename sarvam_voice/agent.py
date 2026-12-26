@@ -16,7 +16,7 @@ from sarvam_voice.speech import SarvamSpeech, SpeechError, spoken_language
 from sarvam_voice.tasks import TaskStore, now
 
 # Room kept under the cap for one answer: far above what a turn really uses.
-TURN_RESERVE_INR = 0.25
+TURN_RESERVE_INR = 0.50
 
 # Said before a due reminder. Other languages get the reminder alone.
 REMINDER_INTRO = {"hi-IN": "याद दिला रही हूँ: ", "en-IN": "Reminder: "}

@@ -4,7 +4,7 @@ model:
   name: sarvam-105b
   ovms_url: http://localhost:8791/v3
   temperature: 0.3
-  max_tokens: 4096     # its thinking counts too: 1024 cut some answers off
+  max_tokens: 8192     # its thinking counts too: less cut some answers off
   request_timeout: 300
 tools:
   # To-dos, reminders and message drafts, kept on this machine. `python` here

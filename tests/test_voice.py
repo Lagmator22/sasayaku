@@ -124,7 +124,7 @@ def test_a_spoken_turn_goes_through_ovat(sarvam, llm, make_voice):
     assert events[1]["text"] == "नमस्ते, कैसे मदद करूँ?"
     url, auth, body = asked[0]
     assert url == "/v2/chat/completions" and auth == "Bearer test-key"
-    assert body["model"] == "sarvam-105b" and body["max_tokens"] == 4096
+    assert body["model"] == "sarvam-105b" and body["max_tokens"] == 8192
     assert body["messages"][-1]["content"] == "नमस्ते"
     assert "Current time in India: " in body["messages"][0]["content"]
     assert {t["function"]["name"] for t in body["tools"]} == {
