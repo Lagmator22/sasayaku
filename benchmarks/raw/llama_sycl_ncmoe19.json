@@ -1,0 +1,74 @@
+{
+  "backend": "llama.cpp sycl (-ngl 99 -ncmoe 19)",
+  "command": "work\\llama\\sycl-x64\\llama-server.exe -m models\\sarvam-30b-gguf\\sarvam-30b-Q4_K_M.gguf-00001-of-00006.gguf --host 127.0.0.1 --port 18091 -c 2048 -np 1 -ngl 99 -ncmoe 19",
+  "status": "ok",
+  "load_s": 92.41,
+  "peak_ram_gb": 19.09,
+  "bench_256_64": [
+    {
+      "run": 1,
+      "prompt_tokens": 256,
+      "output_tokens": 64,
+      "ttft_ms": 3041.2,
+      "tpot_ms": 32.91,
+      "prompt_tps": 84.2,
+      "output_tps": 30.4,
+      "wall_s": 5.119
+    },
+    {
+      "run": 2,
+      "prompt_tokens": 256,
+      "output_tokens": 64,
+      "ttft_ms": 2251.6,
+      "tpot_ms": 32.1,
+      "prompt_tps": 113.7,
+      "output_tps": 31.2,
+      "wall_s": 4.278
+    },
+    {
+      "run": 3,
+      "prompt_tokens": 256,
+      "output_tokens": 64,
+      "ttft_ms": 2210.2,
+      "tpot_ms": 35.35,
+      "prompt_tps": 115.8,
+      "output_tps": 28.3,
+      "wall_s": 4.442
+    }
+  ],
+  "tool_call_e2e": [
+    {
+      "run": 1,
+      "prompt_tokens": 740,
+      "output_tokens": 25,
+      "ttft_ms": 5596.8,
+      "output_tps": 31.0,
+      "wall_s": 6.379,
+      "tool_calls": [
+        "add_todos"
+      ]
+    },
+    {
+      "run": 2,
+      "prompt_tokens": 740,
+      "output_tokens": 25,
+      "ttft_ms": 5111.4,
+      "output_tps": 30.6,
+      "wall_s": 5.903,
+      "tool_calls": [
+        "add_todos"
+      ]
+    },
+    {
+      "run": 3,
+      "prompt_tokens": 740,
+      "output_tokens": 25,
+      "ttft_ms": 5056.1,
+      "output_tps": 31.2,
+      "wall_s": 5.833,
+      "tool_calls": [
+        "add_todos"
+      ]
+    }
+  ]
+}

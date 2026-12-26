@@ -1,0 +1,74 @@
+{
+  "backend": "llama.cpp openvino-gpu (-ngl 99)",
+  "command": "work\\llama\\openvino-2026.5.1-x64\\llama-server.exe -m models\\sarvam-30b-gguf\\sarvam-30b-Q4_K_M.gguf-00001-of-00006.gguf --host 127.0.0.1 --port 18091 -c 2048 -np 1 -ngl 99",
+  "status": "ok",
+  "load_s": 253.0,
+  "peak_ram_gb": 20.47,
+  "bench_256_64": [
+    {
+      "run": 1,
+      "prompt_tokens": 256,
+      "output_tokens": 64,
+      "ttft_ms": 256.1,
+      "tpot_ms": 81.88,
+      "prompt_tps": 999.6,
+      "output_tps": 12.2,
+      "wall_s": 5.418
+    },
+    {
+      "run": 2,
+      "prompt_tokens": 256,
+      "output_tokens": 64,
+      "ttft_ms": 255.8,
+      "tpot_ms": 77.04,
+      "prompt_tps": 1000.7,
+      "output_tps": 13.0,
+      "wall_s": 5.113
+    },
+    {
+      "run": 3,
+      "prompt_tokens": 256,
+      "output_tokens": 64,
+      "ttft_ms": 256.0,
+      "tpot_ms": 85.41,
+      "prompt_tps": 1000.1,
+      "output_tps": 11.7,
+      "wall_s": 5.641
+    }
+  ],
+  "tool_call_e2e": [
+    {
+      "run": 1,
+      "prompt_tokens": 740,
+      "output_tokens": 25,
+      "ttft_ms": 585.4,
+      "output_tps": 13.1,
+      "wall_s": 2.419,
+      "tool_calls": [
+        "add_todos"
+      ]
+    },
+    {
+      "run": 2,
+      "prompt_tokens": 740,
+      "output_tokens": 25,
+      "ttft_ms": 582.6,
+      "output_tps": 12.3,
+      "wall_s": 2.548,
+      "tool_calls": [
+        "add_todos"
+      ]
+    },
+    {
+      "run": 3,
+      "prompt_tokens": 740,
+      "output_tokens": 25,
+      "ttft_ms": 604.4,
+      "output_tps": 12.7,
+      "wall_s": 2.504,
+      "tool_calls": [
+        "add_todos"
+      ]
+    }
+  ]
+}

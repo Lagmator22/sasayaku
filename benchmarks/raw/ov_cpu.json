@@ -1,0 +1,75 @@
+{
+  "backend": "openvino-genai (CPU)",
+  "device": "CPU",
+  "prefix_cache": false,
+  "extra_config": {},
+  "load_s": 44.23,
+  "peak_ram_gb": 26.78,
+  "bench_256_64": [
+    {
+      "run": 1,
+      "prompt_tokens": 256,
+      "output_tokens": 64,
+      "ttft_ms": 5370.8,
+      "tpot_ms": 48.57,
+      "prompt_tps": 47.7,
+      "output_tps": 20.6,
+      "wall_s": 8.432
+    },
+    {
+      "run": 2,
+      "prompt_tokens": 256,
+      "output_tokens": 64,
+      "ttft_ms": 5146.8,
+      "tpot_ms": 48.63,
+      "prompt_tps": 49.7,
+      "output_tps": 20.6,
+      "wall_s": 8.212
+    },
+    {
+      "run": 3,
+      "prompt_tokens": 256,
+      "output_tokens": 64,
+      "ttft_ms": 5154.9,
+      "tpot_ms": 49.6,
+      "prompt_tps": 49.7,
+      "output_tps": 20.2,
+      "wall_s": 8.282
+    }
+  ],
+  "tool_call_e2e": [
+    {
+      "run": 1,
+      "prompt_tokens": 740,
+      "output_tokens": 25,
+      "ttft_ms": 15142.1,
+      "output_tps": 19.3,
+      "wall_s": 16.413,
+      "tool_calls": [
+        "add_todos"
+      ]
+    },
+    {
+      "run": 2,
+      "prompt_tokens": 740,
+      "output_tokens": 25,
+      "ttft_ms": 15113.4,
+      "output_tps": 19.2,
+      "wall_s": 16.366,
+      "tool_calls": [
+        "add_todos"
+      ]
+    },
+    {
+      "run": 3,
+      "prompt_tokens": 740,
+      "output_tokens": 25,
+      "ttft_ms": 15731.3,
+      "output_tps": 16.5,
+      "wall_s": 17.186,
+      "tool_calls": [
+        "add_todos"
+      ]
+    }
+  ]
+}

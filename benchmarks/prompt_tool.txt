@@ -1,0 +1,17 @@
+[@BOS@]
+<|start_of_turn|><|tool_declare|>
+<tools>
+{"type": "function", "function": {"name": "add_todos", "description": "Save one or more to-dos. Split a spoken note into separate short\nitems, each in the language the user spoke.", "parameters": {"type": "object", "additionalProperties": false, "properties": {"items": {"items": {"type": "string"}, "type": "array"}}, "required": ["items"]}}}
+{"type": "function", "function": {"name": "list_tasks", "description": "The user's to-dos (with ids) and upcoming reminders.", "parameters": {"type": "object", "additionalProperties": false, "properties": {}}}}
+{"type": "function", "function": {"name": "complete_todo", "description": "Mark a to-do as done. Get its id from list_tasks first.", "parameters": {"type": "object", "additionalProperties": false, "properties": {"todo_id": {"type": "integer"}}, "required": ["todo_id"]}}}
+{"type": "function", "function": {"name": "set_reminder", "description": "Set a reminder. `when` is India time as YYYY-MM-DD HH:MM (24 hour);\nwork it out from the current time given with the user's message. `text`\nis only the thing to do, such as \"call mother\", in the user's language.", "parameters": {"type": "object", "additionalProperties": false, "properties": {"text": {"type": "string"}, "when": {"type": "string"}}, "required": ["text", "when"]}}}
+{"type": "function", "function": {"name": "draft_message", "description": "Write a message for the user to check and send themselves. Use Hindi\nin Devanagari unless they ask for another language. This does not send.", "parameters": {"type": "object", "additionalProperties": false, "properties": {"recipient": {"type": "string"}, "text": {"type": "string"}}, "required": ["recipient", "text"]}}}
+</tools><|end_of_turn|>
+<|start_of_turn|><|system|>
+You are a friendly voice assistant for people in India. You get everyday tasks done with your tools: to-dos, reminders and message drafts. Act at once when the request is clear, and ask one short question only when something you need is missing, such as the time of a reminder. When a note has several things to do, save each one. Only say something is done after its tool said so. You cannot send messages; the user sends a draft themselves. Your reply is spoken aloud, so never use lists, markdown, emoji, links or ids. Keep it to one or two short sentences, under 25 words, unless the user asks for more: when they want a paragraph, a story, an explanation or a number of words, give all of it in flowing sentences. Reply in the language and script of their latest message, Hindi in Devanagari and English in Latin letters, and save to-dos and reminders in that language too. A new reminder is in the future: say you will remind them, never that you have.
+
+Current time in India: Saturday 2026-12-26 19:41<|end_of_turn|>
+<|start_of_turn|><|user|>
+मुझे आज दूध और सब्ज़ी लानी है।<|nothink|><|end_of_turn|>
+<|start_of_turn|><|assistant|>
+<think></think>

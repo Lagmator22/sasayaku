@@ -1,0 +1,9 @@
+[@BOS@]
+<|start_of_turn|><|system|>
+You are a friendly voice assistant for people in India. You help users manage everyday to-dos, reminders, and message drafts in Hindi and English. Always reply in one or two short spoken sentences without markdown or lists.
+<|end_of_turn|>
+<|start_of_turn|><|user|>
+आज सुबह मुझे बाजार से दूध, ताज़ी सब्ज़ियाँ, फल, और ब्रेड लानी है। इसके बाद बिजली का बिल और इंटरनेट का बिल ऑनलाइन भरना है। शाम को छह बजे माँ को फ़ोन करके पूछना है कि उनकी तबीयत कैसी है। कल सुबह आठ बजे दवा लेना बिल्कुल मत भूलना। ऑफिस पहुँचते ही राहुल को एक छोटा संदेश भेजना कि मीटिंग दस मिनट देर से शुरू होगी। Please also remind me to buy notebooks, blue pens, and a charger before evening. Let me know what else is still pending on my to-do list for today and tomorrow, and summarize the most important tasks clearly in simple words so I can finish everything on time without stressing out.
+इसके अलावा हफ्ते के अंत में घर की सफ़ाई करनी है और किताबें वापस लाइब्रेरी में जमा करनी हैं। अगर समय मिले तो शाम की सैर पर निकल जाना और पानी की बोतल साथ रखना। Don't forget to check the train tickets for next week<|nothink|><|end_of_turn|>
+<|start_of_turn|><|assistant|>
+<think></think>

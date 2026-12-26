@@ -1,0 +1,7 @@
+{
+  "backend": "llama.cpp sycl (-ngl 99)",
+  "command": "work\\llama\\sycl-x64\\llama-server.exe -m models\\sarvam-30b-gguf\\sarvam-30b-Q4_K_M.gguf-00001-of-00006.gguf --host 127.0.0.1 --port 18091 -c 2048 -np 1 -ngl 99",
+  "status": "failed",
+  "error": "0.00.289.287 I srv  llama_server: initializing ...\n0.00.289.298 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)\n0.00.293.704 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)\n0.00.304.662 I srv    load_model: loading model 'models\\sarvam-30b-gguf\\sarvam-30b-Q4_K_M.gguf-00001-of-00006.gguf'\n0.00.580.473 W common_fit_params: failed to fit params to free device memory: n_gpu_layers already set by user to 99, abort\n0.00.664.955 W load: control-looking token:    212 '</s>' was not control-type; this is probably a bug in the model. its type will be overridden\n0.00.696.912 W load: special_eos_id is not in special_eog_ids - the tokenizer config may be incorrect\n0.27.139.748 I cmn          init: llama threadpool init, n_threads = 8\n",
+  "exit_code": 3221226505
+}
