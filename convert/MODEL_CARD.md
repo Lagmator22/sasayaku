@@ -14,6 +14,17 @@ tags: [openvino, openvino-genai, nncf, int4, moe, sarvam_moe]
 converted to OpenVINO IR with 4-bit weights (17.8 GB, from 128.6 GB). This is an
 unofficial conversion; all credit for the model goes to Sarvam AI.
 
+It is the first OpenVINO version of a Sarvam model we could find on Hugging Face
+(checked 26 December 2026). It was made for
+[Sasayaku](https://github.com/Lagmator22/sasayaku), a voice agent for Indian
+languages, where the export code is too.
+
+**Status: early.** It runs on an Intel Core Ultra 7 258V (32 GB) on CPU and GPU,
+and called the right tool in 5 of 5 spoken-style requests in Hindi and English.
+**Known problem:** in longer conversations its replies can repeat earlier ones.
+We do not know yet whether the cause is our prompt, our settings or the 4-bit
+weights.
+
 ## Quality check
 
 Compared with the original 16-bit weights on three short prompts (Hindi,
@@ -35,7 +46,8 @@ pipe = ov_genai.LLMPipeline("sarvam-30b-int4-ov", "CPU")
 print(pipe.generate("भारत की राजधानी क्या है?", max_new_tokens=300))
 ```
 
-Needs `openvino-genai` 2026.5.1 and about 20 GB of free memory.
+Needs `openvino-genai` 2026.5.1. Our agent peaked at about 28 GB of memory with
+it on the GPU, so plan for a 32 GB machine.
 
 ## How it was made
 
@@ -43,7 +55,8 @@ Needs `openvino-genai` 2026.5.1 and about 20 GB of free memory.
 - NNCF `INT4_ASYM`, group size 128; embeddings and output layer are INT8. No
   calibration data.
 - `optimum-intel` 2.4.1 has no `sarvam_moe` export, so a custom one was used. On
-  a tiny random model it matches Sarvam's own code to about 1e-6.
+  a tiny random model it matches Sarvam's own code to about 1e-6. The code is in
+  [`convert/`](https://github.com/Lagmator22/sasayaku/tree/main/convert).
 - The chat template differs from the original in three places, because OpenVINO
   GenAI 2026.5.1 cannot parse it: `tojson` has no arguments, one `endswith` is an
   `in` test, and `enable_thinking=False` opens the reply with
