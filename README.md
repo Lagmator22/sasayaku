@@ -1,4 +1,4 @@
-# sarvam-ovat-voice
+# Sasayaku
 
 A voice agent for everyday tasks that speaks Indian languages, built for the
 Sarvam Year-End Hackathon ("Stop Procrastinating" track).
@@ -21,6 +21,11 @@ Sarvam Year-End Hackathon ("Stop Procrastinating" track).
    SQLite file on your machine, and that process never gets the API key.
 4. **Bulbul** (`bulbul:v4-flash`, and `bulbul:v3` for more languages) speaks
    the reply in the language you used.
+
+5. **Pictures** dropped into OVAT's terminal app go to Gemma 4 on Sarvam's
+   **Token Factory**, because Sarvam 105B cannot see.
+6. With an early-access voice, the model can also laugh, whisper or shout. The
+   marks for that never show on screen (`sarvam_voice/expression.py`).
 
 Tried from speech to spoken reply with synthetic test voices, one or more
 requests each: Hindi, English, Tamil, Telugu, Kannada, Bengali and Marathi.

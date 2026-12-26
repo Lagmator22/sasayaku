@@ -51,10 +51,19 @@ class Cleaner:
     def __init__(self):
         self.marked = ""
         self._held = ""
+        self._space = False         # what was shown last ended with a space
 
     def feed(self, piece: str) -> str:
+        """The part of the reply that can be shown now."""
         self.marked += piece
-        text = clean(self._held + piece)
+        text = self._ready(clean(self._held + piece))
+        if self._space:             # a mark stood between two spaces
+            text = text.lstrip(" ")
+        if text:
+            self._space = text.endswith(" ")
+        return text
+
+    def _ready(self, text: str) -> str:
         # The start of a mark may be here and its end in the next piece.
         at = max(text.rfind("<"), text.rfind("["))
         if at >= 0 and len(text) - at < LONGEST:
