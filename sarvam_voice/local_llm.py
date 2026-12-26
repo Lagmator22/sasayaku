@@ -28,10 +28,27 @@ def load_template(model_dir: Path):
         (Path(model_dir) / "chat_template.jinja").read_text(encoding="utf-8"))
 
 
+def messages_for_prompt(messages: list[dict]) -> list[dict]:
+    """Keep full history when choosing tools, but drop earlier turns when
+    writing the spoken reply after a tool call.
+
+    Sarvam-30B (both this INT4 OpenVINO IR and the official Q4_K_M GGUF)
+    otherwise copies earlier assistant replies verbatim before answering.
+    """
+    if not messages or messages[-1].get("role") != "tool":
+        return messages
+    last_user = max((i for i, m in enumerate(messages) if m.get("role") == "user"),
+                    default=0)
+    head = messages[:1] if messages[0].get("role") == "system" else []
+    if last_user == 0 or (head and last_user == 1):
+        return messages
+    return [*head, *messages[last_user:]]
+
+
 def render(template, messages: list[dict], tools: list[dict] | None) -> str:
     """The prompt for these messages, ready for the model to answer."""
     ready = []
-    for message in messages:
+    for message in messages_for_prompt(messages):
         if message.get("tool_calls"):
             # OVAT keeps arguments as JSON text; the template wants the object
             message = {**message, "tool_calls": [

@@ -46,3 +46,28 @@ def test_the_prompt_has_the_tools_history_and_an_empty_thought():
     assert '<arg_value>["दूध"]</arg_value>' in text
     assert "<tool_response>\nSaved\n</tool_response>" in text
     assert text.endswith("<|start_of_turn|><|assistant|>\n<think></think>\n")
+
+
+def test_earlier_turns_are_dropped_when_replying_after_a_tool():
+    template = load_template(Path(__file__).parent.parent / "convert")
+    history = [
+        {"role": "system", "content": "मदद करो"},
+        {"role": "user", "content": "माँ को फ़ोन याद दिलाना"},
+        {"role": "assistant", "content": "पुराना जवाब"},
+        {"role": "user", "content": "दूध लाना है"},
+        {"role": "assistant", "content": None, "tool_calls": [
+            {"id": "c", "type": "function", "function": {
+                "name": "add_todos", "arguments": '{"items": ["दूध"]}'}}]},
+        {"role": "tool", "tool_call_id": "c", "content": "Saved"},
+    ]
+    after_tool = render(template, history, TOOLS)
+    assert "मदद करो" in after_tool
+    assert "पुराना जवाब" not in after_tool
+    assert "दूध लाना है" in after_tool
+    assert "<tool_response>\nSaved\n</tool_response>" in after_tool
+
+    # When picking the next tool on a new user message, keep full history.
+    new_user = render(template, [*history, {"role": "assistant", "content": "नया"},
+                                 {"role": "user", "content": "हो गया"}], TOOLS)
+    assert "पुराना जवाब" in new_user
+    assert "हो गया" in new_user
