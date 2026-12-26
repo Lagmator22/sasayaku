@@ -23,6 +23,7 @@ STT_PER_MINUTE = 0.49
 TTS_PER_1K_CHARS = {"bulbul:v4-flash": 2.00, "bulbul:v3": 3.00}
 LLM_PER_1M = {"sarvam-105b": (10.0, 25.0)}  # input, output
 
+UNKNOWN_TTS_PRICE = 5.00     # early-access voices have no published price
 DEFAULT_CAP = 300.0
 
 
@@ -35,7 +36,7 @@ def stt_cost(seconds: float) -> float:
 
 
 def tts_cost(model: str, chars: int) -> float:
-    return chars / 1000 * TTS_PER_1K_CHARS[model]
+    return chars / 1000 * TTS_PER_1K_CHARS.get(model, UNKNOWN_TTS_PRICE)
 
 
 def llm_cost(model: str, prompt_tokens: int, completion_tokens: int) -> float:

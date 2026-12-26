@@ -27,8 +27,9 @@ def wav(seconds=1.0):
 
 
 @pytest.fixture
-def sarvam(tmp_path):
+def sarvam(tmp_path, monkeypatch):
     """(speech, ledger, requests seen) talking to a fake speech API."""
+    monkeypatch.delenv("SARVAM_EARLY_TTS", raising=False)
     seen = []
 
     def answer(request):
@@ -219,6 +220,16 @@ def test_long_text_is_all_said_in_parts_that_end_at_sentences(sarvam):
     assert all(part.endswith("।") for part in parts)
     b"".join(speech.stream(text))
     assert [json.loads(r.content)["text"] for r in seen] == parts
+
+
+def test_an_early_access_voice_is_used_but_never_named(sarvam, monkeypatch):
+    speech, ledger, seen = sarvam
+    monkeypatch.setenv("SARVAM_EARLY_TTS", "secret:model,voice_hi,voice_en")
+    b"".join(speech.stream("यह एक वाक्य है। " * 60))
+    sent = [json.loads(r.content) for r in seen]
+    assert {(x["model"], x["speaker"]) for x in sent} == {("secret:model", "voice_hi")}
+    assert max(len(x["text"]) for x in sent) <= 500
+    assert "secret" not in ledger.path.read_text(encoding="utf-8")
 
 
 def test_nothing_is_sent_past_the_cap(sarvam):

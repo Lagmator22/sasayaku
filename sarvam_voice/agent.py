@@ -101,9 +101,8 @@ class VoiceAgent:
         mark = time.monotonic()
         spoken = self.speech.speak(answer, heard["language"])
         yield {"type": "audio", "wav": base64.b64encode(spoken["audio"]).decode(),
-               "language": spoken["language"], "model": spoken["model"],
-               "seconds": round(time.monotonic() - mark, 2),
-               "cached": spoken["cached"]}
+               "language": spoken["language"],
+               "seconds": round(time.monotonic() - mark, 2)}
         yield {"type": "done", "seconds": round(time.monotonic() - started, 2),
                "spent": round(self.ledger.spent(), 2), "cap": self.ledger.cap}
 

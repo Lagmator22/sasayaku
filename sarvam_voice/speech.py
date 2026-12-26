@@ -1,10 +1,10 @@
 """Sarvam speech: Saaras (speech to text) and Bulbul (text to speech)."""
 from __future__ import annotations
 
-import base64
 import hashlib
 import io
 import json
+import os
 import re
 import wave
 from collections.abc import Iterator
@@ -12,7 +12,8 @@ from pathlib import Path
 
 import httpx
 
-from sarvam_voice.ledger import ROOT, Ledger, stt_cost, tts_cost
+from sarvam_voice.ledger import (ROOT, TTS_PER_1K_CHARS, Ledger, stt_cost,
+                                 tts_cost)
 
 API = "https://api.sarvam.ai"
 STT_MODEL = "saaras:v4"
@@ -28,6 +29,11 @@ STREAM_RATE = 24000         # samples a second of `stream`, 16-bit mono
 VOICES = {"hi-IN": ("bulbul:v4-flash", "aparna_hi_customer"),
           "en-IN": ("bulbul:v4-flash", "aparna_en_companion")}
 FALLBACK_VOICE = ("bulbul:v3", "shubh")
+# An early-access voice model, if .env names one: "model,hindi voice,english
+# voice". Its name is not ours to publish, so nothing here prints or logs it.
+EARLY = "SARVAM_EARLY_TTS"
+EARLY_LABEL = "latest TTS model"
+EARLY_CHARS = 500
 TTS_LANGUAGES = {"bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN",
                  "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
 
@@ -158,13 +164,17 @@ class SarvamSpeech:
         language = spoken_language(text, heard)
         if language not in TTS_LANGUAGES:
             language = "en-IN"
+        early = [x.strip() for x in os.environ.get(EARLY, "").split(",")]
+        if len(early) == 3 and language in VOICES:
+            return text, language, early[0], early[1 if language == "hi-IN" else 2]
         return text, language, *VOICES.get(language, FALLBACK_VOICE)
 
     def stream(self, text: str, heard: str | None = None) -> Iterator[bytes]:
         """Raw sound (STREAM_RATE), each piece as soon as Bulbul has it.
         Any length: long text is several requests, one after the other."""
         text, language, model, speaker = self._voice(text, heard)
-        for part in in_pieces(text):
+        limit = MAX_CHARS if model in TTS_PER_1K_CHARS else EARLY_CHARS
+        for part in in_pieces(text, limit):
             yield from self._stream(part, language, model, speaker)
 
     def _stream(self, text: str, language: str, model: str,
@@ -186,7 +196,11 @@ class SarvamSpeech:
                 if reply.status_code != 200:
                     raise SpeechError("Sarvam /text-to-speech/stream returned "
                                       f"{reply.status_code}")
-                self.ledger.record(f"Bulbul ({model})", f"{len(text)} chars", cost)
+                known = model in TTS_PER_1K_CHARS
+                self.ledger.record(
+                    f"Bulbul ({model if known else EARLY_LABEL})",
+                    f"{len(text)} chars", cost,
+                    "" if known else "price not published, Rs 5 per 1k assumed")
                 for piece in reply.iter_bytes():
                     sound += piece
                     yield piece
@@ -196,21 +210,11 @@ class SarvamSpeech:
             cache.write_bytes(sound)
 
     def speak(self, text: str, heard: str | None = None) -> dict:
-        """{"audio" (WAV bytes), "language", "model", "cached"}."""
-        text, language, model, speaker = self._voice(text, heard)
-        text = _shorten(text)           # one request; `stream` has no limit
-        meta = {"language": language, "model": model}
-        cache = self._cache_file("tts", model, speaker, language, text)
-        if cache and cache.exists():
-            return {**meta, "audio": cache.read_bytes(), "cached": True}
-        cost = tts_cost(model, len(text))
-        self.ledger.check(cost)
-        body = self._post("/text-to-speech",
-                          json={"text": text, "language_code": language,
-                                "model": model, "speaker": speaker,
-                                "output_audio_codec": "wav"})
-        self.ledger.record(f"Bulbul ({model})", f"{len(text)} chars", cost)
-        audio = b"".join(base64.b64decode(a) for a in body["audios"][:1])
-        if cache:
-            cache.write_bytes(audio)
-        return {**meta, "audio": audio, "cached": False}
+        """{"audio" (one WAV file), "language"}, for a page that plays files."""
+        sound = b"".join(self.stream(text, heard))
+        out = io.BytesIO()
+        with wave.open(out, "wb") as wav:
+            wav.setnchannels(1), wav.setsampwidth(2), wav.setframerate(STREAM_RATE)
+            wav.writeframes(sound)
+        return {"audio": out.getvalue(),
+                "language": spoken_language(speakable(text), heard)}
