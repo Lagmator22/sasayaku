@@ -1,6 +1,6 @@
 # Sarvam credit log
 
-Estimated spend: **Rs 4.77** of a Rs 300 testing cap, over 110 paid calls.
+Estimated spend: **Rs 7.79** of a Rs 300 testing cap, over 173 paid calls.
 
 Costs are estimates from Sarvam's published pay-as-you-go prices, not from the billing dashboard. Cached replies are free and are not listed.
 
@@ -116,3 +116,66 @@ Costs are estimates from Sarvam's published pay-as-you-go prices, not from the b
 | 2026-12-26 19:19 | Saaras (saaras:v4) | 5.6 s | 0.0457 |  |
 | 2026-12-26 19:19 | Saaras (saaras:v4) | 5.0 s | 0.0408 |  |
 | 2026-12-26 19:19 | Saaras (saaras:v4) | 4.7 s | 0.0384 |  |
+| 2026-12-26 19:23 | Bulbul (bulbul:v4-flash) | 30 chars | 0.0600 |  |
+| 2026-12-26 19:25 | Saaras (saaras:v4) | 5.7 s | 0.0466 |  |
+| 2026-12-26 19:25 | LLM (sarvam-105b) | 707 in / 782 out | 0.0266 |  |
+| 2026-12-26 19:25 | Bulbul (bulbul:v4-flash) | 56 chars | 0.1120 |  |
+| 2026-12-26 19:26 | LLM (sarvam-105b) | 735 in / 438 out | 0.0183 |  |
+| 2026-12-26 19:26 | Bulbul (bulbul:v4-flash) | 23 chars | 0.0460 |  |
+| 2026-12-26 19:31 | Bulbul (bulbul:v4-flash) | 58 chars | 0.1160 |  |
+| 2026-12-26 19:31 | Bulbul (bulbul:v4-flash) | 58 chars | 0.1160 |  |
+| 2026-12-26 19:31 | Bulbul (bulbul:v4-flash) | 58 chars | 0.1160 |  |
+| 2026-12-26 19:31 | Bulbul (bulbul:v4-flash) | 58 chars | 0.1160 |  |
+| 2026-12-26 19:34 | LLM (sarvam-105b) | 689 in / 285 out | 0.0140 |  |
+| 2026-12-26 19:34 | Bulbul (bulbul:v4-flash) | 35 chars | 0.0700 |  |
+| 2026-12-26 19:34 | Saaras (saaras:v4) | 5.5 s | 0.0449 |  |
+| 2026-12-26 19:34 | Saaras (saaras:v4) | 6.5 s | 0.0531 |  |
+| 2026-12-26 19:34 | Saaras (saaras:v4) | 2.3 s | 0.0188 |  |
+| 2026-12-26 19:34 | LLM (sarvam-105b) | 758 in / 1024 out | 0.0332 |  |
+| 2026-12-26 19:34 | LLM (sarvam-105b) | 811 in / 1024 out | 0.0337 |  |
+| 2026-12-26 19:36 | Saaras (saaras:v4) | 7.5 s | 0.0608 | mode test |
+| 2026-12-26 19:36 | Saaras (saaras:v4) | 7.5 s | 0.0608 | mode test |
+| 2026-12-26 19:36 | Saaras (saaras:v4) | 4.8 s | 0.0394 | mode test |
+| 2026-12-26 19:36 | Saaras (saaras:v4) | 4.8 s | 0.0394 | mode test |
+| 2026-12-26 19:36 | Saaras (saaras:v4) | 4.1 s | 0.0339 | mode test |
+| 2026-12-26 19:36 | Saaras (saaras:v4) | 4.1 s | 0.0339 | mode test |
+| 2026-12-26 19:36 | Saaras (saaras:v4) | 3.2 s | 0.0264 | mode test |
+| 2026-12-26 19:36 | Saaras (saaras:v4) | 3.2 s | 0.0264 | mode test |
+| 2026-12-26 19:36 | LLM (sarvam-105b) | 425 in / 1024 out | 0.0299 | limit test |
+| 2026-12-26 19:36 | LLM (sarvam-105b) | 425 in / 1024 out | 0.0299 | limit test |
+| 2026-12-26 19:36 | LLM (sarvam-105b) | 425 in / 1024 out | 0.0299 | limit test |
+| 2026-12-26 19:36 | LLM (sarvam-105b) | 396 in / 140 out | 0.0075 | limit test |
+| 2026-12-26 19:36 | LLM (sarvam-105b) | 396 in / 373 out | 0.0133 | limit test |
+| 2026-12-26 19:36 | LLM (sarvam-105b) | 394 in / 655 out | 0.0203 | limit test |
+| 2026-12-26 19:36 | LLM (sarvam-105b) | 394 in / 798 out | 0.0239 | limit test |
+| 2026-12-26 19:36 | LLM (sarvam-105b) | 425 in / 978 out | 0.0287 | limit test |
+| 2026-12-26 19:37 | LLM (sarvam-105b) | 425 in / 2528 out | 0.0674 | limit test |
+| 2026-12-26 19:37 | LLM (sarvam-105b) | 425 in / 1524 out | 0.0423 | limit test |
+| 2026-12-26 19:37 | LLM (sarvam-105b) | 396 in / 149 out | 0.0077 | limit test |
+| 2026-12-26 19:37 | LLM (sarvam-105b) | 396 in / 116 out | 0.0069 | limit test |
+| 2026-12-26 19:37 | Saaras (saaras:v4) | 5.6 s | 0.0457 |  |
+| 2026-12-26 19:37 | Saaras (saaras:v4) | 5.6 s | 0.0457 |  |
+| 2026-12-26 19:37 | LLM (sarvam-105b) | 394 in / 1662 out | 0.0455 | limit test |
+| 2026-12-26 19:37 | LLM (sarvam-105b) | 394 in / 1011 out | 0.0292 | limit test |
+| 2026-12-26 19:37 | LLM (sarvam-105b-conversations) | 429 in / 29 out | 0.0050 | limit test |
+| 2026-12-26 19:37 | LLM (sarvam-105b-conversations) | 429 in / 31 out | 0.0051 | limit test |
+| 2026-12-26 19:37 | LLM (sarvam-105b-conversations) | 429 in / 26 out | 0.0049 | limit test |
+| 2026-12-26 19:37 | LLM (sarvam-105b-conversations) | 400 in / 32 out | 0.0048 | limit test |
+| 2026-12-26 19:37 | LLM (sarvam-105b-conversations) | 400 in / 14 out | 0.0043 | limit test |
+| 2026-12-26 19:37 | LLM (sarvam-105b) | 789 in / 1012 out | 0.0332 |  |
+| 2026-12-26 19:37 | LLM (sarvam-105b-conversations) | 398 in / 54 out | 0.0053 | limit test |
+| 2026-12-26 19:37 | LLM (sarvam-105b-conversations) | 398 in / 59 out | 0.0054 | limit test |
+| 2026-12-26 19:37 | Bulbul (bulbul:v4-flash) | 108 chars | 0.2160 |  |
+| 2026-12-26 19:37 | Saaras (saaras:v4) | 9.2 s | 0.0751 |  |
+| 2026-12-26 19:37 | LLM (sarvam-105b) | 840 in / 619 out | 0.0239 |  |
+| 2026-12-26 19:37 | Bulbul (bulbul:v4-flash) | 74 chars | 0.1480 |  |
+| 2026-12-26 19:38 | Saaras (saaras:v4) | 7.5 s | 0.0608 |  |
+| 2026-12-26 19:38 | LLM (sarvam-105b) | 713 in / 1368 out | 0.0413 |  |
+| 2026-12-26 19:38 | Bulbul (bulbul:v4-flash) | 69 chars | 0.1380 |  |
+| 2026-12-26 19:38 | Saaras (saaras:v4) | 4.8 s | 0.0394 |  |
+| 2026-12-26 19:38 | LLM (sarvam-105b) | 758 in / 1421 out | 0.0431 |  |
+| 2026-12-26 19:38 | Bulbul (bulbul:v4-flash) | 57 chars | 0.1140 |  |
+| 2026-12-26 19:38 | Saaras (saaras:v4) | 4.1 s | 0.0339 |  |
+| 2026-12-26 19:38 | LLM (sarvam-105b) | 803 in / 828 out | 0.0287 |  |
+| 2026-12-26 19:38 | LLM (sarvam-105b) | 912 in / 138 out | 0.0126 |  |
+| 2026-12-26 19:38 | Bulbul (bulbul:v4-flash) | 75 chars | 0.1500 |  |
