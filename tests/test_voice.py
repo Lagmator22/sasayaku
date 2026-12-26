@@ -48,6 +48,7 @@ def sarvam(tmp_path):
 def llm(tmp_path):
     """A fake OpenAI-compatible server, and a workflow pointing at it."""
     asked = []
+    replies = [["नमस्ते, ", "कैसे मदद करूँ?"]]
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -57,15 +58,24 @@ def llm(tmp_path):
             asked.append((self.path, self.headers.get("Authorization"),
                           json.loads(self.rfile.read(
                               int(self.headers["Content-Length"])))))
-            body = json.dumps({
-                "id": "x", "object": "chat.completion", "created": 0,
-                "model": "sarvam-105b",
-                "choices": [{"index": 0, "finish_reason": "stop", "message": {
-                    "role": "assistant", "content": "नमस्ते, कैसे मदद करूँ?"}}],
-                "usage": {"prompt_tokens": 100, "completion_tokens": 20,
-                          "total_tokens": 120}}).encode()
+            def chunk(choices, usage=None):
+                return b"data: " + json.dumps({
+                    "id": "x", "object": "chat.completion.chunk", "created": 0,
+                    "model": "sarvam-105b", "choices": choices,
+                    "usage": usage}).encode() + b"\n\n"
+            assert asked[-1][2]["stream"] is True
+            pieces = [chunk([{"index": 0, "finish_reason": None,
+                              "delta": {"content": piece}}])
+                      for piece in replies[0]]
+            body = b"".join([*pieces,
+                             chunk([{"index": 0, "finish_reason": "stop",
+                                     "delta": {}}]),
+                             chunk([], {"prompt_tokens": 100,
+                                        "completion_tokens": 20,
+                                        "total_tokens": 120}),
+                             b"data: [DONE]\n\n"])
             self.send_response(200)
-            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Type", "text/event-stream")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -77,14 +87,14 @@ def llm(tmp_path):
     path.write_text(text.replace("https://api.sarvam.ai/v2",
                                  f"http://127.0.0.1:{server.server_port}/v2"),
                     encoding="utf-8")
-    yield path, asked
+    yield path, asked, replies
     server.shutdown()
 
 
 def test_a_spoken_turn_goes_through_ovat(sarvam, llm, monkeypatch):
     monkeypatch.setenv("SARVAM_API_KEY", "test-key")
     speech, ledger, seen = sarvam
-    path, asked = llm
+    path, asked, _ = llm
     voice = VoiceAgent(speech, ledger, path)
     events = list(voice.turn(wav()))
     assert [e["type"] for e in events] == ["heard", "answer", "audio", "done"]
@@ -99,6 +109,18 @@ def test_a_spoken_turn_goes_through_ovat(sarvam, llm, monkeypatch):
     assert len(ledger.entries()) == 3
 
     voice.reset()
+    assert [m["role"] for m in voice.agent.session.snapshot()] == ["system"]
+
+
+def test_a_failed_answer_is_not_spoken_or_remembered(sarvam, llm, monkeypatch):
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key")
+    speech, ledger, seen = sarvam
+    path, _, replies = llm
+    replies[0] = []
+    voice = VoiceAgent(speech, ledger, path)
+    with pytest.raises(SpeechError):
+        list(voice.turn(wav()))
+    assert [r.url.path for r in seen] == ["/speech-to-text"]
     assert [m["role"] for m in voice.agent.session.snapshot()] == ["system"]
 
 

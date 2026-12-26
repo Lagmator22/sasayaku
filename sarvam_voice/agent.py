@@ -10,7 +10,7 @@ from ovat.agent.factory import build_agent
 from ovat.config.workflow import load_workflow
 
 from sarvam_voice.ledger import ROOT, Ledger, llm_cost
-from sarvam_voice.speech import SarvamSpeech
+from sarvam_voice.speech import SarvamSpeech, SpeechError
 
 # Room kept under the cap for one answer: far above what a turn really uses.
 TURN_RESERVE_INR = 0.25
@@ -43,6 +43,9 @@ class VoiceAgent:
                 got = turn.get("completion_tokens") or 0
                 self.ledger.record(f"LLM ({model})", f"{sent} in / {got} out",
                                    llm_cost(model, sent, got))
+        if self.agent.last_trace["totals"].get("failed"):
+            self.agent.session.truncate(before)
+            raise SpeechError(answer.removeprefix("Error: "))
         return answer
 
     def turn(self, audio: bytes) -> Iterator[dict]:
