@@ -62,8 +62,13 @@ class TaskStore:
         return self._all("SELECT * FROM todos ORDER BY done, id")
 
     def add_reminder(self, text: str, due: datetime) -> int:
+        """Its id. The model sometimes asks twice; that is one reminder."""
+        at = due.strftime(WHEN)
+        for r in self.reminders():
+            if (r["text"], r["due"]) == (text, at):
+                return r["id"]
         return self._write("INSERT INTO reminders (text, due) VALUES (?, ?)",
-                           text, due.strftime(WHEN)).lastrowid
+                           text, at).lastrowid
 
     def reminders(self) -> list[dict]:
         return self._all("SELECT * FROM reminders WHERE fired = 0 ORDER BY due")
@@ -123,7 +128,7 @@ def complete_todo(todo_id: int) -> str:
 def set_reminder(text: str, when: str) -> str:
     """Set a reminder. `when` is India time as YYYY-MM-DD HH:MM (24 hour);
     work it out from the current time given with the user's message. `text`
-    is what to say then, in the user's language."""
+    is only the thing to do, such as "call mother", in the user's language."""
     try:
         due = datetime.strptime(when.strip(), WHEN).replace(tzinfo=IST)
     except ValueError:

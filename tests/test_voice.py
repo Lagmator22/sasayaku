@@ -188,6 +188,8 @@ def test_a_reminder_needs_a_real_future_time(tmp_path, monkeypatch):
     assert call("x", "tomorrow").startswith("Error")
     assert call("x", soon(-5)).startswith("Error")
     assert TaskStore().reminders() == []
+    call("x", soon()), call("x", soon())        # asked twice, saved once
+    assert len(TaskStore().reminders()) == 1
 
 
 def test_the_same_audio_is_paid_for_once(sarvam):
