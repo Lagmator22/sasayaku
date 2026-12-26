@@ -101,14 +101,24 @@ def make_handler(voice, gateway):
         def _speech(self, size: int) -> None:
             """One recording to text, or one reply to sound."""
             data = self.rfile.read(size)
+            started = False
             try:
                 if self.path == "/api/listen":
                     return self._json(200, voice.speech.transcribe(data))
                 asked = json.loads(data)
-                spoken = voice.speech.speak(asked["text"], asked.get("heard"))
-                self._reply(200, spoken["audio"], "audio/wav")
+                for piece in voice.speech.stream(asked["text"], asked.get("heard")):
+                    if not started:
+                        self.send_response(200)
+                        self.send_header("Content-Type", "audio/pcm")
+                        self.end_headers()
+                        started = True
+                    self.wfile.write(piece)
+                    self.wfile.flush()
+            except ConnectionError:
+                pass                        # interrupted: stop paying attention
             except (SpeechError, BudgetExceeded) as exc:
-                self._json(400, {"message": str(exc)})
+                if not started:
+                    self._json(400, {"message": str(exc)})
 
         def do_POST(self):
             if self.path == "/v3/chat/completions":

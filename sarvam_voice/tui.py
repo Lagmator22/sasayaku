@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import os
+import subprocess
 import sys
 import threading
 import wave
@@ -18,6 +19,8 @@ from pathlib import Path
 
 import httpx
 import numpy as np
+
+from sarvam_voice.speech import STREAM_RATE
 
 SERVER = os.environ.get("SARVAM_VOICE_SERVER", "http://localhost:8791")
 RATE = 16000
@@ -76,6 +79,23 @@ def say_where_the_model_runs() -> None:
     session.describe_agent = labelled
 
 
+# Plays raw sound from its input, in a process of its own. Inside OVAT the
+# screen and the sound share one Python, and every redraw tore a hole in the
+# voice. A third of a second is collected first, to ride out a slow network.
+PLAYER = """
+import sys
+import sounddevice as sd
+rate = int(sys.argv[1])
+sound = sys.stdin.buffer
+with sd.RawOutputStream(samplerate=rate, channels=1, dtype="int16",
+                        latency=0.2) as out:
+    piece = sound.read(rate * 2 // 3 // 2 * 2)
+    while piece:
+        out.write(piece[:len(piece) // 2 * 2])
+        piece = sound.read(4096)
+"""
+
+
 class BulbulNarrator:
     """OVAT's narrator: collects the reply of a turn and says it."""
 
@@ -86,7 +106,7 @@ class BulbulNarrator:
         self.state = NarratorState.IDLE
         self._listeners: list = []
         self._text = ""
-        self._turn = 0              # a newer turn silences an older one
+        self._player: subprocess.Popen | None = None
 
     @property
     def is_playing(self) -> bool:
@@ -102,6 +122,11 @@ class BulbulNarrator:
 
     def on_turn_start(self, user_message: str) -> None:
         self.cancel()
+        # Started while the model thinks, so it is ready when the reply is.
+        self._player = subprocess.Popen(
+            [sys.executable, "-c", PLAYER, str(STREAM_RATE)],
+            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL)
 
     def on_user_message(self, message_id: str) -> None:
         pass
@@ -110,41 +135,44 @@ class BulbulNarrator:
         self._text += content
 
     def on_turn_error(self, message: str) -> None:
-        self._text = ""
+        self.cancel()
 
     def on_turn_cancel(self) -> None:
         self.cancel()
 
     def on_turn_end(self) -> None:
         text, self._text = self._text.strip(), ""
-        if text:
-            threading.Thread(target=self._say, args=(text, self._turn),
+        if text and self._player is not None:
+            threading.Thread(target=self._say, args=(text, self._player),
                              daemon=True).start()
+        else:
+            self.cancel()
 
-    def _say(self, text: str, turn: int) -> None:
-        import sounddevice as sd
+    def _say(self, text: str, player: subprocess.Popen) -> None:
         try:
-            reply = client.post("/api/speak", json={"text": text})
-            if reply.status_code != 200 or turn != self._turn:
-                return
-            with wave.open(io.BytesIO(reply.content)) as wav:
-                rate = wav.getframerate()
-                sound = np.frombuffer(wav.readframes(wav.getnframes()), "<i2")
-            self._set(self._states.SPEAKING)
-            sd.play(sound, rate)
-            sd.wait()
-        except (httpx.HTTPError, sd.PortAudioError):
-            pass                    # the reply is still on the screen
+            with client.stream("POST", "/api/speak", json={"text": text}) as reply:
+                if reply.status_code == 200:
+                    for piece in reply.iter_bytes():
+                        if not self.is_playing and player is self._player:
+                            self._set(self._states.SPEAKING)
+                        player.stdin.write(piece)
+                        player.stdin.flush()
+            player.stdin.close()
+            player.wait()
+        except (httpx.HTTPError, OSError, ValueError):
+            player.kill()           # interrupted; the reply is on the screen
         finally:
-            if turn == self._turn:
+            if player is self._player:
+                self._player = None
                 self._set(self._states.IDLE)
 
     def cancel(self) -> None:
-        self._turn += 1
         self._text = ""
+        player, self._player = self._player, None
+        if player is not None:
+            player.kill()
+            player.wait()
         if self.is_playing:
-            import sounddevice as sd
-            sd.stop()
             self._set(self._states.IDLE)
 
     def sync(self) -> None:

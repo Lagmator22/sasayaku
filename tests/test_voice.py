@@ -37,6 +37,8 @@ def sarvam(tmp_path):
         if request.url.path == "/speech-to-text":
             return httpx.Response(200, json={"transcript": "नमस्ते",
                                              "language_code": "hi-IN"})
+        if request.url.path == "/text-to-speech/stream":
+            return httpx.Response(200, content=b"\1\0" * 500)
         return httpx.Response(200, json={
             "audios": [base64.b64encode(wav()).decode()]})
 
@@ -198,6 +200,14 @@ def test_the_same_audio_is_paid_for_once(sarvam):
     assert not speech.transcribe(wav())["cached"]
     assert speech.transcribe(wav())["cached"]
     assert len(seen) == len(ledger.entries()) == 1
+
+
+def test_streamed_speech_is_paid_for_once(sarvam):
+    speech, ledger, seen = sarvam
+    first = b"".join(speech.stream("नमस्ते"))
+    assert first == b"\1\0" * 500 == b"".join(speech.stream("नमस्ते"))
+    assert len(seen) == len(ledger.entries()) == 1
+    assert json.loads(seen[0].content)["output_audio_codec"] == "linear16"
 
 
 def test_nothing_is_sent_past_the_cap(sarvam):

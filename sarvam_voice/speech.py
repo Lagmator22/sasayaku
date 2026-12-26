@@ -7,6 +7,7 @@ import io
 import json
 import re
 import wave
+from collections.abc import Iterator
 from pathlib import Path
 
 import httpx
@@ -17,6 +18,7 @@ API = "https://api.sarvam.ai"
 STT_MODEL = "saaras:v4"
 MAX_SECONDS = 30.0          # Sarvam's limit for one REST request
 MAX_CHARS = 2500            # the same, for Bulbul
+STREAM_RATE = 24000         # samples a second of `stream`, 16-bit mono
 
 # Language -> (model, speaker). Bulbul v4 voices are made for one language;
 # the rest use v3, whose voices speak all eleven.
@@ -134,15 +136,49 @@ class SarvamSpeech:
                              encoding="utf-8")
         return {**result, "cached": False}
 
-    def speak(self, text: str, heard: str | None = None) -> dict:
-        """{"audio" (WAV bytes), "language", "model", "cached"}."""
+    @staticmethod
+    def _voice(text: str, heard: str | None) -> tuple[str, str, str, str]:
+        """(what to say, language, model, speaker)."""
         text = _shorten(speakable(text))
         if not text:
             raise SpeechError("There is nothing to say.")
         language = spoken_language(text, heard)
         if language not in TTS_LANGUAGES:
             language = "en-IN"
-        model, speaker = VOICES.get(language, FALLBACK_VOICE)
+        return text, language, *VOICES.get(language, FALLBACK_VOICE)
+
+    def stream(self, text: str, heard: str | None = None) -> Iterator[bytes]:
+        """Raw sound (STREAM_RATE), each piece as soon as Bulbul has it."""
+        text, language, model, speaker = self._voice(text, heard)
+        cache = self._cache_file("stream", model, speaker, language, text)
+        if cache and cache.exists():
+            yield cache.read_bytes()
+            return
+        cost = tts_cost(model, len(text))
+        self.ledger.check(cost)
+        sound = bytearray()
+        try:
+            with self.client.stream(
+                    "POST", API + "/text-to-speech/stream",
+                    headers=self._headers, json={
+                        "text": text, "language_code": language, "model": model,
+                        "speaker": speaker, "output_audio_codec": "linear16",
+                        "speech_sample_rate": STREAM_RATE}) as reply:
+                if reply.status_code != 200:
+                    raise SpeechError("Sarvam /text-to-speech/stream returned "
+                                      f"{reply.status_code}")
+                self.ledger.record(f"Bulbul ({model})", f"{len(text)} chars", cost)
+                for piece in reply.iter_bytes():
+                    sound += piece
+                    yield piece
+        except httpx.HTTPError as exc:
+            raise SpeechError(f"Could not reach Sarvam ({type(exc).__name__}).") from exc
+        if cache:
+            cache.write_bytes(sound)
+
+    def speak(self, text: str, heard: str | None = None) -> dict:
+        """{"audio" (WAV bytes), "language", "model", "cached"}."""
+        text, language, model, speaker = self._voice(text, heard)
         meta = {"language": language, "model": model}
         cache = self._cache_file("tts", model, speaker, language, text)
         if cache and cache.exists():
