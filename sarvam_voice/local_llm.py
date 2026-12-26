@@ -15,9 +15,6 @@ from jinja2.sandbox import ImmutableSandboxedEnvironment
 from ovat.providers.base import MAX_CALLS_PER_REPLY, LLMProvider
 from ovat.providers.llm_ovms import _StreamFunction, _StreamToolCall
 
-# Sarvam-30B thinks at length even when its <|nothink|> tag is set. Starting
-# its reply with an empty thought stops that, which speech cannot wait for.
-NO_THINKING = "<think></think>\n"
 CALL = re.compile(r"<tool_call>\s*([\w.-]+)\s*(.*?)</tool_call>", re.S)
 ARGUMENT = re.compile(r"<arg_key>(.*?)</arg_key>\s*<arg_value>(.*?)</arg_value>",
                       re.S)
@@ -42,8 +39,10 @@ def render(template, messages: list[dict], tools: list[dict] | None) -> str:
                               json.loads(c["function"]["arguments"] or "{}")}}
                 for c in message["tool_calls"]]}
         ready.append(message)
+    # Without thinking the template opens the reply with an empty thought. The
+    # model's own <|nothink|> tag alone does not stop it from reasoning aloud.
     return template.render(messages=ready, tools=tools, enable_thinking=False,
-                           add_generation_prompt=True) + NO_THINKING
+                           add_generation_prompt=True)
 
 
 def _argument(text: str, kind: str | None):
