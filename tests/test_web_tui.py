@@ -62,3 +62,32 @@ def test_web_tui_serves_terminal_classic_vendor_and_protects_bridge(tmp_path):
         r_listen = client.post("/api/tui/listen", content=b"123")
         assert r_listen.status_code == 403
     sessions.close_all()
+
+
+def test_books_reupload_and_fts_migration(tmp_path):
+    import sqlite3
+    from sarvam_voice.books import BookLibrary
+
+    db_path = tmp_path / "books.db"
+    # Simulate the old broken external-content FTS5 schema that threw 'no such column: T.title'
+    con = sqlite3.connect(db_path)
+    con.executescript("""
+        CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT UNIQUE, path TEXT, pages_total INT, added_at TEXT);
+        CREATE TABLE pages (id INTEGER PRIMARY KEY, book_id INT, page_num INT, text TEXT);
+        CREATE VIRTUAL TABLE pages_fts USING fts5(title, text, content='pages', content_rowid='id', tokenize='unicode61');
+        INSERT INTO books VALUES (1, 'anatomy', '/tmp/a.txt', 1, '2026-12-27 10:00');
+        INSERT INTO pages VALUES (1, 1, 1, 'Brachial plexus roots C5 to T1');
+    """)
+    con.commit()
+    con.close()
+
+    lib = BookLibrary(db_path, tmp_path / "files")
+    # Re-uploading the exact same title twice must succeed without 'no such column: T.title'
+    info1 = lib.ingest_bytes(b"Brachial plexus roots C5-T1 and trunks", "anatomy.txt")
+    info2 = lib.ingest_bytes(b"Brachial plexus roots C5-T1 updated edition", "anatomy.txt")
+    assert info1["title"] == "anatomy"
+    assert info2["title"] == "anatomy"
+    hits = lib.search("brachial plexus")
+    assert hits and hits[0]["page"] == 1
+    assert lib.latest_upload()["kind"] == "book"
+

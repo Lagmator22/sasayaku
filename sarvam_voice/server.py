@@ -294,19 +294,58 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                                 f"The agent failed: {type(exc).__name__}"})
 
         def _bill(self, size: int) -> None:
-            """Extract amount & due date from a bill photo via Sarvam Document AI.
-            Never saves a reminder until the user explicitly confirms."""
-            if state.offline or bill_extractor is None:
-                return self._json(503, {"message": "Document AI requires online mode."})
-            if not 0 < size <= 10_000_000:
-                return self._json(413, {"message": "Bill image must be under 10 MB."})
+            """Smart Scan: read a bill (Document AI) OR describe any image/diagram/document
+            (automatic Gemma 4 Vision fallback). Never saves a reminder until confirmed."""
+            if state.offline or (bill_extractor is None and vision is None):
+                return self._json(503, {"message": "Scan requires online mode."})
+            if not 0 < size <= 15_000_000:
+                return self._json(413, {"message": "File must be under 15 MB."})
             data = self.rfile.read(size)
-            filename = self.headers.get("X-Bill-Filename", "bill.png")
+            filename = self.headers.get("X-Bill-Filename", "scan.png")
             language = self.headers.get("X-Bill-Language", "en-IN")
+            mime = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            suffix = Path(filename).suffix.lower()
+            is_pdf = suffix == ".pdf" or mime == "application/pdf"
+
+            # Record upload in BookLibrary so the user can ask follow-up questions in OVAT.
+            saved_img_bytes = data
+            saved_mime = mime or "image/png"
             try:
-                bill = bill_extractor.extract(data, filename=filename, language=language)
+                if is_pdf:
+                    info = book_lib.ingest_bytes(data, filename)
+                    try:
+                        saved_img_bytes = book_lib.render_page_png(info["title"], 1)
+                        saved_mime = "image/png"
+                    except Exception:
+                        saved_img_bytes = b""
+                else:
+                    saved = book_lib.save_image_upload(data, filename, mime)
+                    saved_img_bytes = Path(saved["path"]).read_bytes()
+                    saved_mime = saved["mime"]
+            except Exception:
+                pass
+
+            # 1. Try Sarvam Document AI bill extraction first
+            bill = None
+            doc_err = None
+            if bill_extractor is not None:
+                try:
+                    cand = bill_extractor.extract(
+                        saved_img_bytes if (not is_pdf and saved_img_bytes) else data,
+                        filename=filename if is_pdf else (Path(filename).stem + ".jpg"),
+                        language=language,
+                    )
+                    if cand.get("amount_inr") is not None or cand.get("due_date"):
+                        bill = cand
+                except BudgetExceeded as exc:
+                    return self._json(400, {"message": str(exc)})
+                except DocAIError as exc:
+                    doc_err = str(exc)
+
+            if bill is not None:
                 confirmation, suggested = format_bill_confirmation(bill, language=language)
                 payload: dict = {
+                    "kind": "bill",
                     "bill": bill,
                     "confirmation": confirmation,
                     "suggested_reminder": suggested,
@@ -318,8 +357,36 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     except (OfflineTTSRequired, SpeechError, BudgetExceeded):
                         pass
                 return self._json(200, payload)
-            except (DocAIError, BudgetExceeded) as exc:
-                return self._json(400, {"message": str(exc)})
+
+            # 2. Not a bill (e.g. diagram, photo, notes, prescription) -> describe with Vision!
+            if vision is not None and saved_img_bytes:
+                try:
+                    desc = vision.explain(
+                        saved_img_bytes,
+                        question=(
+                            "Describe what this image or document shows clearly and concisely. "
+                            "If it is a bill, prescription, lab report, or diagram, read the key details."
+                        ),
+                        mime=saved_mime,
+                        citation=filename,
+                    )
+                    payload = {
+                        "kind": "description",
+                        "description": desc,
+                        "confirmation": desc,
+                        "suggested_reminder": None,
+                    }
+                    if hasattr(voice, "speech") and voice.speech is not None:
+                        try:
+                            spoken = voice.speech.speak(desc, language)
+                            payload["wav"] = base64.b64encode(spoken["audio"]).decode()
+                        except (OfflineTTSRequired, SpeechError, BudgetExceeded):
+                            pass
+                    return self._json(200, payload)
+                except (BudgetExceeded, RuntimeError, ValueError) as exc:
+                    return self._json(400, {"message": str(exc)})
+
+            return self._json(400, {"message": doc_err or "Could not scan or describe that file."})
 
         def _bill_confirm(self, size: int) -> None:
             """Save a bill reminder ONLY after explicit user confirmation."""
@@ -351,14 +418,15 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 return self._json(400, {"message": str(exc)})
 
         def _unified_upload(self, size: int) -> None:
-            """Single upload endpoint for PDF/text books AND images/photos."""
+            """Single upload endpoint for PDF/text books AND any image/photo/bill."""
             if not 0 < size <= 50_000_000:
                 return self._json(413, {"message": "File must be under 50 MB."})
             data = self.rfile.read(size)
             filename = self.headers.get("X-Upload-Filename", "upload")
             mime = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
             suffix = Path(filename).suffix.lower()
-            if suffix in (".pdf", ".txt", ".md", ".markdown", ".rst") or mime == "application/pdf":
+            if (suffix in (".pdf", ".txt", ".md", ".markdown", ".rst", ".csv", ".json")
+                    or mime in ("application/pdf", "text/plain", "text/markdown", "text/csv")):
                 try:
                     info = book_lib.ingest_bytes(data, filename)
                     event_bus.publish(
@@ -366,17 +434,44 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         text=f"Indexed {info['title']} with {info['pages_total']} pages. Ask any question by voice.",
                         speak=True,
                     )
-                    return self._json(200, {"kind": "book", **info})
+                    return self._json(200, {"kind": "book", "filename": filename, **info})
                 except Exception as exc:
                     return self._json(400, {"message": str(exc)})
-            if mime.startswith("image/") or suffix in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic", ".bmp"):
-                if size > 10_000_000:
-                    return self._json(413, {"message": "Image must be under 10 MB."})
-                pending_image["bytes"] = data
-                pending_image["mime"] = mime if mime.startswith("image/") else "image/png"
+            if (mime.startswith("image/")
+                    or suffix in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic", ".heif", ".bmp", ".tif", ".tiff")):
+                if size > 15_000_000:
+                    return self._json(413, {"message": "Image must be under 15 MB."})
+                try:
+                    saved = book_lib.save_image_upload(data, filename, mime)
+                    saved_path = Path(saved["path"])
+                    pending_image["bytes"] = saved_path.read_bytes()
+                    pending_image["mime"] = saved["mime"]
+                    pending_image["name"] = filename
+                    return self._json(200, {
+                        "kind": "image",
+                        "filename": filename,
+                        "path": saved["path"],
+                        "mime": saved["mime"],
+                        "size": size,
+                    })
+                except Exception as exc:
+                    return self._json(400, {"message": str(exc)})
+            # Fallback: try opening as an image via Pillow even if extension/mime is missing
+            try:
+                from PIL import Image
+                import io as _io
+                Image.open(_io.BytesIO(data)).verify()
+                saved = book_lib.save_image_upload(data, filename, "image/jpeg")
+                saved_path = Path(saved["path"])
+                pending_image["bytes"] = saved_path.read_bytes()
+                pending_image["mime"] = saved["mime"]
                 pending_image["name"] = filename
-                return self._json(200, {"kind": "image", "filename": filename, "size": size})
-            return self._json(400, {"message": f"Unsupported file type: {filename}. Upload a PDF, text file, or image."})
+                return self._json(200, {
+                    "kind": "image", "filename": filename, "path": saved["path"],
+                    "mime": saved["mime"], "size": size,
+                })
+            except Exception:
+                return self._json(400, {"message": f"Unsupported file type: {filename}. Upload an image, bill, PDF, or text file."})
 
         def _upload_book(self, size: int) -> None:
             """Upload and index a PDF or text book page by page for offline RAG."""

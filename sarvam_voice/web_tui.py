@@ -86,21 +86,26 @@ def _safe_filename(name: str) -> str:
 
 def _build_runtime_workflow(base_workflow: Path, voice_server: str,
                             dest_dir: Path, custom_instructions: str = "") -> Path:
-    """Create a session-local workflow YAML pointing ovms_url at voice_server."""
-    raw = base_workflow.read_text(encoding="utf-8")
-    target = voice_server.rstrip("/") + "/v3"
-    updated = re.sub(
-        r"(ovms_url:\s*)(\S+)",
-        lambda m: m.group(1) + target,
-        raw,
-        count=1,
-    )
+    """Create a session-local workflow YAML pointing ovms_url and every
+    mcp_stdio tool's SARVAM_VOICE_SERVER env var at voice_server."""
+    import yaml
+
+    cfg = yaml.safe_load(base_workflow.read_text(encoding="utf-8"))
+    srv = voice_server.rstrip("/")
+    cfg.setdefault("model", {})["ovms_url"] = srv + "/v3"
+    for tool in cfg.get("tools") or []:
+        if isinstance(tool, dict) and tool.get("type") == "mcp_stdio":
+            env = dict(tool.get("env") or {})
+            env["SARVAM_VOICE_SERVER"] = srv
+            tool["env"] = env
     custom = (custom_instructions or "").strip()[:500]
     if custom:
-        indented = " ".join(custom.splitlines())
-        updated = updated.rstrip() + f"\n    User custom instructions: {indented}\n"
+        prompt = cfg.setdefault("agent", {}).get("system_prompt", "")
+        cfg["agent"]["system_prompt"] = (
+            prompt.rstrip() + "\nUser custom instructions: " + " ".join(custom.splitlines())
+        )
     out = dest_dir / "workflow-runtime.yml"
-    out.write_text(updated, encoding="utf-8")
+    out.write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
     return out
 
 
@@ -554,33 +559,53 @@ def create_app(voice_server: str, bridge_base_url: str,
         if not 0 < len(data) <= MAX_UPLOAD_BYTES:
             return JSONResponse({"message": "File must be under 50 MB."}, status_code=413)
         filename = req.headers.get("X-Upload-Filename", "upload")
-        mime = (req.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-        suffix = Path(filename).suffix.lower()
+        mime = (req.headers.get("Content-Type") or "application/octet-stream").split(";")[0].strip()
 
-        if suffix in (".pdf", ".txt", ".md", ".markdown", ".rst") or mime == "application/pdf":
+        # Always route through the voice server's unified /api/upload so BookLibrary
+        # records every PDF, text book, and image in books.db for OVAT's MCP tools.
+        try:
             r = await http_client.post(
-                "/api/books",
+                "/api/upload",
                 content=data,
-                headers={"X-Book-Filename": filename},
+                headers={"X-Upload-Filename": filename, "Content-Type": mime},
             )
-            if r.status_code != 200:
-                return JSONResponse(r.json() if r.content else {"message": "Book upload failed."}, status_code=r.status_code)
-            info = r.json()
-            return JSONResponse({"kind": "book", **info})
+        except httpx.HTTPError:
+            return JSONResponse({"message": "Voice server unreachable."}, status_code=503)
+        if r.status_code != 200:
+            try:
+                err_body = r.json()
+            except Exception:
+                err_body = {"message": r.text[:200] or "Upload failed."}
+            return JSONResponse(err_body, status_code=r.status_code)
+        info = r.json()
+        if info.get("kind") == "image" and info.get("path"):
+            sess.pending_image = {
+                "path": info["path"],
+                "name": info.get("filename", filename),
+                "mime": info.get("mime", "image/jpeg"),
+            }
+        return JSONResponse(info)
 
-        if mime.startswith("image/") or suffix in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic", ".bmp"):
-            if len(data) > 10_000_000:
-                return JSONResponse({"message": "Image must be under 10 MB."}, status_code=413)
-            safe = _safe_filename(filename)
-            dest = sess.uploads_dir / safe
-            dest.write_bytes(data)
-            sess.pending_image = {"path": str(dest), "name": filename, "mime": mime or "image/png"}
-            return JSONResponse({"kind": "image", "filename": filename, "size": len(data)})
-
-        return JSONResponse(
-            {"message": f"Unsupported file type: {filename}. Upload a PDF, text book, or image."},
-            status_code=400,
-        )
+    async def api_tui_inject(req: Request) -> Response:
+        if not _same_origin(req):
+            return JSONResponse({"message": "Not allowed"}, status_code=403)
+        sid = req.headers.get("X-Session-Id", "").strip()
+        sess = sessions.get(sid)
+        if sess is None:
+            return JSONResponse({"message": "Terminal session not connected."}, status_code=400)
+        body = await req.json()
+        text = (body.get("text") or "").strip()[:1000]
+        if not text:
+            return JSONResponse({"message": "Empty prompt."}, status_code=400)
+        if sess.pending_image and body.get("use_pending", True):
+            img = sess.pending_image
+            sess.pending_image = None
+            text = (
+                f"{text} [Attached image file: {img['path']} — call "
+                f"explain_image_file on this path to answer, or read_bill if it is a bill]"
+            )
+        await sess.inject_spoken_line(text)
+        return JSONResponse({"ok": True})
 
     async def api_tui_upload_clear(req: Request) -> Response:
         if not _same_origin(req):
@@ -637,6 +662,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/api/tui/listen", api_tui_listen, methods=["POST"]),
         Route("/api/tui/upload", api_tui_upload, methods=["POST"]),
         Route("/api/tui/upload/clear", api_tui_upload_clear, methods=["POST"]),
+        Route("/api/tui/inject", api_tui_inject, methods=["POST"]),
         Route("/api/status", api_status, methods=["GET"]),
         Route("/api/mode", api_proxy, methods=["POST"]),
         Route("/api/bill", api_proxy, methods=["POST"]),

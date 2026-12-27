@@ -193,13 +193,24 @@ def _translated(text: str, language: str) -> str:
 
 
 @mcp.tool
-def read_bill(image_path: str, language: str = "en-IN") -> str:
+def read_bill(image_path: str = "latest", language: str = "en-IN") -> str:
     """Read a photo or PDF of a bill using Sarvam Document AI and extract the
-    biller, amount, and due date. Never sets a reminder automatically: read the
+    biller, amount, and due date. Pass 'latest' to read the most recently
+    uploaded image or PDF. Never sets a reminder automatically: read the
     amount and due date back to the user and wait for them to confirm."""
     import httpx
-    path = Path(image_path).expanduser()
-    if not path.is_file():
+    path_str = (image_path or "").strip()
+    path: Path | None = None
+    if not path_str or path_str.lower() == "latest":
+        from sarvam_voice.books import BookLibrary
+        latest = BookLibrary().latest_upload()
+        if latest and Path(latest["path"]).is_file():
+            path = Path(latest["path"])
+    else:
+        cand = Path(path_str).expanduser()
+        if cand.is_file():
+            path = cand
+    if path is None or not path.is_file():
         return f"Error: file not found: {image_path}"
     server = os.environ.get("SARVAM_VOICE_SERVER", "http://127.0.0.1:8791")
     try:

@@ -239,13 +239,13 @@
     background: var(--rec);
     color: #fff;
   }
-  #upload-btn, #scan-btn {
+  #upload-btn {
     flex: 1;
     background: var(--surface);
     color: var(--ink);
     border: 1px solid var(--line);
   }
-  #upload-btn:hover, #scan-btn:hover { border-color: var(--go); }
+  #upload-btn:hover { border-color: var(--go); }
   #vu {
     width: 8px;
     height: 8px;
@@ -296,10 +296,8 @@
   <button id="speak-btn" class="act-btn" type="button">
     <span id="vu"></span><span id="speak-label">Speak</span>
   </button>
-  <button id="upload-btn" class="act-btn" type="button">Upload</button>
-  <input id="upload-input" type="file" accept=".pdf,.txt,.md,image/*" hidden>
-  <button id="scan-btn" class="act-btn" type="button">Scan</button>
-  <input id="scan-input" type="file" accept="image/*,.pdf" hidden>
+  <button id="upload-btn" class="act-btn" type="button" title="Upload any photo, diagram, bill, or PDF">Upload</button>
+  <input id="upload-input" type="file" accept="image/*,.pdf,.txt,.md,.csv,.json" hidden>
 </footer>
 
 <audio id="voice-player" playsinline preload="auto"></audio>
@@ -378,19 +376,42 @@ function showBanner(content, { persist = false } = {}) {
 }
 
 let attachedImage = null;
-function showAttachedImage(filename) {
-  attachedImage = filename;
+async function askOvatToDescribe(promptText) {
+  if (!sessionId) return;
+  setStatus("OVAT describing…", "go");
+  await fetch("/api/tui/inject", {
+    method: "POST",
+    headers: { ...HEADERS, "X-Session-Id": sessionId, "Content-Type": "application/json" },
+    body: JSON.stringify({ text: promptText, use_pending: true }),
+  }).catch(() => {});
+  attachedImage = null;
+}
+
+function showUploadedFileBanner(label, promptText, isImage = false) {
+  attachedImage = isImage ? label : null;
   const wrap = document.createElement("span");
   wrap.className = "pill-tag";
-  wrap.append(`Image ready: ${filename} — speak your question `);
+  wrap.append(label + " ");
+  const descBtn = document.createElement("button");
+  descBtn.type = "button";
+  descBtn.className = "confirm-btn";
+  descBtn.style.padding = "2px 10px";
+  descBtn.textContent = "Describe now";
+  descBtn.onclick = async () => {
+    descBtn.disabled = true;
+    descBtn.textContent = "Asking OVAT…";
+    await askOvatToDescribe(promptText);
+    $("banner").classList.remove("show");
+  };
+  wrap.append(descBtn);
   const x = document.createElement("button");
   x.type = "button";
   x.textContent = "×";
-  x.title = "Remove attached image";
+  x.title = "Dismiss";
   x.onclick = async () => {
     attachedImage = null;
     $("banner").classList.remove("show");
-    if (sessionId) {
+    if (sessionId && isImage) {
       await fetch("/api/tui/upload/clear", {
         method: "POST",
         headers: { ...HEADERS, "X-Session-Id": sessionId },
@@ -680,7 +701,7 @@ function toggleVoice() {
 }
 $("speak-btn").onclick = toggleVoice;
 
-// --- Unified Upload (PDF/text book OR image/photo/diagram) ---
+// --- Unified ChatGPT-style Upload (any photo, diagram, bill, PDF, or book) ---
 $("upload-btn").onclick = () => { unlockAudio(); $("upload-input").click(); };
 $("upload-input").onchange = async ev => {
   const file = ev.target.files?.[0];
@@ -701,56 +722,20 @@ $("upload-input").onchange = async ev => {
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || "Upload failed.");
     if (data.kind === "book") {
-      showBanner(`Indexed "${data.title}" (${data.pages_total} pages). Ask OVAT any question by voice!`);
+      showUploadedFileBanner(
+        `Attached "${data.title}" (${data.pages_total} pp)`,
+        `Describe and summarize the uploaded file "${data.title}".`,
+        false,
+      );
     } else {
-      showAttachedImage(data.filename || file.name);
+      showUploadedFileBanner(
+        `Attached ${data.filename || file.name}`,
+        `Describe and explain the uploaded image "${data.filename || file.name}" clearly. If it is a bill, also read the amount and due date.`,
+        true,
+      );
     }
   } catch (err) {
     showBanner("Upload error: " + (err.message || "Failed."));
-  }
-  setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
-};
-
-// --- Scan Bill (Sarvam Document AI) ---
-$("scan-btn").onclick = () => { unlockAudio(); $("scan-input").click(); };
-$("scan-input").onchange = async ev => {
-  const file = ev.target.files?.[0];
-  ev.target.value = "";
-  if (!file) return;
-  setStatus("Scanning bill…");
-  try {
-    const res = await fetch("/api/bill", {
-      method: "POST",
-      headers: { ...HEADERS, "X-Bill-Filename": file.name, "X-Bill-Language": "en-IN" },
-      body: await file.arrayBuffer(),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || "Could not scan bill.");
-    if (data.wav) playWavBase64(data.wav);
-    const box = document.createElement("span");
-    box.style.display = "inline-flex";
-    box.style.alignItems = "center";
-    box.style.gap = "8px";
-    box.style.flexWrap = "wrap";
-    box.append(data.confirmation || "Bill scanned.");
-    if (data.suggested_reminder) {
-      const btn = document.createElement("button");
-      btn.className = "confirm-btn";
-      btn.textContent = `Save reminder (${data.suggested_reminder.when})`;
-      btn.onclick = async () => {
-        btn.disabled = true;
-        const c = await fetch("/api/bill/confirm", {
-          method: "POST",
-          headers: { ...HEADERS, "Content-Type": "application/json" },
-          body: JSON.stringify(data.suggested_reminder),
-        });
-        btn.textContent = c.ok ? "Reminder saved ✓" : "Failed";
-      };
-      box.append(btn);
-    }
-    showBanner(box, { persist: true });
-  } catch (err) {
-    showBanner("Scan error: " + (err.message || "Failed."));
   }
   setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
 };

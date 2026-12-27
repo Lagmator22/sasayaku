@@ -11,6 +11,7 @@ Runs as a local MCP server (`python -m sarvam_voice.books`) that NEVER receives
 from __future__ import annotations
 
 import base64
+import io
 import os
 import re
 import sqlite3
@@ -37,8 +38,33 @@ def _safe_filename(name: str) -> str:
     return stem or "book.pdf"
 
 
+def normalize_image_bytes(data: bytes, filename: str = "image.png",
+                          max_side: int = 1600) -> tuple[bytes, str, str]:
+    """Convert any phone/desktop image (HEIC/BMP/GIF/RGBA/huge JPEG) into a clean
+    RGB JPEG or PNG under max_side so Gemma 4 Vision & Document AI always accept it."""
+    try:
+        from PIL import Image, ImageOps
+        img = Image.open(io.BytesIO(data))
+        img = ImageOps.exif_transpose(img)
+        if max(img.size) > max_side:
+            img.thumbnail((max_side, max_side))
+        if img.mode not in ("RGB", "L"):
+            img = img.convert("RGB")
+        buf = io.BytesIO()
+        ext = Path(filename).suffix.lower()
+        if ext == ".png":
+            img.save(buf, format="PNG", optimize=True)
+            return buf.getvalue(), "image/png", ".png"
+        img.save(buf, format="JPEG", quality=88, optimize=True)
+        return buf.getvalue(), "image/jpeg", ".jpg"
+    except Exception:
+        ext = Path(filename).suffix.lower() or ".png"
+        mime = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}.get(ext, "image/png")
+        return data, mime, ext
+
+
 class BookLibrary:
-    """Page-level SQLite FTS5 store for PDF and text books."""
+    """Page-level SQLite FTS5 store for PDF/text books and recent uploads."""
 
     def __init__(self, db_path: Path | str | None = None,
                  files_dir: Path | str | None = None):
@@ -60,11 +86,38 @@ class BookLibrary:
                     text TEXT NOT NULL,
                     UNIQUE(book_id, page_num)
                 );
-                CREATE VIRTUAL TABLE IF NOT EXISTS pages_fts USING fts5(
-                    title, text, content='pages', content_rowid='id',
-                    tokenize='unicode61'
+                CREATE TABLE IF NOT EXISTS uploads (
+                    id INTEGER PRIMARY KEY,
+                    kind TEXT NOT NULL,
+                    filename TEXT NOT NULL,
+                    path TEXT NOT NULL,
+                    mime TEXT NOT NULL,
+                    book_title TEXT NOT NULL DEFAULT '',
+                    added_at TEXT NOT NULL
                 );
             """)
+            # Migrate old external-content pages_fts (which crashed on DELETE with
+            # 'no such column: T.title') to a standalone FTS5 table.
+            fts_row = db.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='pages_fts'"
+            ).fetchone()
+            if fts_row and "content='pages'" in (fts_row["sql"] or ""):
+                db.execute("DROP TABLE pages_fts")
+                fts_row = None
+            if not fts_row:
+                db.execute("""
+                    CREATE VIRTUAL TABLE pages_fts USING fts5(
+                        title, text, tokenize='unicode61'
+                    )
+                """)
+                rows = db.execute(
+                    "SELECT p.id, b.title, p.text FROM pages p JOIN books b ON b.id = p.book_id"
+                ).fetchall()
+                for r in rows:
+                    db.execute(
+                        "INSERT INTO pages_fts (rowid, title, text) VALUES (?, ?, ?)",
+                        (r["id"], r["title"], r["text"]),
+                    )
 
     def _open(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.db_path, timeout=15)
@@ -135,13 +188,57 @@ class BookLibrary:
             parts = [raw[i:i + 2000] for i in range(0, max(1, len(raw)), 2000)]
         return self._store_pages(name, str(src), parts, len(parts))
 
+    def record_upload(self, kind: str, filename: str, path: Path | str,
+                      mime: str = "application/octet-stream",
+                      book_title: str = "") -> dict:
+        added = datetime.now(IST).strftime("%Y-%m-%d %H:%M")
+        with closing(self._open()) as db, db:
+            cur = db.execute(
+                "INSERT INTO uploads (kind, filename, path, mime, book_title, added_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (kind, filename, str(Path(path).resolve()), mime, book_title, added),
+            )
+            uid = cur.lastrowid
+        return {
+            "id": uid, "kind": kind, "filename": filename,
+            "path": str(Path(path).resolve()), "mime": mime,
+            "book_title": book_title, "added_at": added,
+        }
+
+    def latest_upload(self, kind: str = "") -> dict | None:
+        with closing(self._open()) as db:
+            if kind:
+                row = db.execute(
+                    "SELECT * FROM uploads WHERE kind = ? ORDER BY id DESC LIMIT 1",
+                    (kind,),
+                ).fetchone()
+            else:
+                row = db.execute(
+                    "SELECT * FROM uploads ORDER BY id DESC LIMIT 1"
+                ).fetchone()
+            return dict(row) if row else None
+
+    def save_image_upload(self, data: bytes, filename: str, mime: str = "") -> dict:
+        """Normalize and save an uploaded image/photo/bill and record it for OVAT."""
+        norm_bytes, norm_mime, norm_ext = normalize_image_bytes(data, filename)
+        up_dir = self.files_dir / "uploads"
+        up_dir.mkdir(parents=True, exist_ok=True)
+        stem = Path(_safe_filename(filename)).stem
+        stamp = datetime.now(IST).strftime("%Y%m%d_%H%M%S")
+        dest = up_dir / f"{stamp}_{stem}{norm_ext}"
+        dest.write_bytes(norm_bytes)
+        return self.record_upload("image", filename, dest, norm_mime)
+
     def ingest_bytes(self, data: bytes, filename: str, title: str | None = None) -> dict:
         """Save an uploaded PDF/text file and index every page."""
         self.files_dir.mkdir(parents=True, exist_ok=True)
         safe = _safe_filename(filename)
         dest = self.files_dir / safe
         dest.write_bytes(data)
-        return self.ingest_file(dest, title=title or Path(safe).stem)
+        info = self.ingest_file(dest, title=title or Path(safe).stem)
+        mime = "application/pdf" if dest.suffix.lower() == ".pdf" else "text/plain"
+        self.record_upload("book", filename, dest, mime, book_title=info["title"])
+        return info
 
     def _find_book(self, book: str) -> dict | None:
         key = book.strip().lower()
@@ -275,6 +372,9 @@ class VisionExplainer:
         if not image_bytes:
             raise ValueError("Image is empty.")
         self.ledger.check(VISION_RESERVE_INR)
+        image_bytes, mime, _ = normalize_image_bytes(
+            image_bytes, "upload.png" if "png" in mime else "upload.jpg",
+        )
         b64 = base64.b64encode(image_bytes).decode("ascii")
         prompt = question.strip() or "Explain this medical figure or textbook page clearly."
         if citation:
@@ -405,17 +505,39 @@ def explain_book_diagram(book: str, page: int, question: str) -> str:
 
 
 @mcp.tool
-def explain_image_file(image_path: str, question: str = "Explain this diagram or photo clearly.") -> str:
-    """Inspect and explain an uploaded image, medical diagram, ECG, X-ray, or textbook photo
-    from a local file path using Gemma 4 Vision."""
-    path = Path(image_path).expanduser()
-    if not path.is_file():
+def explain_image_file(image_path: str = "latest", question: str = "Describe and explain this image clearly.") -> str:
+    """Inspect and explain an uploaded image, medical diagram, ECG, X-ray, bill, or photo
+    using Gemma 4 Vision. Pass 'latest' (default) to automatically inspect the most
+    recently uploaded image or file."""
+    lib = BookLibrary()
+    path_str = (image_path or "").strip()
+    path: Path | None = None
+    label = ""
+    if not path_str or path_str.lower() == "latest":
+        latest = lib.latest_upload("image") or lib.latest_upload()
+        if not latest:
+            return "No image or file has been uploaded yet. Ask the user to tap Upload."
+        if latest["kind"] == "book" and Path(latest["path"]).suffix.lower() == ".pdf":
+            return explain_book_diagram(latest["book_title"], 1, question)
+        path = Path(latest["path"])
+        label = latest["filename"]
+    else:
+        cand = Path(path_str).expanduser()
+        if cand.is_file():
+            path = cand
+            label = cand.name
+        else:
+            latest = lib.latest_upload("image") or lib.latest_upload()
+            if latest and Path(latest["path"]).is_file():
+                path = Path(latest["path"])
+                label = latest["filename"]
+    if path is None or not path.is_file():
         return f"Error: image file not found: {image_path}"
     ext = path.suffix.lower()
     mime = {
         ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
         ".webp": "image/webp", ".gif": "image/gif",
-    }.get(ext, "image/png")
+    }.get(ext, "image/jpeg")
     server = os.environ.get("SARVAM_VOICE_SERVER", "http://127.0.0.1:8791")
     try:
         r = httpx.post(
@@ -424,7 +546,7 @@ def explain_image_file(image_path: str, question: str = "Explain this diagram or
             headers={
                 "X-Voice-Agent": "1",
                 "X-Vision-Question": question,
-                "X-Vision-Citation": path.name,
+                "X-Vision-Citation": label,
                 "Content-Type": mime,
             },
             timeout=90,
@@ -433,7 +555,38 @@ def explain_image_file(image_path: str, question: str = "Explain this diagram or
         return f"Error: could not reach vision endpoint ({type(exc).__name__})."
     if r.status_code != 200:
         return f"Error: vision failed ({r.status_code}): {r.text[:200]}"
-    return f"[{path.name}]\n{r.json().get('answer', '')}"
+    return f"[{label}]\n{r.json().get('answer', '')}"
+
+
+@mcp.tool
+def describe_latest_upload(question: str = "Describe and explain what this uploaded file is.") -> str:
+    """Inspect and describe the most recently uploaded file (image, photo, bill, PDF, or
+    text book). Call this whenever the user asks 'what is this file', 'describe this',
+    or asks about something they just uploaded."""
+    lib = BookLibrary()
+    latest = lib.latest_upload()
+    if not latest:
+        books = lib.list_books()
+        if not books:
+            return "No file has been uploaded yet. Ask the user to tap Upload or Scan."
+        b = books[0]
+        p1 = lib.get_page(b["title"], 1)
+        if p1 and p1["text"]:
+            return f"[{b['title']} ({b['pages_total']} pages) — Page 1]\n{p1['text'][:3500]}"
+        return explain_book_diagram(b["title"], 1, question)
+    if latest["kind"] == "image":
+        return explain_image_file(latest["path"], question)
+    title = latest["book_title"] or Path(latest["filename"]).stem
+    p1 = lib.get_page(title, 1)
+    if p1 and p1["text"]:
+        p2 = lib.get_page(title, 2)
+        extra = f"\n\n[Page 2]\n{p2['text'][:1500]}" if (p2 and p2["text"]) else ""
+        return (
+            f"Uploaded file: {latest['filename']} ({p1['pages_total']} pages).\n"
+            f"[Page 1]\n{p1['text'][:2500]}{extra}"
+        )
+    # Scanned / image-only PDF: render Page 1 and describe with Gemma 4 Vision!
+    return explain_book_diagram(title, 1, question)
 
 
 if __name__ == "__main__":
