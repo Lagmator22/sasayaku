@@ -1,0 +1,408 @@
+"""Page-cited PDF book library & medical diagram vision Q&A.
+
+Indexes PDF/text books page by page into SQLite FTS5 (`books.db`, works 100%
+offline) so Sasayaku answers tough textbook questions with exact page numbers.
+Can also render any PDF page (figures, anatomy diagrams, ECGs, tables) via
+`ovat.pdf.draw` and route it to Gemma 4 Vision on Sarvam Token Factory.
+
+Runs as a local MCP server (`python -m sarvam_voice.books`) that NEVER receives
+`SARVAM_API_KEY` — vision calls go through the local voice server `/api/vision`.
+"""
+from __future__ import annotations
+
+import base64
+import os
+import re
+import sqlite3
+from contextlib import closing
+from datetime import datetime
+from pathlib import Path
+
+import httpx
+from fastmcp import FastMCP
+
+from sarvam_voice.ledger import IST, ROOT, Ledger, llm_cost
+
+BOOKS_DB = ROOT / "books.db"
+BOOKS_DIR = ROOT / "books_data"
+VISION_API = "https://api.sarvam.ai/v2/chat/completions"
+VISION_MODEL = "gemma4"
+VISION_RESERVE_INR = 0.50
+
+mcp = FastMCP("books")
+
+
+def _safe_filename(name: str) -> str:
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(name).name).strip("._")
+    return stem or "book.pdf"
+
+
+class BookLibrary:
+    """Page-level SQLite FTS5 store for PDF and text books."""
+
+    def __init__(self, db_path: Path | str | None = None,
+                 files_dir: Path | str | None = None):
+        self.db_path = str(db_path or os.environ.get("VOICE_BOOKS_DB") or BOOKS_DB)
+        self.files_dir = Path(files_dir or os.environ.get("VOICE_BOOKS_DIR") or BOOKS_DIR)
+        with closing(self._open()) as db, db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS books (
+                    id INTEGER PRIMARY KEY,
+                    title TEXT NOT NULL UNIQUE,
+                    path TEXT NOT NULL,
+                    pages_total INTEGER NOT NULL,
+                    added_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS pages (
+                    id INTEGER PRIMARY KEY,
+                    book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+                    page_num INTEGER NOT NULL,
+                    text TEXT NOT NULL,
+                    UNIQUE(book_id, page_num)
+                );
+                CREATE VIRTUAL TABLE IF NOT EXISTS pages_fts USING fts5(
+                    title, text, content='pages', content_rowid='id',
+                    tokenize='unicode61'
+                );
+            """)
+
+    def _open(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.db_path, timeout=15)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys = ON")
+        return db
+
+    def list_books(self) -> list[dict]:
+        with closing(self._open()) as db:
+            rows = db.execute(
+                "SELECT id, title, path, pages_total, added_at FROM books ORDER BY id DESC"
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def _store_pages(self, title: str, path: str, page_texts: list[str],
+                     pages_total: int) -> dict:
+        added = datetime.now(IST).strftime("%Y-%m-%d %H:%M")
+        with closing(self._open()) as db, db:
+            old = db.execute("SELECT id FROM books WHERE title = ?", (title,)).fetchone()
+            if old:
+                old_ids = [r[0] for r in db.execute(
+                    "SELECT id FROM pages WHERE book_id = ?", (old["id"],))]
+                for pid in old_ids:
+                    db.execute("DELETE FROM pages_fts WHERE rowid = ?", (pid,))
+                db.execute("DELETE FROM books WHERE id = ?", (old["id"],))
+            cur = db.execute(
+                "INSERT INTO books (title, path, pages_total, added_at) VALUES (?, ?, ?, ?)",
+                (title, path, pages_total, added),
+            )
+            book_id = cur.lastrowid
+            text_pages = 0
+            for idx, body in enumerate(page_texts, 1):
+                body = (body or "").strip()
+                if body:
+                    text_pages += 1
+                pcur = db.execute(
+                    "INSERT INTO pages (book_id, page_num, text) VALUES (?, ?, ?)",
+                    (book_id, idx, body),
+                )
+                db.execute(
+                    "INSERT INTO pages_fts (rowid, title, text) VALUES (?, ?, ?)",
+                    (pcur.lastrowid, title, body),
+                )
+        return {
+            "id": book_id,
+            "title": title,
+            "path": path,
+            "pages_total": pages_total,
+            "text_pages": text_pages,
+            "scanned_pages": max(0, pages_total - text_pages),
+        }
+
+    def ingest_file(self, path: Path | str, title: str | None = None) -> dict:
+        """Index a local PDF or plain text/Markdown book page by page."""
+        src = Path(path).expanduser().resolve()
+        if not src.is_file():
+            raise FileNotFoundError(f"Book file not found: {path}")
+        name = (title or src.stem).strip()
+        if src.suffix.lower() == ".pdf":
+            from ovat import pdf
+            page_texts, total = pdf.pages(src)
+            return self._store_pages(name, str(src), page_texts, total)
+        raw = src.read_text(encoding="utf-8", errors="replace")
+        # Split text/md books on form-feeds or ~2000-char page chunks
+        if "\f" in raw:
+            parts = raw.split("\f")
+        else:
+            parts = [raw[i:i + 2000] for i in range(0, max(1, len(raw)), 2000)]
+        return self._store_pages(name, str(src), parts, len(parts))
+
+    def ingest_bytes(self, data: bytes, filename: str, title: str | None = None) -> dict:
+        """Save an uploaded PDF/text file and index every page."""
+        self.files_dir.mkdir(parents=True, exist_ok=True)
+        safe = _safe_filename(filename)
+        dest = self.files_dir / safe
+        dest.write_bytes(data)
+        return self.ingest_file(dest, title=title or Path(safe).stem)
+
+    def _find_book(self, book: str) -> dict | None:
+        key = book.strip().lower()
+        books = self.list_books()
+        for b in books:
+            if b["title"].lower() == key:
+                return b
+        for b in books:
+            if key in b["title"].lower():
+                return b
+        return None
+
+    def get_page(self, book: str, page_num: int) -> dict | None:
+        meta = self._find_book(book)
+        if not meta:
+            return None
+        with closing(self._open()) as db:
+            row = db.execute(
+                "SELECT page_num, text FROM pages WHERE book_id = ? AND page_num = ?",
+                (meta["id"], int(page_num)),
+            ).fetchone()
+        if not row:
+            return None
+        return {
+            "book": meta["title"],
+            "path": meta["path"],
+            "page": row["page_num"],
+            "pages_total": meta["pages_total"],
+            "text": row["text"],
+        }
+
+    def render_page_png(self, book: str, page_num: int, long_side: int = 1400) -> bytes:
+        meta = self._find_book(book)
+        if not meta:
+            raise FileNotFoundError(f"Book not found: {book}")
+        src = Path(meta["path"])
+        if src.suffix.lower() != ".pdf" or not src.is_file():
+            raise ValueError(f"{meta['title']} is not a PDF file on disk.")
+        if not (1 <= int(page_num) <= int(meta["pages_total"])):
+            raise ValueError(
+                f"Page {page_num} is out of range for {meta['title']} "
+                f"(1..{meta['pages_total']})."
+            )
+        from ovat import pdf
+        return pdf.draw(src, [int(page_num)], long_side=long_side)[0]
+
+    def search(self, query: str, book: str = "", top_k: int = 5) -> list[dict]:
+        """BM25 FTS5 search returning excerpts with exact page numbers."""
+        tokens = re.findall(r"[\w\u0900-\u0D7F]{2,}", query)
+        book_filter = self._find_book(book) if book.strip() else None
+        results: list[dict] = []
+
+        with closing(self._open()) as db:
+            if tokens:
+                fts_expr = " OR ".join(f'"{t}"' for t in tokens[:12])
+                sql = (
+                    "SELECT b.title AS book, p.page_num AS page, p.text AS text, "
+                    "bm25(pages_fts) AS rank "
+                    "FROM pages_fts "
+                    "JOIN pages p ON p.id = pages_fts.rowid "
+                    "JOIN books b ON b.id = p.book_id "
+                    "WHERE pages_fts MATCH ?"
+                )
+                params: list = [fts_expr]
+                if book_filter:
+                    sql += " AND b.id = ?"
+                    params.append(book_filter["id"])
+                sql += " ORDER BY rank LIMIT ?"
+                params.append(max(1, min(int(top_k), 12)))
+                try:
+                    rows = db.execute(sql, params).fetchall()
+                except sqlite3.OperationalError:
+                    rows = []
+                for r in rows:
+                    results.append({
+                        "book": r["book"],
+                        "page": r["page"],
+                        "snippet": _excerpt(r["text"], tokens),
+                    })
+
+            # Fallback substring search if FTS returned nothing
+            if not results and query.strip():
+                like = f"%{query.strip()}%"
+                sql = (
+                    "SELECT b.title AS book, p.page_num AS page, p.text AS text "
+                    "FROM pages p JOIN books b ON b.id = p.book_id "
+                    "WHERE p.text LIKE ?"
+                )
+                params = [like]
+                if book_filter:
+                    sql += " AND b.id = ?"
+                    params.append(book_filter["id"])
+                sql += " LIMIT ?"
+                params.append(max(1, min(int(top_k), 12)))
+                for r in db.execute(sql, params).fetchall():
+                    results.append({
+                        "book": r["book"],
+                        "page": r["page"],
+                        "snippet": _excerpt(r["text"], tokens or [query.strip()]),
+                    })
+        return results
+
+
+def _excerpt(text: str, tokens: list[str], width: int = 420) -> str:
+    low = text.lower()
+    pos = -1
+    for t in tokens:
+        idx = low.find(t.lower())
+        if idx >= 0 and (pos < 0 or idx < pos):
+            pos = idx
+    if pos < 0:
+        return text[:width].strip()
+    start = max(0, pos - width // 3)
+    end = min(len(text), start + width)
+    piece = text[start:end].strip()
+    return ("..." if start > 0 else "") + piece + ("..." if end < len(text) else "")
+
+
+class VisionExplainer:
+    """Explains textbook pages, diagrams, charts, or photos via Gemma 4 on
+    Sarvam Token Factory. Keeps `SARVAM_API_KEY` inside the voice server."""
+
+    def __init__(self, api_key: str, ledger: Ledger,
+                 client: httpx.Client | None = None):
+        self._key = api_key
+        self.ledger = ledger
+        self.client = client or httpx.Client(timeout=90)
+
+    def explain(self, image_bytes: bytes, question: str,
+                mime: str = "image/png", citation: str = "") -> str:
+        if not image_bytes:
+            raise ValueError("Image is empty.")
+        self.ledger.check(VISION_RESERVE_INR)
+        b64 = base64.b64encode(image_bytes).decode("ascii")
+        prompt = question.strip() or "Explain this medical figure or textbook page clearly."
+        if citation:
+            prompt = f"[{citation}] {prompt}\nAlways cite {citation} in your explanation."
+        system = (
+            "You are a clear medical & study voice tutor for Indian students. "
+            "Explain the diagram, table, or textbook page accurately in plain, "
+            "easy-to-speak sentences without markdown bullets. Mention the exact "
+            "book and page number when given. Reply in the language of the question."
+        )
+        body = {
+            "model": VISION_MODEL,
+            "max_tokens": 1024,
+            "temperature": 0.2,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
+                ]},
+            ],
+        }
+        resp = self.client.post(
+            VISION_API,
+            headers={"Authorization": f"Bearer {self._key}"},
+            json=body,
+        )
+        if resp.status_code != 200:
+            raise RuntimeError(
+                f"Vision API returned {resp.status_code}: {resp.text[:200]}"
+            )
+        data = resp.json()
+        usage = data.get("usage") or {}
+        if usage:
+            sent = int(usage.get("prompt_tokens") or 0)
+            got = int(usage.get("completion_tokens") or 0)
+            self.ledger.record(
+                f"Vision ({VISION_MODEL})", f"{sent} in / {got} out",
+                llm_cost(VISION_MODEL, sent, got),
+            )
+        choice = (data.get("choices") or [{}])[0]
+        return ((choice.get("message") or {}).get("content") or "").strip()
+
+
+# --- MCP tools (never receive SARVAM_API_KEY) --------------------------------
+
+@mcp.tool
+def list_books() -> str:
+    """List all PDF and text books loaded into the local library, with page counts."""
+    books = BookLibrary().list_books()
+    if not books:
+        return "No books are loaded yet. Ask the user to drop a PDF or pass a path to add_book."
+    return "\n".join(
+        f"- {b['title']} ({b['pages_total']} pages)" for b in books
+    )
+
+
+@mcp.tool
+def add_book(file_path: str, title: str = "") -> str:
+    """Index a local PDF or text textbook page by page for fast offline search and citations."""
+    try:
+        info = BookLibrary().ingest_file(file_path, title=title or None)
+    except Exception as exc:
+        return f"Error loading book: {exc}"
+    return (
+        f"Indexed '{info['title']}': {info['pages_total']} pages "
+        f"({info['text_pages']} with searchable text, {info['scanned_pages']} image/scanned)."
+    )
+
+
+@mcp.tool
+def search_books(query: str, book: str = "", top_k: int = 5) -> str:
+    """Search indexed medical/study books and return matching passages with EXACT
+    page numbers. Always cite the book name and page number in your spoken reply."""
+    hits = BookLibrary().search(query, book=book, top_k=top_k)
+    if not hits:
+        return (
+            "No matching text found in the indexed books. If the page is a diagram "
+            "or scanned image, use explain_book_diagram(book, page, question)."
+        )
+    return "\n\n".join(
+        f"[{h['book']} — Page {h['page']}]\n{h['snippet']}" for h in hits
+    )
+
+
+@mcp.tool
+def read_book_page(book: str, page: int) -> str:
+    """Read the full text of a specific page number from an indexed book."""
+    found = BookLibrary().get_page(book, page)
+    if not found:
+        return f"Error: page {page} of '{book}' was not found. Call list_books first."
+    if not found["text"]:
+        return (
+            f"[{found['book']} — Page {found['page']}] has no selectable text "
+            f"(likely an illustration or scanned page). Call explain_book_diagram."
+        )
+    return f"[{found['book']} — Page {found['page']} of {found['pages_total']}]\n{found['text'][:4000]}"
+
+
+@mcp.tool
+def explain_book_diagram(book: str, page: int, question: str) -> str:
+    """Render a specific PDF book page (figure, anatomy diagram, ECG, table, or
+    scanned page) as an image and ask the vision model to explain it, citing the
+    exact book name and page number."""
+    lib = BookLibrary()
+    try:
+        png = lib.render_page_png(book, page)
+    except Exception as exc:
+        return f"Error rendering page {page} of '{book}': {exc}"
+    server = os.environ.get("SARVAM_VOICE_SERVER", "http://127.0.0.1:8791")
+    try:
+        r = httpx.post(
+            f"{server}/api/vision",
+            content=png,
+            headers={
+                "X-Voice-Agent": "1",
+                "X-Vision-Question": question,
+                "X-Vision-Citation": f"{book}, Page {page}",
+                "Content-Type": "image/png",
+            },
+            timeout=90,
+        )
+    except httpx.HTTPError as exc:
+        return f"Error: could not reach vision endpoint ({type(exc).__name__})."
+    if r.status_code != 200:
+        return f"Error: vision failed ({r.status_code}): {r.text[:200]}"
+    return f"[{book} — Page {page}]\n{r.json().get('answer', '')}"
+
+
+if __name__ == "__main__":
+    mcp.run(show_banner=False)

@@ -17,6 +17,9 @@ Sarvam Year-End Hackathon ("Stop Procrastinating" track).
 | "Send this to Priya in Tamil: I will be ten minutes late." | Translates the draft into Tamil with Sarvam Translate; does not send |
 | "बिजली का बिल भर दिया है।" | Finds the to-do and marks it done |
 | Photo or PDF of a bill | Reads amount and due date with Sarvam Document AI, says them back, and sets a reminder only after you confirm |
+| PDF textbook or study notes (`Add book`) | Indexes every page locally in SQLite FTS5 (`sarvam_voice/books.py`), answers tough questions citing exact page numbers, and renders book diagrams/pages to Gemma 4 Vision |
+| Voice control in Chrome (`workflow-pro.yml`) | Opens and inspects multiple Chrome tabs via Playwright/CDP (`sarvam_voice/chrome_mcp.py`), fills forms/applications/bills by voice, skips passwords, and asks for voice confirmation before submit/pay |
+| Multi-agent voice & Full-Duplex (`Full-Duplex` button) | Continuous hands-free listening with barge-in interruption; main agent delegates in parallel to `scholar`, `chrome`, and `planner` voice subagents (`sarvam_voice/swarm_voice.py`) that speak back over `/api/events` as tasks or reminders finish |
 | Picture dropped into OVAT | Routes to Gemma 4 on Sarvam Token Factory (Sarvam 105B is text-only) |
 | Offline (`--offline` or no internet) | Listens with local Whisper on GPU, thinks with local Sarvam-30B on GPU, and speaks with macOS `say` (`Lekha` for Hindi, `Vani` for Tamil, `Rishi` for English) |
 
@@ -67,8 +70,10 @@ server over SSH, tunnels the port, and opens the browser locally.
 
 ```sh
 scripts/ovat.sh                         # online (Sarvam 105B + Saaras + Bulbul)
+scripts/ovat.sh workflow-pro.yml        # full agent: Books/Vision + Chrome tabs + Voice Swarm + Tasks
 scripts/ovat.sh workflow-offline.yml    # local Sarvam-30B + Sarvam speech
 scripts/ovat.sh --offline               # full offline (Whisper + Sarvam-30B + Mac say)
+scripts/chrome_debug.sh                 # optional: launch Chrome on port 9222 so Sasayaku controls your live tabs
 ```
 
 You can also force offline mode with `SARVAM_OFFLINE=1` or toggle it in the web

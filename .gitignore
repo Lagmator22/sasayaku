@@ -5,6 +5,9 @@
 
 # saved tasks, paid-call log and cached responses (CREDITS.md is the published summary)
 tasks.db
+books.db
+books_data/
+.chrome_profile/
 .credits.jsonl
 .cache/
 

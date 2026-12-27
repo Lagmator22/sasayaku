@@ -4,3 +4,5 @@ python-dotenv
 pytest
 jinja2
 openvino-genai>=2026.5
+pypdfium2
+playwright

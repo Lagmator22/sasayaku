@@ -5,26 +5,29 @@ records and plays. The Sarvam key never leaves this process.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
+import queue
 import sys
 import threading
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from dotenv import load_dotenv
 
+from sarvam_voice.books import BookLibrary, VisionExplainer
 from sarvam_voice.doc_ai import (BillExtractor, DocAIError,
                                  format_bill_confirmation)
 from sarvam_voice.ledger import ROOT, BudgetExceeded, Ledger
 from sarvam_voice.local_speech import (ModeState, OfflineAwareSpeech,
                                        OfflineTTSRequired, is_offline_forced)
 from sarvam_voice.speech import SarvamSpeech, SpeechError, early_voice
+from sarvam_voice.swarm_voice import (ReminderWatcher, SubagentSwarm,
+                                      VoiceEventBus)
 from sarvam_voice.tasks import IST, WHEN
 from sarvam_voice.translate import TranslateError, Translator
-
-import base64
-from datetime import datetime
 
 PORT = int(os.environ.get("VOICE_PORT", 8791))
 MAX_BODY = 2_000_000        # 30 s of 16 kHz mono WAV is under 1 MB
@@ -34,9 +37,15 @@ LOCAL_HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
 
 def make_handler(voice, gateway, mode: ModeState | None = None,
                  bill_extractor: BillExtractor | None = None,
-                 translator: Translator | None = None):
+                 translator: Translator | None = None,
+                 books: BookLibrary | None = None,
+                 vision: VisionExplainer | None = None,
+                 bus: VoiceEventBus | None = None,
+                 swarm: SubagentSwarm | None = None):
     one_turn = threading.Lock()     # one conversation, one turn at a time
     state = mode or getattr(gateway, "mode", None) or ModeState()
+    book_lib = books or BookLibrary()
+    event_bus = bus or VoiceEventBus(getattr(voice, "speech", None))
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -77,8 +86,42 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     {"id": m, "object": "model"} for m in gateway.models()]})
             elif self.path == "/api/tasks" and self._allowed():
                 self._json(200, voice.store.snapshot())
+            elif self.path == "/api/books" and self._allowed():
+                self._json(200, {"books": book_lib.list_books()})
+            elif self.path == "/api/swarm/jobs" and self._allowed():
+                jobs = swarm.jobs() if swarm is not None else []
+                self._json(200, {"jobs": jobs, "recent_events": event_bus.recent(15)})
+            elif self.path == "/api/events":
+                if self.headers.get("Host") not in LOCAL_HOSTS:
+                    return self._json(403, {"message": "Not allowed"})
+                self._events()
             else:
                 self._json(404, {"message": "Not found"})
+
+        def _events(self) -> None:
+            """Server-Sent Events stream for live multi-agent chatter and proactive reminders."""
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+            q, unsub = event_bus.subscribe()
+            try:
+                self.wfile.write(b": connected\n\n")
+                self.wfile.flush()
+                while True:
+                    try:
+                        ev = q.get(timeout=15)
+                        payload = json.dumps(ev, ensure_ascii=False).encode()
+                        self.wfile.write(b"data: " + payload + b"\n\n")
+                        self.wfile.flush()
+                    except queue.Empty:
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
+            except (ConnectionError, OSError):
+                pass
+            finally:
+                unsub()
 
         def _item(self) -> int | None:
             """The number in /api/<kind>/<number>."""
@@ -162,6 +205,12 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 return self._bill_confirm(size)
             if self.path == "/api/translate":
                 return self._translate(size)
+            if self.path == "/api/books":
+                return self._upload_book(size)
+            if self.path == "/api/vision":
+                return self._vision(size)
+            if self.path == "/api/swarm/run":
+                return self._swarm_run(size)
             if self.path == "/api/reset":
                 with one_turn:
                     voice.reset()
@@ -253,12 +302,112 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             except (TranslateError, BudgetExceeded, ValueError) as exc:
                 return self._json(400, {"message": str(exc)})
 
+        def _upload_book(self, size: int) -> None:
+            """Upload and index a PDF or text book page by page for offline RAG."""
+            if not 0 < size <= 50_000_000:
+                return self._json(413, {"message": "Book file must be under 50 MB."})
+            data = self.rfile.read(size)
+            filename = self.headers.get("X-Book-Filename", "book.pdf")
+            try:
+                info = book_lib.ingest_bytes(data, filename)
+                event_bus.publish(
+                    "agent_done",
+                    from_agent="scholar",
+                    to_agent="user",
+                    text=f"Indexed {info['title']} with {info['pages_total']} pages. Ask me any question and I will cite the page number.",
+                    speak=True,
+                )
+                return self._json(200, info)
+            except Exception as exc:
+                return self._json(400, {"message": str(exc)})
+
+        def _vision(self, size: int) -> None:
+            """Explain a book diagram, figure, or rendered PDF page via Gemma 4 Vision."""
+            if state.offline or vision is None:
+                return self._json(503, {"message": "Vision requires online mode."})
+            if not 0 < size <= 10_000_000:
+                return self._json(413, {"message": "Image must be under 10 MB."})
+            data = self.rfile.read(size)
+            question = self.headers.get("X-Vision-Question", "Explain this textbook diagram clearly.")
+            citation = self.headers.get("X-Vision-Citation", "")
+            mime = (self.headers.get("Content-Type") or "image/png").split(";")[0].strip()
+            try:
+                answer = vision.explain(data, question=question, mime=mime, citation=citation)
+                payload: dict = {"answer": answer, "citation": citation}
+                if hasattr(voice, "speech") and voice.speech is not None:
+                    try:
+                        spoken = voice.speech.speak(answer)
+                        payload["wav"] = base64.b64encode(spoken["audio"]).decode()
+                    except (OfflineTTSRequired, SpeechError, BudgetExceeded):
+                        pass
+                return self._json(200, payload)
+            except (BudgetExceeded, RuntimeError, ValueError) as exc:
+                return self._json(400, {"message": str(exc)})
+
+        def _swarm_run(self, size: int) -> None:
+            """Dispatch 1+ specialist voice subagents in parallel."""
+            if swarm is None:
+                return self._json(503, {"message": "Subagent swarm is not enabled on this server."})
+            try:
+                body = json.loads(self.rfile.read(size) or b"{}")
+                tasks = body.get("tasks") or []
+                if not tasks and body.get("agent") and body.get("task"):
+                    tasks = [{"agent": body["agent"], "task": body["task"]}]
+                if not tasks:
+                    return self._json(400, {"message": "Provide tasks=[{agent, task}, ...]."})
+                jobs = swarm.dispatch_parallel(tasks)
+                return self._json(200, {"ok": True, "jobs": jobs})
+            except (ValueError, KeyError) as exc:
+                return self._json(400, {"message": str(exc)})
+
         def _line(self, event: dict) -> None:
             self.wfile.write(json.dumps(event, ensure_ascii=False).encode()
                              + b"\n")
             self.wfile.flush()
 
     return Handler
+
+
+def _build_swarm(voice, books: BookLibrary, bus: VoiceEventBus) -> SubagentSwarm:
+    """Build specialist subagent runners (`scholar`, `chrome`, `planner`)."""
+    def run_scholar(task: str) -> str:
+        hits = books.search(task, top_k=3)
+        if not hits:
+            return f"Scholar checked your loaded books for '{task}', but no matching page was found."
+        best = hits[0]
+        cite = f"{best['book']}, Page {best['page']}"
+        extra = ", ".join(f"Page {h['page']}" for h in hits[1:])
+        more = f" (also see {extra})" if extra else ""
+        return f"From {cite}{more}: {best['snippet'][:280]}"
+
+    def run_chrome(task: str) -> str:
+        # Uses ChromeController directly if Playwright/Chrome is available on this host.
+        try:
+            from sarvam_voice.chrome_mcp import _controller
+            import re as _re
+            urls = _re.findall(r"https?://\S+", task)
+            if urls:
+                info = _controller.open_tab(urls[0])
+                return (f"Opened {info['title'] or urls[0]} in Chrome tab {info['tab_id']} "
+                        f"with {info['elements_count']} interactive elements ready.")
+            tabs = _controller.list_tabs()
+            if not tabs:
+                return "Chrome is ready with no tabs open yet. Give me a URL to open."
+            summary = "; ".join(f"{t['tab_id']}: {t['title']}" for t in tabs[:4])
+            return f"Chrome tabs active: {summary}."
+        except Exception as exc:
+            return f"Chrome subagent could not run on this host ({type(exc).__name__}: {exc})."
+
+    def run_planner(task: str) -> str:
+        # Runs through the task store cleanly (safe, never blocks main conversation lock)
+        tid = voice.store.add_todo(task)
+        return f"Saved task #{tid}: {task}."
+
+    return SubagentSwarm(bus, runners={
+        "scholar": run_scholar,
+        "chrome": run_chrome,
+        "planner": run_planner,
+    })
 
 
 def main() -> None:
@@ -286,11 +435,23 @@ def main() -> None:
 
     bill_extractor = BillExtractor(key, ledger) if key else None
     translator = Translator(key, ledger) if key else None
-    voice = VoiceAgent(speech, ledger, mode=mode, get_local_llm=get_local_llm)
+    books = BookLibrary()
+    vision = VisionExplainer(key, ledger) if key else None
+    wf_env = os.environ.get("VOICE_WORKFLOW", "").strip()
+    workflow_path = (ROOT / "workflow-pro.yml" if "--pro" in sys.argv
+                     else Path(wf_env) if wf_env else ROOT / "workflow.yml")
+    voice = VoiceAgent(speech, ledger, workflow=workflow_path,
+                       mode=mode, get_local_llm=get_local_llm)
+    bus = VoiceEventBus(speech)
+    swarm = _build_swarm(voice, books, bus)
+    watcher = ReminderWatcher(voice.store, bus, interval_s=5.0)
+    watcher.start()
     server = ThreadingHTTPServer(("127.0.0.1", PORT),
                                  make_handler(voice, gate, mode=mode,
                                               bill_extractor=bill_extractor,
-                                              translator=translator))
+                                              translator=translator,
+                                              books=books, vision=vision,
+                                              bus=bus, swarm=swarm))
     if "--until-eof" in sys.argv:       # stop when the SSH session goes away
         threading.Thread(target=lambda: (sys.stdin.read(), server.shutdown()),
                          daemon=True).start()
@@ -302,6 +463,8 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        watcher.stop()
+        swarm.close()
         voice.close()
 
 

@@ -54,11 +54,14 @@
           cursor:pointer; }
   #talk.on { background:var(--rec); }
   #talk:disabled { opacity:.5; cursor:default; }
-  #bill-btn, .confirm-btn { border:1px solid var(--go); border-radius:999px;
-          padding:10px 18px; background:none; color:var(--go); font:inherit;
-          font-size:15px; font-weight:600; cursor:pointer; }
+  #bill-btn, #book-btn, #vision-btn, #duplex-btn, .confirm-btn { border:1px solid var(--go); border-radius:999px;
+          padding:10px 16px; background:none; color:var(--go); font:inherit;
+          font-size:14px; font-weight:600; cursor:pointer; }
+  #duplex-btn.on { background:var(--go); color:var(--bg); }
   .confirm-btn { margin-top:8px; padding:6px 14px; font-size:14px; }
-  #bill-btn:disabled, .confirm-btn:disabled { opacity:.5; cursor:default; }
+  #bill-btn:disabled, #book-btn:disabled, #vision-btn:disabled, .confirm-btn:disabled { opacity:.5; cursor:default; }
+  .turn.subagent { border-left:4px solid var(--go); }
+  footer { flex-wrap:wrap; gap:10px; }
   #talk:focus-visible, #reset:focus-visible { outline:3px solid var(--ink); outline-offset:3px; }
   #state { color:var(--soft); font-size:15px; }
 </style>
@@ -66,14 +69,16 @@
 <body>
 <header>
   <h1>Sasayaku</h1><span id="model"></span><span id="mode-badge">Online</span>
+  <button id="duplex-btn" type="button" title="Hands-free continuous listening with barge-in">Full-Duplex: OFF</button>
   <button id="offline-toggle">Force offline</button>
   <button id="reset">New conversation</button>
 </header>
 <div id="body">
 <main id="log" aria-live="polite">
-  <div id="hint"><b>बोलिए, मैं सुन रहा हूँ</b>Press Space or the button and speak in Hindi or English</div>
+  <div id="hint"><b>बोलिए, मैं सुन रहा हूँ</b>Press Space, turn on Full-Duplex, or drop a PDF book / diagram / bill</div>
 </main>
 <aside>
+  <section><h2>Books (PDF RAG)</h2><div id="books"></div></section>
   <section><h2>To-dos</h2><div id="todos"></div></section>
   <section><h2>Reminders</h2><div id="reminders"></div></section>
   <section><h2>Message drafts</h2><div id="drafts"></div></section>
@@ -81,6 +86,10 @@
 </div>
 <footer>
   <button id="talk">Speak</button>
+  <button id="book-btn" type="button">Add book</button>
+  <input id="book-input" type="file" accept=".pdf,.txt,.md" hidden>
+  <button id="vision-btn" type="button">Ask diagram</button>
+  <input id="vision-input" type="file" accept="image/*" hidden>
   <button id="bill-btn" type="button">Scan bill</button>
   <input id="bill-input" type="file" accept="image/*,.pdf" hidden>
   <span id="state">Ready</span>
@@ -292,6 +301,187 @@ function toggle() {
 }
 
 $("talk").onclick = toggle;
+
+// --- Books (PDF RAG) upload & list ---
+async function showBooks() {
+  try {
+    const res = await fetch("/api/books", { headers: HEADERS });
+    if (!res.ok) return;
+    const data = await res.json();
+    fill("books", data.books || [], b => line("p", `${b.title} (${b.pages_total} pp)`));
+  } catch {}
+}
+$("book-btn").onclick = () => $("book-input").click();
+$("book-input").onchange = async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file || busy) return;
+  say(`Indexing ${file.name}...`);
+  try {
+    const res = await fetch("/api/books", {
+      method: "POST",
+      headers: { ...HEADERS, "X-Book-Filename": file.name },
+      body: await file.arrayBuffer(),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || "Could not index book.");
+    add(`Indexed "${data.title}" (${data.pages_total} pages, ${data.text_pages} searchable). Ask any question and I will cite the page number.`, "agent", "Scholar Agent · PDF RAG");
+    showBooks();
+    say("Ready");
+  } catch (err) {
+    EVENTS.error({ message: err.message });
+  }
+};
+
+// --- Diagram / Book Image Vision (Gemma 4) ---
+$("vision-btn").onclick = () => $("vision-input").click();
+$("vision-input").onchange = async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file || busy) return;
+  const question = prompt("Question about this diagram or page (leave blank to explain):", "Explain this diagram clearly in simple words.");
+  if (question === null) return;
+  busy = true; $("talk").disabled = true; $("vision-btn").disabled = true;
+  say("Analyzing diagram with Gemma 4 Vision...");
+  try {
+    const res = await fetch("/api/vision", {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": file.type || "image/png", "X-Vision-Question": question },
+      body: await file.arrayBuffer(),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || "Vision request failed.");
+    add(data.answer, "agent", "Scholar Agent · Gemma 4 Vision");
+    if (data.wav) play(data.wav);
+    else speakLocal(data.answer);
+    say("Ready");
+  } catch (err) {
+    EVENTS.error({ message: err.message });
+  }
+  busy = false; $("talk").disabled = false; $("vision-btn").disabled = false;
+};
+
+// --- Proactive Multi-Agent Audio Queue & SSE (/api/events) ---
+const speechQueue = [];
+let speakingQueued = false;
+function stopAllAudio() {
+  if (player) { try { player.pause(); } catch {} player = null; }
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  speechQueue.length = 0;
+  speakingQueued = false;
+}
+function drainSpeechQueue() {
+  if (speakingQueued || !speechQueue.length) return;
+  const item = speechQueue.shift();
+  speakingQueued = true;
+  if (item.wav) {
+    player = new Audio("data:audio/wav;base64," + item.wav);
+    player.onended = player.onerror = () => { speakingQueued = false; drainSpeechQueue(); };
+    player.play().catch(() => { speakingQueued = false; drainSpeechQueue(); });
+  } else if ("speechSynthesis" in window && item.text) {
+    const u = new SpeechSynthesisUtterance(item.text);
+    if (item.language) u.lang = item.language;
+    if (item.pitch) u.pitch = item.pitch;
+    if (item.rate) u.rate = item.rate;
+    u.onend = u.onerror = () => { speakingQueued = false; drainSpeechQueue(); };
+    speechSynthesis.speak(u);
+  } else {
+    speakingQueued = false;
+    drainSpeechQueue();
+  }
+}
+function startEventStream() {
+  if (!("EventSource" in window)) return;
+  const es = new EventSource("/api/events");
+  es.onmessage = (msg) => {
+    try {
+      const ev = JSON.parse(msg.data);
+      const route = ev.to_agent && ev.to_agent !== "user" ? `${ev.label} -> ${ev.to_agent}` : ev.label;
+      add(ev.text, "agent subagent", `${route} · ${ev.type.replaceAll("_", " ")} · ${ev.at}`);
+      const box = $("log").lastElementChild;
+      if (ev.color && box) box.style.borderLeftColor = ev.color;
+      if (ev.wav || ev.speak_local) {
+        speechQueue.push(ev);
+        drainSpeechQueue();
+      }
+      if (ev.type === "reminder_due" || ev.type === "agent_done") showTasks();
+    } catch {}
+  };
+}
+
+// --- Full-Duplex Hands-Free Mode (VAD + Barge-In) ---
+let duplexOn = false, duplexStream = null, duplexCtx = null, duplexTimer = null;
+let duplexRec = null, duplexChunks = [], vadSpeaking = false, silenceSince = 0;
+
+async function toggleDuplex() {
+  if (duplexOn) {
+    duplexOn = false;
+    clearInterval(duplexTimer);
+    if (duplexRec?.state === "recording") duplexRec.stop();
+    duplexStream?.getTracks().forEach(t => t.stop());
+    duplexCtx?.close();
+    duplexStream = duplexCtx = duplexRec = null;
+    $("duplex-btn").textContent = "Full-Duplex: OFF";
+    $("duplex-btn").classList.remove("on");
+    say("Ready");
+    return;
+  }
+  try {
+    duplexStream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    });
+  } catch {
+    add("Microphone permission is needed for Full-Duplex mode.", "error");
+    return;
+  }
+  duplexOn = true;
+  $("duplex-btn").textContent = "Full-Duplex: ON";
+  $("duplex-btn").classList.add("on");
+  say("Full-Duplex listening (speak anytime; barge-in interrupts)");
+  duplexCtx = new AudioContext();
+  const src = duplexCtx.createMediaStreamSource(duplexStream);
+  const analyser = duplexCtx.createAnalyser();
+  analyser.fftSize = 1024;
+  src.connect(analyser);
+  const buf = new Float32Array(analyser.fftSize);
+  const THRESH = 0.032, SILENCE_MS = 1100;
+
+  duplexTimer = setInterval(() => {
+    if (!duplexOn) return;
+    analyser.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+    const rms = Math.sqrt(sum / buf.length);
+    const nowMs = performance.now();
+    if (rms > THRESH) {
+      silenceSince = 0;
+      if (!vadSpeaking && !busy) {
+        // Barge-in: immediately interrupt agent audio when user speaks
+        stopAllAudio();
+        vadSpeaking = true;
+        duplexChunks = [];
+        duplexRec = new MediaRecorder(duplexStream);
+        duplexRec.ondataavailable = ev => { if (ev.data.size) duplexChunks.push(ev.data); };
+        duplexRec.onstop = () => {
+          const blob = new Blob(duplexChunks, { type: duplexRec.mimeType });
+          duplexChunks = [];
+          if (blob.size > 1500 && !busy) send(blob);
+        };
+        duplexRec.start();
+        say("Listening (Full-Duplex)...");
+      }
+    } else if (vadSpeaking) {
+      if (!silenceSince) silenceSince = nowMs;
+      else if (nowMs - silenceSince >= SILENCE_MS) {
+        vadSpeaking = false;
+        silenceSince = 0;
+        if (duplexRec?.state === "recording") duplexRec.stop();
+      }
+    }
+  }, 80);
+}
+$("duplex-btn").onclick = toggleDuplex;
+
 $("bill-btn").onclick = () => $("bill-input").click();
 $("bill-input").onchange = async (e) => {
   const file = e.target.files?.[0];
@@ -353,6 +543,8 @@ addEventListener("keydown", e => {
   if (e.code === "Space" && !e.repeat) { e.preventDefault(); document.activeElement?.blur(); toggle(); }
 });
 showTasks();
+showBooks();
+startEventStream();
 setInterval(showTasks, 5000);
 fetch("/api/status").then(r => r.json()).then(showMode);
 </script>
