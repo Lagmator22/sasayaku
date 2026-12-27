@@ -18,6 +18,7 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 from fastmcp import FastMCP
@@ -284,6 +285,8 @@ class BookLibrary:
         """Save an uploaded PDF/text file and index every page."""
         self.files_dir.mkdir(parents=True, exist_ok=True)
         safe = _safe_filename(filename)
+        if (data[:5] == b"%PDF-" or data[:16].lstrip().startswith(b"%PDF-")) and Path(safe).suffix.lower() != ".pdf":
+            safe = f"{safe}.pdf"
         dest = self.files_dir / safe
         dest.write_bytes(data)
         info = self.ingest_file(dest, title=title or Path(safe).stem)
@@ -594,8 +597,8 @@ def explain_book_diagram(book: str, page: int, question: str) -> str:
             content=png,
             headers={
                 "X-Voice-Agent": "1",
-                "X-Vision-Question": question,
-                "X-Vision-Citation": f"{book}, Page {page}",
+                "X-Vision-Question": quote(question, safe=""),
+                "X-Vision-Citation": quote(f"{book}, Page {page}", safe=""),
                 "Content-Type": "image/png",
             },
             timeout=90,
@@ -648,8 +651,8 @@ def explain_image_file(image_path: str = "latest", question: str = "Describe and
             content=path.read_bytes(),
             headers={
                 "X-Voice-Agent": "1",
-                "X-Vision-Question": question,
-                "X-Vision-Citation": label,
+                "X-Vision-Question": quote(question, safe=""),
+                "X-Vision-Citation": quote(label, safe=""),
                 "Content-Type": mime,
             },
             timeout=90,

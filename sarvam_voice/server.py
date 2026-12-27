@@ -14,6 +14,7 @@ import threading
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 from dotenv import load_dotenv
 
@@ -462,11 +463,13 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             if not 0 < size <= 250_000_000:
                 return self._json(413, {"message": "File must be under 250 MB."})
             data = self.rfile.read(size)
-            filename = self.headers.get("X-Upload-Filename", "upload")
+            filename = unquote(self.headers.get("X-Upload-Filename", "upload"))
             mime = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
             suffix = Path(filename).suffix.lower()
-            if (suffix in (".pdf", ".txt", ".md", ".markdown", ".rst", ".csv", ".json")
-                    or mime in ("application/pdf", "text/plain", "text/markdown", "text/csv")):
+            is_pdf_bytes = data[:5] == b"%PDF-" or data[:16].lstrip().startswith(b"%PDF-")
+            if (is_pdf_bytes
+                    or suffix in (".pdf", ".txt", ".md", ".markdown", ".rst", ".csv", ".json")
+                    or mime in ("application/pdf", "application/x-pdf", "text/plain", "text/markdown", "text/csv")):
                 try:
                     info = book_lib.ingest_bytes(data, filename)
                     event_bus.publish(
@@ -529,7 +532,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             if not 0 < size <= 250_000_000:
                 return self._json(413, {"message": "Book file must be under 250 MB."})
             data = self.rfile.read(size)
-            filename = self.headers.get("X-Book-Filename", "book.pdf")
+            filename = unquote(self.headers.get("X-Book-Filename", "book.pdf"))
             try:
                 info = book_lib.ingest_bytes(data, filename)
                 event_bus.publish(
@@ -550,8 +553,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             if not 0 < size <= 10_000_000:
                 return self._json(413, {"message": "Image must be under 10 MB."})
             data = self.rfile.read(size)
-            question = self.headers.get("X-Vision-Question", "Explain this textbook diagram clearly.")
-            citation = self.headers.get("X-Vision-Citation", "")
+            question = unquote(self.headers.get("X-Vision-Question", "Explain this textbook diagram clearly."))
+            citation = unquote(self.headers.get("X-Vision-Citation", ""))
             mime = (self.headers.get("Content-Type") or "image/png").split(";")[0].strip()
             try:
                 answer = vision.explain(data, question=question, mime=mime, citation=citation)

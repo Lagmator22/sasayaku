@@ -702,9 +702,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         if not _same_origin(req):
             return JSONResponse({"message": "Not allowed"}, status_code=403)
         sid = req.headers.get("X-Session-Id", "").strip()
-        sess = sessions.get(sid)
-        if sess is None:
-            return JSONResponse({"message": "Terminal session not connected."}, status_code=400)
+        sess = sessions.get(sid) if sid else None
         data = await req.body()
         if not 0 < len(data) <= MAX_UPLOAD_BYTES:
             return JSONResponse({"message": "File must be under 250 MB."}, status_code=413)
@@ -713,6 +711,7 @@ def create_app(voice_server: str, bridge_base_url: str,
 
         # Always route through the voice server's unified /api/upload so BookLibrary
         # records every PDF, text book, and image in books.db for OVAT's MCP tools.
+        # Works even if mobile backgrounded the WebSocket while picking a file!
         try:
             r = await http_client.post(
                 "/api/upload",
@@ -728,7 +727,7 @@ def create_app(voice_server: str, bridge_base_url: str,
                 err_body = {"message": r.text[:200] or "Upload failed."}
             return JSONResponse(err_body, status_code=r.status_code)
         info = r.json()
-        if info.get("kind") == "image" and info.get("path"):
+        if sess is not None and info.get("kind") == "image" and info.get("path"):
             sess.pending_images.append({
                 "path": info["path"],
                 "name": info.get("filename", filename),

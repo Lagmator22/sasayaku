@@ -448,7 +448,7 @@
   <button id="upload-btn" type="button" title="Upload PDFs (250 MB), notes, photos & bills" aria-label="Upload files">
     <svg viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
   </button>
-  <input id="upload-input" type="file" multiple accept="image/*,.pdf,.txt,.md,.csv,.json" hidden>
+  <input id="upload-input" type="file" multiple style="position:fixed;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
   <button id="talk" type="button">
     <span id="vu" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
     <span id="talk-label">Start</span>
@@ -817,11 +817,22 @@ async function uploadFiles(files) {
     try {
       const res = await fetch("/api/upload", {
         method: "POST",
-        headers: { ...HEADERS, "X-Upload-Filename": file.name, "Content-Type": file.type || "application/octet-stream" },
-        body: await file.arrayBuffer(),
+        headers: {
+          ...HEADERS,
+          "X-Upload-Filename": encodeURIComponent(file.name || "upload"),
+          "Content-Type": file.type || "application/octet-stream",
+        },
+        body: file,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Upload failed");
+      const raw = await res.text();
+      let data = {};
+      try { data = raw ? JSON.parse(raw) : {}; } catch {}
+      if (!res.ok) {
+        const msg = res.status === 413
+          ? "File is too large for the live tunnel (try under 100 MB)."
+          : (data.message || `Upload failed (${res.status})`);
+        throw new Error(msg);
+      }
       if (data.kind === "book") books.push(data);
       else imgs.push(data.filename || file.name);
     } catch (err) { errs.push(`${file.name}: ${err.message}`); }
@@ -840,7 +851,7 @@ async function uploadFiles(files) {
   if (errs.length) toast(errs[0]);
   say(duplexOn ? "Listening" : "Ready", duplexOn ? "rec" : "go");
 }
-$("upload-btn").onclick = () => { unlockAudio(); $("upload-input").click(); };
+$("upload-btn").onclick = () => { $("upload-input").click(); unlockAudio(); };
 $("upload-input").onchange = ev => { const f = Array.from(ev.target.files || []); ev.target.value = ""; uploadFiles(f); };
 
 let dragDepth = 0;
