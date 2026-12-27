@@ -574,15 +574,21 @@ const term = new Terminal({
 const fitAddon = new FitAddon.FitAddon();
 term.loadAddon(fitAddon);
 if (window.Unicode11Addon?.Unicode11Addon) {
-  const u11 = new Unicode11Addon.Unicode11Addon();
-  term.loadAddon(u11);
-  // Match Python rich/Textual cell_len: Indic Spacing Combining Marks (\p{Mc},
-  // e.g. Devanagari/Tamil/Punjabi/Gujarati/Malayalam vowel matras) have width 0
-  // so they combine cleanly with their base consonant and NEVER overflow/duplicate lines!
-  const baseProvider = term.unicode._providers?.get?.("11");
+  // Capture the Unicode11 provider as the addon registers it (public API, no private fields),
+  // then register '11-indic' where Indic Spacing Combining Marks (\p{Mc}, e.g. Devanagari/Tamil/
+  // Punjabi/Gujarati/Malayalam matras) have width 0 — matching Python rich/Textual 100% cell-for-cell!
+  const origRegister = term.unicode.register.bind(term.unicode);
+  let baseProvider = null;
+  term.unicode.register = prov => {
+    if (prov && prov.version === "11") baseProvider = prov;
+    return origRegister(prov);
+  };
+  term.loadAddon(new Unicode11Addon.Unicode11Addon());
+  term.unicode.register = origRegister;
+
   const isMc = /^\p{Mc}$/u;
   if (baseProvider) {
-    term.unicode.register({
+    const indicProvider = {
       version: "11-indic",
       wcwidth(cp) {
         if (cp >= 0x0900 && cp <= 0x0DFF && isMc.test(String.fromCodePoint(cp))) return 0;
@@ -590,12 +596,13 @@ if (window.Unicode11Addon?.Unicode11Addon) {
       },
       charProperties(cp, preceding) {
         if (cp >= 0x0900 && cp <= 0x0DFF && isMc.test(String.fromCodePoint(cp))) {
-          // Width = 0, combining = true (same bit layout as Mn in Unicode11)
           return baseProvider.charProperties(0x0941, preceding);
         }
         return baseProvider.charProperties(cp, preceding);
       },
-    });
+    };
+    window.__indicProvider = indicProvider;
+    term.unicode.register(indicProvider);
     term.unicode.activeVersion = "11-indic";
   } else {
     term.unicode.activeVersion = "11";
