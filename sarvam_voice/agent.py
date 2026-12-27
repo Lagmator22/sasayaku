@@ -37,7 +37,8 @@ class VoiceAgent:
                  workflow: Path = ROOT / "workflow.yml",
                  store: TaskStore | None = None,
                  mode: ModeState | None = None,
-                 get_local_llm=None):
+                 get_local_llm=None,
+                 extra_env: dict[str, str] | None = None):
         self.speech = speech
         self.ledger = ledger
         self.mode = mode
@@ -52,7 +53,8 @@ class VoiceAgent:
             if tool.type == "mcp_stdio" and tool.command[0] == "python":
                 tool.command[0] = sys.executable
                 tool.env = {**(tool.env or {}),
-                            "VOICE_TASKS_DB": self.store.path}
+                            "VOICE_TASKS_DB": self.store.path,
+                            **(extra_env or {})}
         self.agent = build_agent(self.config)
         self._cloud_llm = self.agent.llm
         self._used: list[str] = []

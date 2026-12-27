@@ -17,9 +17,11 @@ Safeguards:
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
+import queue
 import secrets
 import sys
 import tempfile
@@ -34,9 +36,13 @@ from urllib.parse import urlparse
 from dotenv import load_dotenv
 
 from sarvam_voice.agent import TURN_RESERVE_INR, VoiceAgent
+from sarvam_voice.books import BookLibrary, VisionExplainer
+from sarvam_voice.doc_ai import (BillExtractor, DocAIError,
+                                 format_bill_confirmation)
 from sarvam_voice.ledger import IST, ROOT, BudgetExceeded, Ledger
 from sarvam_voice.speech import SarvamSpeech, SpeechError
-from sarvam_voice.tasks import TaskStore
+from sarvam_voice.swarm_voice import ReminderWatcher, VoiceEventBus
+from sarvam_voice.tasks import WHEN, TaskStore
 
 PAGE = Path(__file__).parent / "static" / "index.html"
 MAX_BODY = 1_500_000        # 30 s of 16 kHz mono WAV is under 1 MB
@@ -114,40 +120,50 @@ class DemoGuard:
 
 
 class VisitorPool:
-    """Keeps one isolated VoiceAgent + TaskStore per visitor."""
+    """Keeps one isolated VoiceAgent + TaskStore + BookLibrary per visitor."""
 
     def __init__(self, make_agent, max_visitors: int = 32):
         self._make_agent = make_agent
         self._max_visitors = max_visitors
         self._lock = threading.Lock()
         self._dir = tempfile.TemporaryDirectory(prefix="sasayaku-demo-")
-        self._agents: dict[str, tuple[VoiceAgent, threading.Lock, float]] = {}
+        self._agents: dict[str, tuple[VoiceAgent, threading.Lock, BookLibrary, float]] = {}
 
     def get(self, visitor_id: str) -> tuple[VoiceAgent, threading.Lock]:
+        voice, lock, _ = self.get_with_books(visitor_id)
+        return voice, lock
+
+    def get_with_books(self, visitor_id: str) -> tuple[VoiceAgent, threading.Lock, BookLibrary]:
         with self._lock:
             now_t = time.monotonic()
             if visitor_id in self._agents:
-                agent, lock, _ = self._agents[visitor_id]
-                self._agents[visitor_id] = (agent, lock, now_t)
-                return agent, lock
+                agent, lock, books, _ = self._agents[visitor_id]
+                self._agents[visitor_id] = (agent, lock, books, now_t)
+                return agent, lock, books
             # Evict oldest idle visitor if full
             if len(self._agents) >= self._max_visitors:
-                oldest = min(self._agents, key=lambda k: self._agents[k][2])
-                old_agent, _, _ = self._agents.pop(oldest)
+                oldest = min(self._agents, key=lambda k: self._agents[k][3])
+                old_agent, _, _, _ = self._agents.pop(oldest)
                 try:
                     old_agent.close()
                 except Exception:
                     pass
-            db_name = hashlib.sha256(visitor_id.encode()).hexdigest()[:16] + ".db"
-            store = TaskStore(Path(self._dir.name) / db_name)
-            agent = self._make_agent(store)
+            slug = hashlib.sha256(visitor_id.encode()).hexdigest()[:16]
+            vdir = Path(self._dir.name) / slug
+            vdir.mkdir(parents=True, exist_ok=True)
+            store = TaskStore(vdir / "tasks.db")
+            books = BookLibrary(vdir / "books.db", vdir / "books_data")
+            try:
+                agent = self._make_agent(store, books)
+            except TypeError:
+                agent = self._make_agent(store)
             lock = threading.Lock()
-            self._agents[visitor_id] = (agent, lock, now_t)
-            return agent, lock
+            self._agents[visitor_id] = (agent, lock, books, now_t)
+            return agent, lock, books
 
     def close(self) -> None:
         with self._lock:
-            for agent, _, _ in self._agents.values():
+            for agent, _, _, _ in self._agents.values():
                 try:
                     agent.close()
                 except Exception:
@@ -158,7 +174,10 @@ class VisitorPool:
 
 def make_demo_handler(pool: VisitorPool, guard: DemoGuard,
                       model_name: str = "sarvam-105b",
-                      trust_proxy: bool = False):
+                      trust_proxy: bool = False,
+                      bill_extractor: BillExtractor | None = None,
+                      vision: VisionExplainer | None = None,
+                      speech: SarvamSpeech | None = None):
     cookie_secret = secrets.token_hex(16)
 
     def _visitor_key(handler: BaseHTTPRequestHandler) -> str:
@@ -231,6 +250,24 @@ def make_demo_handler(pool: VisitorPool, guard: DemoGuard,
             elif self.path == "/api/tasks" and self._same_origin():
                 voice, _ = pool.get(vid)
                 self._json(200, voice.store.snapshot())
+            elif self.path == "/api/books" and self._same_origin():
+                _, _, books = pool.get_with_books(vid)
+                self._json(200, {"books": books.list_books()})
+            elif self.path == "/api/events":
+                # Keepalive SSE stream so browser UI does not log reconnect errors
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self._security_headers()
+                self.end_headers()
+                try:
+                    self.wfile.write(b": connected\n\n")
+                    self.wfile.flush()
+                    for _ in range(12):
+                        time.sleep(15)
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
+                except (ConnectionError, OSError):
+                    pass
             else:
                 self._json(404, {"message": "Not found"})
 
@@ -251,6 +288,72 @@ def make_demo_handler(pool: VisitorPool, guard: DemoGuard,
             if self.path.startswith("/api/done/") and self._item():
                 voice, _ = pool.get(vid)
                 return self._json(200, {"ok": voice.store.set_done(self._item())})
+            if self.path.startswith("/api/remind/") and self._item():
+                voice, _ = pool.get(vid)
+                given = voice.remind(self._item())
+                return self._json(200 if given else 404, given or {})
+            if self.path == "/api/books":
+                if not 0 < size <= 50_000_000:
+                    return self._json(413, {"message": "Book file must be under 50 MB."})
+                _, _, books = pool.get_with_books(vid)
+                filename = self.headers.get("X-Book-Filename", "book.pdf")
+                try:
+                    info = books.ingest_bytes(self.rfile.read(size), filename)
+                    return self._json(200, info)
+                except Exception as exc:
+                    return self._json(400, {"message": str(exc)})
+            if self.path == "/api/vision" and vision is not None:
+                if not 0 < size <= 10_000_000:
+                    return self._json(413, {"message": "Image must be under 10 MB."})
+                try:
+                    guard.check_and_consume(vid)
+                except (DemoLimitError, BudgetExceeded) as exc:
+                    return self._json(getattr(exc, "status", 429), {"message": str(exc)})
+                data = self.rfile.read(size)
+                q = self.headers.get("X-Vision-Question", "Explain this diagram clearly.")
+                mime = (self.headers.get("Content-Type") or "image/png").split(";")[0].strip()
+                try:
+                    ans = vision.explain(data, question=q, mime=mime)
+                    payload: dict = {"answer": ans}
+                    if speech is not None:
+                        try:
+                            payload["wav"] = base64.b64encode(speech.speak(ans)["audio"]).decode()
+                        except (SpeechError, BudgetExceeded):
+                            pass
+                    return self._json(200, payload)
+                except Exception:
+                    return self._json(400, {"message": "Could not analyze that image."})
+            if self.path == "/api/bill" and bill_extractor is not None:
+                if not 0 < size <= 10_000_000:
+                    return self._json(413, {"message": "Bill image must be under 10 MB."})
+                try:
+                    guard.check_and_consume(vid, reserve_inr=1.0)
+                except (DemoLimitError, BudgetExceeded) as exc:
+                    return self._json(getattr(exc, "status", 429), {"message": str(exc)})
+                data = self.rfile.read(size)
+                fname = self.headers.get("X-Bill-Filename", "bill.png")
+                lang = self.headers.get("X-Bill-Language", "en-IN")
+                try:
+                    bill = bill_extractor.extract(data, filename=fname, language=lang)
+                    conf, suggested = format_bill_confirmation(bill, language=lang)
+                    payload = {"bill": bill, "confirmation": conf, "suggested_reminder": suggested}
+                    if speech is not None:
+                        try:
+                            payload["wav"] = base64.b64encode(speech.speak(conf, lang)["audio"]).decode()
+                        except (SpeechError, BudgetExceeded):
+                            pass
+                    return self._json(200, payload)
+                except (DocAIError, BudgetExceeded) as exc:
+                    return self._json(400, {"message": str(exc)})
+            if self.path == "/api/bill/confirm" and bill_extractor is not None:
+                try:
+                    body = json.loads(self.rfile.read(size) or b"{}")
+                    due = datetime.strptime(body["when"].strip(), WHEN).replace(tzinfo=IST)
+                    voice, _ = pool.get(vid)
+                    rid = voice.store.add_reminder(body["text"].strip(), due)
+                    return self._json(200, {"ok": True, "reminder_id": rid})
+                except Exception:
+                    return self._json(400, {"message": "Invalid reminder details."})
             if self.path != "/api/turn":
                 return self._json(404, {"message": "Not found"})
             if not 0 < size <= MAX_BODY:
@@ -315,10 +418,27 @@ def main() -> None:
     guard = DemoGuard(ledger, daily_cap_inr=daily_cap,
                       visitor_turns=visitor_turns, visitor_rpm=visitor_rpm)
     speech = SarvamSpeech(key, ledger)
-    pool = VisitorPool(lambda store: VoiceAgent(speech, ledger, store=store))
+    bill_extractor = BillExtractor(key, ledger)
+    vision = VisionExplainer(key, ledger)
+
+    def make_visitor_agent(store: TaskStore, books: BookLibrary) -> VoiceAgent:
+        wf_path = ROOT / "workflow-demo.yml"
+        if not wf_path.is_file():
+            wf_path = ROOT / "workflow.yml"
+        return VoiceAgent(
+            speech, ledger, workflow=wf_path, store=store,
+            extra_env={
+                "VOICE_BOOKS_DB": books.db_path,
+                "VOICE_BOOKS_DIR": str(books.files_dir),
+            },
+        )
+
+    pool = VisitorPool(make_visitor_agent)
     server = ThreadingHTTPServer(
         (host, port),
-        make_demo_handler(pool, guard, trust_proxy=trust_proxy),
+        make_demo_handler(pool, guard, trust_proxy=trust_proxy,
+                          bill_extractor=bill_extractor, vision=vision,
+                          speech=speech),
     )
     print(f"Sasayaku public demo ready on http://{host}:{port} "
           f"(daily cap Rs {guard.daily_cap_inr:.0f}, {visitor_turns} turns/visitor/day)",
