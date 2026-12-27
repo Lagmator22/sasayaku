@@ -19,11 +19,9 @@ import base64
 import codecs
 from collections import defaultdict
 from contextlib import asynccontextmanager
-import fcntl
 import hashlib
 import json
 import os
-import pty
 import re
 import secrets
 import shutil
@@ -31,13 +29,18 @@ import signal
 import struct
 import sys
 import tempfile
-import termios
 import threading
 import time
 from datetime import datetime
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
+
+IS_WIN = sys.platform == "win32"
+if not IS_WIN:
+    import fcntl
+    import pty
+    import termios
 
 import httpx
 import uvicorn
@@ -72,6 +75,8 @@ MAX_UPLOAD_BYTES = 250_000_000  # Supports 1,000-5,000+ page medical textbooks &
 
 
 def _set_winsize(fd: int, rows: int, cols: int) -> None:
+    if IS_WIN:
+        return
     rows = max(10, min(200, int(rows)))
     cols = max(20, min(300, int(cols)))
     winsize = struct.pack("HHHH", rows, cols, 0, 0)
@@ -142,6 +147,7 @@ class PtySession:
         self.loop: asyncio.AbstractEventLoop | None = None
         self.pid: int | None = None
         self.master_fd: int | None = None
+        self._win_proc = None
         self._last_size: tuple[int, int] = (int(cols), int(rows))
         self._closed = False
         self._start_pty(cols=cols, rows=rows)
@@ -163,11 +169,22 @@ class PtySession:
             "LANG": "en_US.UTF-8",
             "LC_ALL": "en_US.UTF-8",
             "PYTHONUTF8": "1",
+            "PYTHONIOENCODING": "utf-8",
             "SARVAM_VOICE_SERVER": self.voice_server,
             "OVAT_WEB_AUDIO_URL": f"{self.bridge_base_url}/_bridge/{self.sid}",
             "OVAT_WEB_AUDIO_TOKEN": self.token,
             "PATH": f"{Path(sys.executable).parent}{os.pathsep}{env.get('PATH', '')}",
         })
+        if IS_WIN:
+            from winpty import PtyProcess
+            self._win_proc = PtyProcess.spawn(
+                [sys.executable, "-X", "utf8", "-m", "sarvam_voice.tui", str(wf)],
+                cwd=str(ROOT),
+                env=env,
+                dimensions=(max(10, int(rows)), max(20, int(cols))),
+            )
+            self.pid = self._win_proc.pid
+            return
         pid, master_fd = pty.fork()
         if pid == 0:
             try:
@@ -189,7 +206,15 @@ class PtySession:
 
     def write(self, data: bytes) -> None:
         self.last_active = time.monotonic()
-        if self.master_fd is not None and not self._closed:
+        if self._closed:
+            return
+        if self._win_proc is not None:
+            try:
+                self._win_proc.write(data.decode("utf-8", errors="ignore"))
+            except Exception:
+                pass
+            return
+        if self.master_fd is not None:
             try:
                 os.write(self.master_fd, data)
             except OSError:
@@ -209,10 +234,16 @@ class PtySession:
     def resize(self, cols: int, rows: int) -> None:
         self.last_active = time.monotonic()
         size = (max(20, min(300, int(cols))), max(10, min(200, int(rows))))
-        if size == self._last_size:
+        if size == self._last_size or self._closed:
             return
         self._last_size = size
-        if self.master_fd is not None and not self._closed:
+        if self._win_proc is not None:
+            try:
+                self._win_proc.setwinsize(size[1], size[0])
+            except Exception:
+                pass
+            return
+        if self.master_fd is not None:
             _set_winsize(self.master_fd, size[1], size[0])
             if self.pid:
                 try:
@@ -236,6 +267,13 @@ class PtySession:
         if self._closed:
             return
         self._closed = True
+        if self._win_proc is not None:
+            try:
+                self._win_proc.terminate()
+            except Exception:
+                pass
+            self._win_proc = None
+            self.pid = None
         if self.loop and self.master_fd is not None:
             try:
                 self.loop.remove_reader(self.master_fd)
@@ -247,7 +285,7 @@ class PtySession:
             except OSError:
                 pass
             self.master_fd = None
-        if self.pid is not None:
+        if self.pid is not None and not IS_WIN:
             try:
                 os.kill(self.pid, signal.SIGTERM)
             except OSError:
@@ -458,21 +496,42 @@ def create_app(voice_server: str, bridge_base_url: str,
 
         out_queue: asyncio.Queue[bytes | None] = asyncio.Queue()
 
-        def _on_pty_readable() -> None:
-            if sess.master_fd is None:
-                return
-            try:
-                data = os.read(sess.master_fd, 8192)
-                if not data:
-                    out_queue.put_nowait(None)
-                else:
-                    out_queue.put_nowait(data)
-            except BlockingIOError:
-                pass
-            except OSError:
-                out_queue.put_nowait(None)
+        if IS_WIN and sess._win_proc is not None:
+            def _win_reader() -> None:
+                proc = sess._win_proc
+                try:
+                    while proc is not None and not sess._closed:
+                        chunk = proc.read(4096)
+                        if not chunk:
+                            break
+                        loop.call_soon_threadsafe(out_queue.put_nowait, chunk.encode("utf-8", errors="replace"))
+                except EOFError:
+                    pass
+                except Exception:
+                    pass
+                finally:
+                    try:
+                        loop.call_soon_threadsafe(out_queue.put_nowait, None)
+                    except Exception:
+                        pass
 
-        loop.add_reader(sess.master_fd, _on_pty_readable)
+            threading.Thread(target=_win_reader, daemon=True).start()
+        else:
+            def _on_pty_readable() -> None:
+                if sess.master_fd is None:
+                    return
+                try:
+                    data = os.read(sess.master_fd, 8192)
+                    if not data:
+                        out_queue.put_nowait(None)
+                    else:
+                        out_queue.put_nowait(data)
+                except BlockingIOError:
+                    pass
+                except OSError:
+                    out_queue.put_nowait(None)
+
+            loop.add_reader(sess.master_fd, _on_pty_readable)
 
         async def _pump_out() -> None:
             decoder = codecs.getincrementaldecoder("utf-8")("replace")
@@ -853,7 +912,7 @@ def main() -> None:
             voice_port, forced_offline=is_offline_forced(sys.argv[1:]),
         )
         voice_server = f"http://127.0.0.1:{voice_port}"
-        local_available = False
+        local_available = (ROOT / "models" / "sarvam-30b-int4-ov").is_dir()
 
     bridge_base = f"http://127.0.0.1:{port}"
     app, sessions = create_app(
