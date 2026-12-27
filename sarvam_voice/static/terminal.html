@@ -141,21 +141,24 @@
     overflow: hidden;
   }
   #files-drawer {
-    display: none;
     position: absolute;
-    top: 8px;
-    right: 8px;
-    width: min(340px, calc(100% - 16px));
-    max-height: calc(100% - 16px);
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(340px, 92vw);
     overflow-y: auto;
     z-index: 30;
     background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 12px;
-    box-shadow: 0 14px 38px rgba(0, 0, 0, 0.65);
+    border-left: 1px solid var(--line);
+    padding: 14px;
+    box-shadow: -12px 0 36px rgba(0, 0, 0, 0.65);
+    transform: translateX(100%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.22s cubic-bezier(.2,.8,.2,1), opacity 0.18s ease;
+    backdrop-filter: blur(12px);
   }
-  #files-drawer.open { display: block; }
+  #files-drawer.open { transform: translateX(0); opacity: 1; pointer-events: auto; }
   #files-drawer h3 {
     margin: 10px 0 6px;
     font: 700 11px/1 ui-monospace, "SF Mono", Menlo, monospace;
@@ -338,7 +341,6 @@
   #speak-btn.speaking #vu i:nth-child(5) { animation-delay: 0.05s; }
   @keyframes eqWave { from { height: 4px; } to { height: 15px; } }
   @keyframes popIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-  #files-drawer.open { display: block; animation: popIn 0.16s cubic-bezier(.2,.8,.2,1); backdrop-filter: blur(12px); }
   #caption.show, #banner.show { animation: popIn 0.16s cubic-bezier(.2,.8,.2,1); }
   #toast {
     position: fixed; top: 56px; left: 50%; transform: translateX(-50%) translateY(-8px);
@@ -379,7 +381,8 @@
   <span id="status-pill">Connecting to OVAT…</span>
   <span class="spacer"></span>
   <button id="inst-toggle" class="hdr-btn" type="button" title="Custom instructions">Prompt</button>
-  <button id="files-btn" class="hdr-btn" type="button" title="Manage uploaded books, images & tasks">Files</button>
+  <button id="resume-btn" class="hdr-btn" type="button" title="Resume a previous OVAT TUI session (/resume)">Resume</button>
+  <button id="files-btn" class="hdr-btn" type="button" title="Slide panel open or closed">Panel ◫</button>
   <button id="private-btn" class="hdr-btn" type="button" title="Switch between Sarvam-105B Cloud and Private Local 30B">105B</button>
   <a class="hdr-btn" href="/classic" title="Open Chat UI">Chat</a>
   <button id="new-btn" class="hdr-btn" type="button" title="New OVAT session" aria-label="New conversation">+</button>
@@ -1011,9 +1014,18 @@ async function renderFilesDrawer() {
     box.textContent = "Could not load files.";
   }
 }
+$("resume-btn").onclick = () => {
+  if (!sessionId || tuiExited) {
+    toast("Start OVAT first, then tap Resume");
+    return;
+  }
+  sendWs({ type: "in", data: "/resume\r" });
+  term.focus();
+};
 $("files-btn").onclick = () => {
   const open = $("files-drawer").classList.toggle("open");
   $("files-btn").classList.toggle("active", open);
+  $("files-btn").textContent = open ? "Hide ◫" : "Panel ◫";
   if (open) renderFilesDrawer();
 };
 
