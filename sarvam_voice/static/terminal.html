@@ -574,20 +574,14 @@ const term = new Terminal({
 const fitAddon = new FitAddon.FitAddon();
 term.loadAddon(fitAddon);
 if (window.Unicode11Addon?.Unicode11Addon) {
-  // Capture the Unicode11 provider as the addon registers it (public API, no private fields),
-  // then register '11-indic' where Indic Spacing Combining Marks (\p{Mc}, e.g. Devanagari/Tamil/
-  // Punjabi/Gujarati/Malayalam matras) have width 0 — matching Python rich/Textual 100% cell-for-cell!
-  const origRegister = term.unicode.register.bind(term.unicode);
+  // Capture UnicodeV11 cleanly via a tiny mock host, then register '11-indic' where
+  // Indic Spacing Combining Marks (\p{Mc}, e.g. Devanagari/Tamil/Punjabi/Gujarati/Malayalam
+  // matras) have width 0 — matching Python rich/Textual cell_len 100% cell-for-cell!
   let baseProvider = null;
-  term.unicode.register = prov => {
-    if (prov && prov.version === "11") baseProvider = prov;
-    return origRegister(prov);
-  };
-  term.loadAddon(new Unicode11Addon.Unicode11Addon());
-  term.unicode.register = origRegister;
-
+  new Unicode11Addon.Unicode11Addon().activate({ unicode: { register(p) { baseProvider = p; } } });
   const isMc = /^\p{Mc}$/u;
   if (baseProvider) {
+    term.unicode.register(baseProvider);
     const indicProvider = {
       version: "11-indic",
       wcwidth(cp) {
@@ -604,8 +598,6 @@ if (window.Unicode11Addon?.Unicode11Addon) {
     window.__indicProvider = indicProvider;
     term.unicode.register(indicProvider);
     term.unicode.activeVersion = "11-indic";
-  } else {
-    term.unicode.activeVersion = "11";
   }
 }
 term.open($("terminal"));
