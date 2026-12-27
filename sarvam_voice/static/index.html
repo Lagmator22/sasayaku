@@ -26,14 +26,16 @@
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
-    margin: 0; padding: 0; height: 100dvh; width: 100%; overflow: hidden;
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    position: fixed; inset: 0; overflow: hidden;
+    overscroll-behavior: none;
     background: var(--bg);
     background-image: radial-gradient(65% 38% at 50% 0%, rgba(56, 189, 248, 0.08), transparent 72%);
     color: var(--ink);
     font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "Kohinoor Devanagari", "Noto Sans Devanagari", sans-serif;
     -webkit-font-smoothing: antialiased;
   }
-  body { display: flex; flex-direction: column; }
+  body { display: flex; flex-direction: column; height: 100dvh; }
 
   /* Translucent glass top bar */
   header {
@@ -991,6 +993,22 @@ if ("EventSource" in window) {
     } catch {}
   };
 }
+
+// Sync body height to iOS VisualViewport so mobile keyboard never pushes header off-screen
+function syncChatViewport() {
+  const vv = window.visualViewport;
+  const h = vv ? vv.height : window.innerHeight;
+  const top = vv ? vv.offsetTop : 0;
+  document.body.style.height = `${Math.round(h)}px`;
+  document.body.style.transform = top ? `translateY(${Math.round(top)}px)` : "";
+  if (window.scrollY !== 0) window.scrollTo(0, 0);
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", syncChatViewport);
+  window.visualViewport.addEventListener("scroll", syncChatViewport);
+}
+window.addEventListener("resize", syncChatViewport);
+syncChatViewport();
 
 loadHistoryStore();
 renderChatHistory();
