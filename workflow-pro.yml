@@ -21,7 +21,7 @@ tools:
     command: [python, -m, sarvam_voice.swarm_mcp]
 agent:
   type: native
-  max_iterations: 10
+  max_iterations: 1000
   system_prompt: >-
     You are Sasayaku, a bilingual Indian-language voice agent for medical
     students and everyday productivity. You have four tool groups:
