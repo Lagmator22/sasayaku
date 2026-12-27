@@ -2,105 +2,338 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OVAT Voice</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Sasayaku</title>
 <link rel="icon" href="data:,">
 <style>
-  :root { --bg:#f6f4ef; --ink:#1d2321; --soft:#66706b; --line:#dcd8ce;
-          --card:#fff; --me:#dfeae4; --go:#0d6b50; --rec:#b8321f; }
+  :root {
+    --bg: #f6f4ef; --panel: #ffffff; --surface: #eeeae1; --line: #dcd8ce;
+    --ink: #1b211f; --soft: #646f6a; --me: #dcf0e8; --go: #0e7c5b; --go-ink: #ffffff;
+    --rec: #c83a27; --warn: #b87612;
+  }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#141816; --ink:#ecefec; --soft:#9aa59f; --line:#2c3330;
-            --card:#1d2220; --me:#21382f; --go:#3fb58d; --rec:#ef6a55; } }
-  * { box-sizing:border-box; }
-  body { margin:0; height:100vh; display:flex; flex-direction:column;
-         background:var(--bg); color:var(--ink);
-         font:18px/1.5 system-ui, "Noto Sans Devanagari", sans-serif; }
-  header, footer { width:100%; max-width:1080px; margin:0 auto; padding:18px 24px; }
-  header { display:flex; align-items:baseline; gap:14px;
-           border-bottom:1px solid var(--line); }
-  h1 { font-size:20px; margin:0; }
-  #model { color:var(--soft); font-size:15px; }
-  #mode-badge { font-size:13px; padding:3px 10px; border-radius:999px;
-                border:1px solid var(--line); color:var(--soft); }
-  #mode-badge.offline { border-color:var(--rec); color:var(--rec); font-weight:600; }
-  #offline-toggle, #reset { background:none; border:0; color:var(--soft);
-           font:inherit; font-size:15px; cursor:pointer; text-decoration:underline; }
-  #offline-toggle { margin-left:auto; }
-  #body { flex:1; min-height:0; width:100%; max-width:1080px; margin:0 auto;
-          display:grid; grid-template-columns:1fr 340px; }
-  aside { overflow-y:auto; padding:24px; border-left:1px solid var(--line); }
-  aside h2 { font-size:15px; margin:0 0 8px; color:var(--soft); font-weight:600; }
-  aside section { margin-bottom:26px; }
-  aside p, aside label { display:block; margin:0 0 8px; font-size:16px; }
-  aside label.done { color:var(--soft); text-decoration:line-through; }
-  aside input { margin-right:8px; accent-color:var(--go); }
-  aside small { display:block; color:var(--soft); font-size:13px; }
-  aside a { color:var(--go); font-size:14px; }
-  aside .none { color:var(--soft); }
-  @media (max-width:760px) { #body { grid-template-columns:1fr; overflow-y:auto; }
-    aside { border-left:0; border-top:1px solid var(--line); } }
-  main { overflow-y:auto; padding:24px; display:flex; flex-direction:column; gap:14px; }
-  .turn { max-width:85%; padding:12px 16px; border-radius:14px;
-          background:var(--card); border:1px solid var(--line); }
-  .turn.me { align-self:flex-end; background:var(--me); border-color:transparent; }
-  .turn small { display:block; margin-top:4px; color:var(--soft); font-size:13px; }
-  .turn.error { border-color:var(--rec); }
-  #hint { margin:auto; text-align:center; color:var(--soft); }
-  #hint b { display:block; color:var(--ink); font-size:24px; font-weight:600; }
-  footer { display:flex; align-items:center; gap:18px;
-           border-top:1px solid var(--line); }
-  #talk { border:0; border-radius:999px; padding:14px 28px; min-width:170px;
-          background:var(--go); color:var(--bg); font:inherit; font-weight:600;
-          cursor:pointer; }
-  #talk.on { background:var(--rec); }
-  #talk:disabled { opacity:.5; cursor:default; }
-  #bill-btn, #book-btn, #vision-btn, #duplex-btn, .confirm-btn { border:1px solid var(--go); border-radius:999px;
-          padding:10px 16px; background:none; color:var(--go); font:inherit;
-          font-size:14px; font-weight:600; cursor:pointer; }
-  #duplex-btn.on { background:var(--go); color:var(--bg); }
-  .confirm-btn { margin-top:8px; padding:6px 14px; font-size:14px; }
-  #bill-btn:disabled, #book-btn:disabled, #vision-btn:disabled, .confirm-btn:disabled { opacity:.5; cursor:default; }
-  .turn.subagent { border-left:4px solid var(--go); }
-  footer { flex-wrap:wrap; gap:10px; }
-  #talk:focus-visible, #reset:focus-visible { outline:3px solid var(--ink); outline-offset:3px; }
-  #state { color:var(--soft); font-size:15px; }
+    :root {
+      --bg: #0c100f; --panel: #141a18; --surface: #1b2320; --line: #28332f;
+      --ink: #edf3f0; --soft: #8fa098; --me: #1d392f; --go: #2db483; --go-ink: #071912;
+      --rec: #ef5b47; --warn: #e5a93c;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100dvh; width: 100%; overflow: hidden;
+    background: var(--bg); color: var(--ink);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", "Noto Sans Devanagari", sans-serif;
+  }
+  body { display: flex; flex-direction: column; }
+
+  header {
+    display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+    padding: 10px 14px; padding-top: max(10px, env(safe-area-inset-top));
+    background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  h1 {
+    font-size: 17px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 7px;
+    white-space: nowrap;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--go); flex-shrink: 0; }
+  .dot.rec { background: var(--rec); box-shadow: 0 0 8px var(--rec); }
+  .dot.off { background: var(--warn); }
+  #model-pill {
+    font-size: 12px; color: var(--soft); background: var(--surface);
+    border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px;
+  }
+  .spacer { flex: 1; min-width: 4px; }
+  .hdr-btn {
+    background: var(--surface); border: 1px solid var(--line); color: var(--ink);
+    border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 12px; font-weight: 600;
+    cursor: pointer; text-decoration: none; white-space: nowrap; touch-action: manipulation;
+  }
+  .hdr-btn:hover { border-color: var(--go); }
+  .hdr-btn.active { border-color: var(--warn); color: var(--warn); }
+  #reset {
+    width: 30px; height: 30px; padding: 0; display: inline-flex;
+    align-items: center; justify-content: center; font-size: 18px; line-height: 1;
+  }
+
+  #subbar {
+    display: flex; align-items: center; gap: 8px; padding: 6px 14px;
+    background: var(--panel); border-bottom: 1px solid var(--line); flex-shrink: 0;
+  }
+  #custom-input {
+    flex: 1; min-width: 0; background: var(--bg); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px;
+    font: inherit; font-size: 13px;
+  }
+  #custom-input::placeholder { color: var(--soft); }
+  #drawer-toggle { display: none; }
+
+  #workspace {
+    flex: 1; min-height: 0; width: 100%; max-width: 1120px; margin: 0 auto;
+    display: grid; grid-template-columns: 1fr 330px;
+  }
+  main {
+    overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+    -webkit-overflow-scrolling: touch;
+  }
+  #hint {
+    margin: auto; text-align: center; color: var(--soft); max-width: 360px; padding: 16px;
+  }
+  #hint b { display: block; color: var(--ink); font-size: 22px; margin-bottom: 6px; }
+
+  .turn {
+    max-width: 88%; padding: 11px 14px; border-radius: 16px;
+    background: var(--panel); border: 1px solid var(--line); word-wrap: break-word;
+  }
+  .turn.me { align-self: flex-end; background: var(--me); border-color: transparent; }
+  .turn.error { border-color: var(--rec); }
+  .turn.subagent { border-left: 3px solid var(--go); }
+  .turn small { display: block; margin-top: 4px; color: var(--soft); font-size: 12px; }
+
+  /* Claude / ChatGPT-style collapsible tool chain dropdown */
+  details.trace {
+    max-width: 88%; background: var(--surface); border: 1px solid var(--line);
+    border-radius: 12px; padding: 7px 11px; font-size: 13px; color: var(--soft);
+  }
+  details.trace summary {
+    cursor: pointer; list-style: none; display: flex; align-items: center; gap: 7px;
+    font-weight: 600; color: var(--ink); user-select: none;
+  }
+  details.trace summary::-webkit-details-marker { display: none; }
+  .spin {
+    width: 11px; height: 11px; border-radius: 50%;
+    border: 2px solid var(--line); border-top-color: var(--go);
+    animation: spin 0.8s linear infinite; flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .trace-steps { margin-top: 7px; display: flex; flex-direction: column; gap: 4px; }
+  .trace-step {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+    padding: 4px 7px; border-radius: 6px; background: var(--bg);
+    overflow-wrap: anywhere;
+  }
+
+  aside {
+    overflow-y: auto; padding: 16px; border-left: 1px solid var(--line);
+    background: var(--panel); -webkit-overflow-scrolling: touch;
+  }
+  aside h2 {
+    font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em;
+    margin: 0 0 8px; color: var(--soft); font-weight: 700;
+  }
+  aside section { margin-bottom: 20px; }
+  .book-item {
+    font-size: 13px; padding: 6px 9px; margin-bottom: 6px; border-radius: 8px;
+    background: var(--surface); display: flex; justify-content: space-between; gap: 8px;
+    align-items: baseline;
+  }
+  .book-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .book-pages { color: var(--go); font-size: 12px; font-weight: 600; flex-shrink: 0; }
+
+  .todo-form { display: flex; gap: 6px; margin-bottom: 8px; }
+  .todo-form input {
+    flex: 1; min-width: 0; background: var(--bg); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font: inherit; font-size: 13px;
+  }
+  .todo-form button {
+    background: var(--go); color: var(--go-ink); border: 0; border-radius: 8px;
+    padding: 0 11px; font-weight: 700; cursor: pointer;
+  }
+  .todo-row {
+    display: flex; align-items: center; gap: 7px; padding: 5px 0;
+    border-bottom: 1px solid var(--line); font-size: 14px;
+  }
+  .todo-row:last-child { border-bottom: 0; }
+  .todo-row input[type="checkbox"] { accent-color: var(--go); width: 16px; height: 16px; flex-shrink: 0; }
+  .todo-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .todo-row.done .todo-text { color: var(--soft); text-decoration: line-through; }
+  .icon-btn {
+    background: none; border: 0; color: var(--soft); cursor: pointer;
+    padding: 2px 5px; font-size: 14px; border-radius: 5px;
+  }
+  .item-card {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+    padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px;
+  }
+  .item-card:last-child { border-bottom: 0; }
+  .item-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .rm-btn {
+    background: var(--surface); border: 1px solid var(--line); color: var(--soft);
+    width: 24px; height: 24px; border-radius: 6px; padding: 0; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 16px; line-height: 1; cursor: pointer;
+  }
+  .rm-btn:hover { border-color: var(--rec); color: var(--rec); }
+  aside p { margin: 0 0 8px; font-size: 14px; }
+  aside small { display: block; color: var(--soft); font-size: 12px; }
+  aside a { color: var(--go); font-size: 13px; }
+  aside .none { color: var(--soft); font-size: 13px; }
+
+  #attach-bar {
+    display: none; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 6px 14px; background: var(--surface); border-top: 1px solid var(--line);
+    font-size: 13px; flex-shrink: 0;
+  }
+  #attach-bar.show { display: flex; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px;
+    border-radius: 999px; background: var(--panel); border: 1px solid var(--go); font-size: 12px;
+  }
+  .chip button { background: none; border: 0; color: var(--soft); cursor: pointer; font-size: 14px; padding: 0 2px; }
+
+  footer {
+    flex-shrink: 0; background: var(--panel); border-top: 1px solid var(--line);
+    padding: 10px 14px; padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .footer-inner {
+    max-width: 780px; margin: 0 auto; display: flex; align-items: center; gap: 10px;
+  }
+  .act-btn {
+    border-radius: 999px; padding: 12px 18px; font: inherit; font-size: 15px; font-weight: 700;
+    cursor: pointer; touch-action: manipulation; display: inline-flex;
+    align-items: center; justify-content: center; gap: 8px;
+    transition: transform 0.08s ease;
+  }
+  .act-btn:active { transform: scale(0.97); }
+  .act-btn:disabled { opacity: 0.45; cursor: default; }
+  #talk { flex: 2; border: 0; background: var(--go); color: var(--go-ink); }
+  #talk.live { background: var(--rec); color: #fff; }
+  #upload-btn { flex: 1; background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+  #upload-btn:hover { border-color: var(--go); }
+  #vu { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: 0.4; }
+  #state {
+    max-width: 780px; margin: 5px auto 0; font-size: 12px; color: var(--soft);
+    text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  @media (max-width: 760px) {
+    #model-pill { display: none; }
+    #drawer-toggle { display: inline-flex; }
+    #workspace { grid-template-columns: 1fr; position: relative; }
+    aside {
+      display: none; position: absolute; inset: 0; z-index: 20;
+      border-left: 0; padding: 14px;
+    }
+    aside.open { display: block; }
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1>Sasayaku</h1><span id="model"></span><span id="mode-badge">Online</span>
-  <button id="duplex-btn" type="button" title="Hands-free continuous listening with barge-in">Full-Duplex: OFF</button>
-  <button id="offline-toggle">Force offline</button>
-  <button id="reset">New conversation</button>
+  <h1><span id="dot" class="dot"></span>Sasayaku</h1>
+  <span id="model-pill">sarvam-105b</span>
+  <span class="spacer"></span>
+  <button id="private-btn" class="hdr-btn" type="button">Private Local</button>
+  <a class="hdr-btn" href="/">TUI Mode</a>
+  <button id="reset" class="hdr-btn" type="button" title="New conversation" aria-label="New conversation">+</button>
 </header>
-<div id="body">
-<main id="log" aria-live="polite">
-  <div id="hint"><b>बोलिए, मैं सुन रहा हूँ</b>Press Space, turn on Full-Duplex, or drop a PDF book / diagram / bill</div>
-</main>
-<aside>
-  <section><h2>Books (PDF RAG)</h2><div id="books"></div></section>
-  <section><h2>To-dos</h2><div id="todos"></div></section>
-  <section><h2>Reminders</h2><div id="reminders"></div></section>
-  <section><h2>Message drafts</h2><div id="drafts"></div></section>
-</aside>
+
+<div id="subbar">
+  <input id="custom-input" type="text" maxlength="500"
+         placeholder="Custom instructions (e.g. MBBS tutor in Hinglish, cite page numbers)…">
+  <button id="drawer-toggle" class="hdr-btn" type="button">Library</button>
 </div>
+
+<div id="workspace">
+  <main id="log" aria-live="polite">
+    <div id="hint">
+      <b>बोलिए, मैं सुन रहा हूँ</b>
+      Tap Speak to talk hands-free, or Upload multiple PDF books (1,000+ pp), notes, photos &amp; bills at once.
+    </div>
+  </main>
+
+  <aside id="drawer">
+    <section><h2>Books &amp; PDFs (RAG)</h2><div id="books"></div></section>
+    <section><h2>Uploaded Images</h2><div id="uploads"></div></section>
+    <section>
+      <h2>To-dos</h2>
+      <form class="todo-form" id="todo-form">
+        <input id="todo-new" type="text" placeholder="Add a to-do…" maxlength="200">
+        <button type="submit">+</button>
+      </form>
+      <div id="todos"></div>
+    </section>
+    <section><h2>Reminders</h2><div id="reminders"></div></section>
+    <section><h2>Message drafts</h2><div id="drafts"></div></section>
+  </aside>
+</div>
+
+<div id="attach-bar"></div>
+
 <footer>
-  <button id="talk">Speak</button>
-  <button id="book-btn" type="button">Add book</button>
-  <input id="book-input" type="file" accept=".pdf,.txt,.md" hidden>
-  <button id="vision-btn" type="button">Ask diagram</button>
-  <input id="vision-input" type="file" accept="image/*" hidden>
-  <button id="bill-btn" type="button">Scan bill</button>
-  <input id="bill-input" type="file" accept="image/*,.pdf" hidden>
-  <span id="state">Ready</span>
+  <div class="footer-inner">
+    <button id="talk" class="act-btn" type="button">
+      <span id="vu"></span><span id="talk-label">Speak</span>
+    </button>
+    <button id="upload-btn" class="act-btn" type="button">Upload</button>
+    <input id="upload-input" type="file" multiple accept="image/*,.pdf,.txt,.md,.csv,.json" hidden>
+  </div>
+  <div id="state">Ready · Hands-free Full-Duplex</div>
 </footer>
+
+<audio id="voice-player" playsinline preload="auto"></audio>
+
 <script>
 const $ = id => document.getElementById(id);
-const RATE = 16000, LIMIT_MS = 28000;
+const RATE = 16000;
 const HEADERS = { "X-Voice-Agent": "1" };
-let recorder = null, chunks = [], timer = null, busy = false, player = null;
+const CUSTOM_KEY = "sasayaku_custom_instructions";
+$("custom-input").value = localStorage.getItem(CUSTOM_KEY) || "";
+$("custom-input").addEventListener("input", () => {
+  localStorage.setItem(CUSTOM_KEY, $("custom-input").value);
+});
 
-function say(text) { $("state").textContent = text; }
+$("drawer-toggle").onclick = () => {
+  const open = $("drawer").classList.toggle("open");
+  $("drawer-toggle").classList.toggle("active", open);
+  $("drawer-toggle").textContent = open ? "Close" : drawerLabel;
+};
+
+function encodeB64Utf8(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = "";
+  bytes.forEach(b => { bin += String.fromCharCode(b); });
+  return btoa(bin);
+}
+
+// --- Single primed <audio> element for reliable mobile Safari/Chrome playback ---
+const audioEl = $("voice-player");
+let audioUnlocked = false;
+const SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+
+function unlockAudio() {
+  if (audioUnlocked) return;
+  audioUnlocked = true;
+  audioEl.src = SILENT_WAV;
+  audioEl.play().then(() => { audioEl.pause(); audioEl.currentTime = 0; }).catch(() => {});
+}
+
+function stopAllAudio() {
+  try { audioEl.pause(); audioEl.currentTime = 0; } catch {}
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
+function playWav(b64) {
+  stopAllAudio();
+  audioEl.src = "data:audio/wav;base64," + b64;
+  audioEl.play().catch(e => {
+    if (e?.name === "NotAllowedError") say("Tap Speak once to allow audio.");
+  });
+}
+
+function speakLocal(text, lang) {
+  stopAllAudio();
+  if (!("speechSynthesis" in window) || !text) return;
+  const u = new SpeechSynthesisUtterance(text);
+  if (lang) u.lang = lang;
+  speechSynthesis.speak(u);
+}
+
+function say(text, dotState = "go") {
+  $("state").textContent = text;
+  $("dot").className = "dot" + (dotState === "rec" ? " rec" : dotState === "off" ? " off" : "");
+}
 
 function add(text, kind, note) {
   $("hint")?.remove();
@@ -114,171 +347,129 @@ function add(text, kind, note) {
   }
   $("log").append(box);
   box.scrollIntoView({ behavior: "smooth", block: "end" });
+  return box;
 }
 
-// Whatever the browser recorded -> 16 kHz mono 16-bit WAV, which both Saaras
-// and a local Whisper accept.
+// --- Collapsible Tool-Call Chain Dropdown (Claude/ChatGPT style) ---
+let activeTrace = null;
+function ensureTrace() {
+  if (activeTrace) return activeTrace;
+  $("hint")?.remove();
+  const det = document.createElement("details");
+  det.className = "trace";
+  det.open = true;
+  const sum = document.createElement("summary");
+  const spin = document.createElement("span");
+  spin.className = "spin";
+  const label = document.createElement("span");
+  label.textContent = "Working…";
+  sum.append(spin, label);
+  const steps = document.createElement("div");
+  steps.className = "trace-steps";
+  det.append(sum, steps);
+  $("log").append(det);
+  det.scrollIntoView({ behavior: "smooth", block: "end" });
+  activeTrace = { det, spin, label, steps, count: 0, totalS: 0 };
+  return activeTrace;
+}
+
+function finishTrace() {
+  if (!activeTrace) return;
+  activeTrace.spin.remove();
+  const n = activeTrace.count;
+  const s = activeTrace.totalS.toFixed(1);
+  activeTrace.label.textContent = `Used ${n} tool${n === 1 ? "" : "s"} · ${s}s`;
+  activeTrace.det.open = false;
+  activeTrace = null;
+}
+
+// --- WAV encoder (supports iOS audio/mp4 & Chrome audio/webm -> 16 kHz mono WAV) ---
 async function toWav(blob) {
-  const context = new AudioContext();
-  const decoded = await context.decodeAudioData(await blob.arrayBuffer());
-  context.close();
-  const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * RATE), RATE);
-  const source = offline.createBufferSource();
-  source.buffer = decoded;
-  source.connect(offline.destination);
-  source.start();
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx();
+  const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+  await ctx.close();
+  const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * RATE)), RATE);
+  const src = offline.createBufferSource();
+  src.buffer = decoded;
+  src.connect(offline.destination);
+  src.start();
   const samples = (await offline.startRendering()).getChannelData(0);
   const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
-  const text = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
-  text(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); text(8, "WAVEfmt ");
+  const put = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  put(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); put(8, "WAVEfmt ");
   view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
   view.setUint32(24, RATE, true); view.setUint32(28, RATE * 2, true);
   view.setUint16(32, 2, true); view.setUint16(34, 16, true);
-  text(36, "data"); view.setUint32(40, samples.length * 2, true);
-  samples.forEach((s, i) => view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 32767, true));
+  put(36, "data"); view.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) {
+    view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, samples[i])) * 32767, true);
+  }
   return new Blob([view], { type: "audio/wav" });
 }
 
-async function start() {
-  player?.pause();
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-  } catch {
-    add("The browser has no access to a microphone. Allow it for this page and try again.", "error");
-    return;
-  }
-  chunks = [];
-  recorder = new MediaRecorder(stream);
-  recorder.ondataavailable = e => chunks.push(e.data);
-  recorder.onstop = () => {
-    stream.getTracks().forEach(t => t.stop());
-    send(new Blob(chunks, { type: recorder.mimeType }));
-  };
-  recorder.start();
-  timer = setTimeout(stop, LIMIT_MS);
-  $("talk").textContent = "Stop"; $("talk").classList.add("on");
-  say("Listening");
-}
-
-function stop() {
-  clearTimeout(timer);
-  if (recorder?.state === "recording") recorder.stop();
-  $("talk").textContent = "Speak"; $("talk").classList.remove("on");
-}
-
-function play(wav) {
-  player = new Audio("data:audio/wav;base64," + wav);
-  player.play().catch(e => {
-    if (e.name === "NotAllowedError") say("The browser blocked the sound. Click the page once.");
-  });
-}
-
-function fill(id, items, draw) {
-  $(id).replaceChildren(...(items.length ? items.map(draw) : [line("p", "None yet", "none")]));
-}
-
-function line(tag, text, kind = "") {
-  const node = document.createElement(tag);
-  node.className = kind;
-  node.append(text);
-  return node;
-}
-
-let lastTasks = "";
-async function showTasks() {
-  let tasks;
-  try {
-    tasks = await (await fetch("/api/tasks", { headers: HEADERS })).json();
-  } catch { return; }           // the server is stopping or restarting
-  const text = JSON.stringify(tasks);
-  if (text !== lastTasks) {
-    lastTasks = text;
-    fill("todos", tasks.todos, t => {
-      const label = line("label", "", t.done ? "done" : "");
-      const box = document.createElement("input");
-      box.type = "checkbox"; box.checked = t.done; box.disabled = t.done;
-      box.onchange = async () => {
-        await fetch("/api/done/" + t.id, { method: "POST", headers: HEADERS });
-        showTasks();
-      };
-      label.append(box, t.text);
-      return label;
-    });
-    fill("reminders", tasks.reminders, r => {
-      const p = line("p", r.text);
-      p.append(line("small", new Date(r.due.replace(" ", "T") + "+05:30").toLocaleString("en-IN",
-        { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })));
-      return p;
-    });
-    fill("drafts", tasks.drafts, d => {
-      const p = line("p", d.text);
-      const link = line("a", "Open in WhatsApp");
-      link.href = "https://wa.me/?text=" + encodeURIComponent(d.text);
-      link.target = "_blank"; link.rel = "noopener";
-      p.prepend(line("small", "To " + d.recipient));
-      p.append(document.createElement("br"), link);
-      return p;
-    });
-  }
-  // Not over a conversation: a due reminder waits for the turn to end.
-  if (tasks.due.length && !busy && recorder?.state !== "recording" && (!player || player.paused)) {
-    const reply = await fetch("/api/remind/" + tasks.due[0], { method: "POST", headers: HEADERS });
-    if (reply.ok) {
-      const r = await reply.json();
-      add(r.text, "agent", "Reminder");
-      if (r.wav) play(r.wav);
-    }
-  }
-}
-
-function showMode(s) {
-  const off = s.mode === "offline";
-  $("model").textContent = s.llm || s.model || "";
-  $("mode-badge").textContent = off ? "OFFLINE · Whisper + Sarvam-30B" : "Online · Sarvam API";
-  $("mode-badge").classList.toggle("offline", off);
-  $("offline-toggle").textContent = s.forced_offline ? "Use online" : "Force offline";
-  $("offline-toggle").dataset.forced = s.forced_offline ? "1" : "0";
-}
-
-function speakLocal(text, lang) {
-  if (!("speechSynthesis" in window) || !text) return;
-  const u = new SpeechSynthesisUtterance(text);
-  if (lang) u.lang = lang;
-  speechSynthesis.cancel();
-  speechSynthesis.speak(u);
-}
-
+// --- Streaming Turn Handler ---
+let busy = false;
 const EVENTS = {
   heard(e) {
     const src = e.engine === "whisper" ? "Whisper (offline)" : "Saaras";
-    if (e.text) add(e.text, "me", `${src} · ${e.language || "?"} · ${e.seconds}s${e.cached ? " · cached" : ""}`);
-    if (e.mode === "offline") fetch("/api/status").then(r => r.json()).then(showMode);
-    say("Thinking");
+    if (e.text) add(e.text, "me", `${src} · ${e.language || "?"} · ${e.seconds}s`);
+    say("Thinking…");
+  },
+  tool_start(e) {
+    const tr = ensureTrace();
+    tr.count += 1;
+    tr.label.textContent = `Running ${e.name.replaceAll("_", " ")}…`;
+    const row = document.createElement("div");
+    row.className = "trace-step";
+    const argsStr = e.args && Object.keys(e.args).length ? `(${JSON.stringify(e.args)})` : "()";
+    row.textContent = `▶ ${e.name}${argsStr.slice(0, 120)}`;
+    tr.steps.append(row);
+    tr.det.scrollIntoView({ behavior: "smooth", block: "end" });
+  },
+  tool_end(e) {
+    if (!activeTrace) return;
+    activeTrace.totalS += Number(e.duration_s || 0);
+    const last = activeTrace.steps.lastElementChild;
+    if (last) last.textContent = `✓ ${e.name} · ${e.duration_s ?? 0}s`;
   },
   answer(e) {
-    const tools = e.tools.length ? ` · did: ${e.tools.join(", ").replaceAll("_", " ")}` : "";
-    add(e.text, "agent", `${$("model").textContent} · ${e.seconds}s${tools}`);
-    say(e.mode === "offline" ? "Speaking locally" : "Preparing speech");
+    finishTrace();
+    const tools = e.tools?.length ? ` · ${e.tools.join(", ").replaceAll("_", " ")}` : "";
+    add(e.text, "agent", `${$("model-pill").textContent} · ${e.seconds}s${tools}`);
+    say(e.mode === "offline" ? "Speaking locally…" : "Speaking…");
     showTasks();
+    showBooks();
   },
-  audio(e) { play(e.wav); },
+  audio(e) { playWav(e.wav); },
   audio_local(e) { speakLocal(e.text, e.language); },
   done(e) {
+    finishTrace();
     const note = e.mode === "offline"
-      ? `${e.seconds}s in total · offline (Rs 0)`
-      : `${e.seconds}s in total · Rs ${e.spent} of ${e.cap} used`;
-    say(note);
-    fetch("/api/status").then(r => r.json()).then(showMode);
+      ? `${e.seconds}s · Private Local (Rs 0)`
+      : `${e.seconds}s · Rs ${e.spent} / ${e.cap}`;
+    say(duplexOn ? `Full-Duplex · ${note}` : note);
+    refreshMode();
   },
-  error(e) { add(e.message, "error"); say("Ready"); },
+  error(e) {
+    finishTrace();
+    add(e.message, "error");
+    say(duplexOn ? "Full-Duplex · Listening" : "Ready");
+  },
 };
 
-async function send(blob) {
-  busy = true; $("talk").disabled = true; say("Transcribing");
+async function sendAudio(blob) {
+  if (busy) return;
+  busy = true;
+  activeTrace = null;
+  queuedImages = [];
+  renderAttachBar();
+  say("Transcribing…", "rec");
   try {
-    const reply = await fetch("/api/turn", { method: "POST", headers: HEADERS, body: await toWav(blob) });
+    const hdrs = { ...HEADERS, "Content-Type": "audio/wav" };
+    const custom = ($("custom-input").value || "").trim();
+    if (custom) hdrs["X-Custom-Instructions-B64"] = encodeB64Utf8(custom);
+    const reply = await fetch("/api/turn", { method: "POST", headers: hdrs, body: await toWav(blob) });
     if (!reply.ok) throw new Error((await reply.json()).message);
     const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader();
     let rest = "";
@@ -287,266 +478,370 @@ async function send(blob) {
       if (done) break;
       const lines = (rest + value).split("\n");
       rest = lines.pop();
-      for (const line of lines) { const e = JSON.parse(line); EVENTS[e.type]?.(e); }
-    }
-  } catch (error) {
-    EVENTS.error({ message: error.message || "The voice agent is not answering." });
-  }
-  busy = false; $("talk").disabled = false;
-}
-
-function toggle() {
-  if (busy) return;
-  recorder?.state === "recording" ? stop() : start();
-}
-
-$("talk").onclick = toggle;
-
-// --- Books (PDF RAG) upload & list ---
-async function showBooks() {
-  try {
-    const res = await fetch("/api/books", { headers: HEADERS });
-    if (!res.ok) return;
-    const data = await res.json();
-    fill("books", data.books || [], b => line("p", `${b.title} (${b.pages_total} pp)`));
-  } catch {}
-}
-$("book-btn").onclick = () => $("book-input").click();
-$("book-input").onchange = async (e) => {
-  const file = e.target.files?.[0];
-  e.target.value = "";
-  if (!file || busy) return;
-  say(`Indexing ${file.name}...`);
-  try {
-    const res = await fetch("/api/books", {
-      method: "POST",
-      headers: { ...HEADERS, "X-Book-Filename": file.name },
-      body: await file.arrayBuffer(),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || "Could not index book.");
-    add(`Indexed "${data.title}" (${data.pages_total} pages, ${data.text_pages} searchable). Ask any question and I will cite the page number.`, "agent", "Scholar Agent · PDF RAG");
-    showBooks();
-    say("Ready");
-  } catch (err) {
-    EVENTS.error({ message: err.message });
-  }
-};
-
-// --- Diagram / Book Image Vision (Gemma 4) ---
-$("vision-btn").onclick = () => $("vision-input").click();
-$("vision-input").onchange = async (e) => {
-  const file = e.target.files?.[0];
-  e.target.value = "";
-  if (!file || busy) return;
-  const question = prompt("Question about this diagram or page (leave blank to explain):", "Explain this diagram clearly in simple words.");
-  if (question === null) return;
-  busy = true; $("talk").disabled = true; $("vision-btn").disabled = true;
-  say("Analyzing diagram with Gemma 4 Vision...");
-  try {
-    const res = await fetch("/api/vision", {
-      method: "POST",
-      headers: { ...HEADERS, "Content-Type": file.type || "image/png", "X-Vision-Question": question },
-      body: await file.arrayBuffer(),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || "Vision request failed.");
-    add(data.answer, "agent", "Scholar Agent · Gemma 4 Vision");
-    if (data.wav) play(data.wav);
-    else speakLocal(data.answer);
-    say("Ready");
-  } catch (err) {
-    EVENTS.error({ message: err.message });
-  }
-  busy = false; $("talk").disabled = false; $("vision-btn").disabled = false;
-};
-
-// --- Proactive Multi-Agent Audio Queue & SSE (/api/events) ---
-const speechQueue = [];
-let speakingQueued = false;
-function stopAllAudio() {
-  if (player) { try { player.pause(); } catch {} player = null; }
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
-  speechQueue.length = 0;
-  speakingQueued = false;
-}
-function drainSpeechQueue() {
-  if (speakingQueued || !speechQueue.length) return;
-  const item = speechQueue.shift();
-  speakingQueued = true;
-  if (item.wav) {
-    player = new Audio("data:audio/wav;base64," + item.wav);
-    player.onended = player.onerror = () => { speakingQueued = false; drainSpeechQueue(); };
-    player.play().catch(() => { speakingQueued = false; drainSpeechQueue(); });
-  } else if ("speechSynthesis" in window && item.text) {
-    const u = new SpeechSynthesisUtterance(item.text);
-    if (item.language) u.lang = item.language;
-    if (item.pitch) u.pitch = item.pitch;
-    if (item.rate) u.rate = item.rate;
-    u.onend = u.onerror = () => { speakingQueued = false; drainSpeechQueue(); };
-    speechSynthesis.speak(u);
-  } else {
-    speakingQueued = false;
-    drainSpeechQueue();
-  }
-}
-function startEventStream() {
-  if (!("EventSource" in window)) return;
-  const es = new EventSource("/api/events");
-  es.onmessage = (msg) => {
-    try {
-      const ev = JSON.parse(msg.data);
-      const route = ev.to_agent && ev.to_agent !== "user" ? `${ev.label} -> ${ev.to_agent}` : ev.label;
-      add(ev.text, "agent subagent", `${route} · ${ev.type.replaceAll("_", " ")} · ${ev.at}`);
-      const box = $("log").lastElementChild;
-      if (ev.color && box) box.style.borderLeftColor = ev.color;
-      if (ev.wav || ev.speak_local) {
-        speechQueue.push(ev);
-        drainSpeechQueue();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const e = JSON.parse(line);
+        EVENTS[e.type]?.(e);
       }
-      if (ev.type === "reminder_due" || ev.type === "agent_done") showTasks();
-    } catch {}
-  };
+    }
+  } catch (err) {
+    EVENTS.error({ message: err.message || "The voice agent is not answering." });
+  }
+  busy = false;
 }
 
-// --- Full-Duplex Hands-Free Mode (VAD + Barge-In) ---
-let duplexOn = false, duplexStream = null, duplexCtx = null, duplexTimer = null;
-let duplexRec = null, duplexChunks = [], vadSpeaking = false, silenceSince = 0;
+// --- Always-on Full-Duplex Voice (Dual-Threshold VAD + Instant Barge-In) ---
+let duplexOn = false, micStream = null, vadCtx = null, vadTimer = null;
+let rec = null, recChunks = [], vadSpeaking = false, silenceSince = 0, speechStart = 0;
 
-async function toggleDuplex() {
-  if (duplexOn) {
-    duplexOn = false;
-    clearInterval(duplexTimer);
-    if (duplexRec?.state === "recording") duplexRec.stop();
-    duplexStream?.getTracks().forEach(t => t.stop());
-    duplexCtx?.close();
-    duplexStream = duplexCtx = duplexRec = null;
-    $("duplex-btn").textContent = "Full-Duplex: OFF";
-    $("duplex-btn").classList.remove("on");
-    say("Ready");
-    return;
-  }
+function stopVoice() {
+  duplexOn = false;
+  vadSpeaking = false;
+  clearInterval(vadTimer);
+  if (rec?.state === "recording") { try { rec.stop(); } catch {} }
+  micStream?.getTracks().forEach(t => t.stop());
+  vadCtx?.close().catch(() => {});
+  micStream = vadCtx = rec = null;
+  $("talk").classList.remove("live");
+  $("talk-label").textContent = "Speak";
+  $("vu").style.transform = "scale(1)";
+  say("Ready · Hands-free Full-Duplex");
+}
+
+async function startVoice() {
+  unlockAudio();
+  stopAllAudio();
   try {
-    duplexStream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
   } catch {
-    add("Microphone permission is needed for Full-Duplex mode.", "error");
+    add("Allow microphone access for this page and tap Speak again.", "error");
     return;
   }
   duplexOn = true;
-  $("duplex-btn").textContent = "Full-Duplex: ON";
-  $("duplex-btn").classList.add("on");
-  say("Full-Duplex listening (speak anytime; barge-in interrupts)");
-  duplexCtx = new AudioContext();
-  const src = duplexCtx.createMediaStreamSource(duplexStream);
-  const analyser = duplexCtx.createAnalyser();
+  $("talk").classList.add("live");
+  $("talk-label").textContent = "Listening · Tap to stop";
+  say("Full-Duplex listening (speak anytime; barge-in interrupts)", "rec");
+
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  vadCtx = new Ctx();
+  const src = vadCtx.createMediaStreamSource(micStream);
+  const analyser = vadCtx.createAnalyser();
   analyser.fftSize = 1024;
   src.connect(analyser);
   const buf = new Float32Array(analyser.fftSize);
-  const THRESH = 0.032, SILENCE_MS = 1100;
+  const IDLE_THRESH = 0.020, BARGE_IN_THRESH = 0.065, SILENCE_MS = 1150, MAX_UTT_MS = 25000;
 
-  duplexTimer = setInterval(() => {
+  vadTimer = setInterval(() => {
     if (!duplexOn) return;
     analyser.getFloatTimeDomainData(buf);
     let sum = 0;
     for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
     const rms = Math.sqrt(sum / buf.length);
+    const agentSpeaking = !audioEl.paused && !audioEl.ended;
+    const thresh = agentSpeaking ? BARGE_IN_THRESH : IDLE_THRESH;
+    $("vu").style.transform = `scale(${(1 + Math.min(1.4, rms * 18)).toFixed(2)})`;
+    $("vu").style.opacity = rms > thresh ? "1" : "0.4";
+
     const nowMs = performance.now();
-    if (rms > THRESH) {
+    if (rms > thresh) {
       silenceSince = 0;
       if (!vadSpeaking && !busy) {
-        // Barge-in: immediately interrupt agent audio when user speaks
         stopAllAudio();
         vadSpeaking = true;
-        duplexChunks = [];
-        duplexRec = new MediaRecorder(duplexStream);
-        duplexRec.ondataavailable = ev => { if (ev.data.size) duplexChunks.push(ev.data); };
-        duplexRec.onstop = () => {
-          const blob = new Blob(duplexChunks, { type: duplexRec.mimeType });
-          duplexChunks = [];
-          if (blob.size > 1500 && !busy) send(blob);
+        speechStart = nowMs;
+        recChunks = [];
+        rec = new MediaRecorder(micStream);
+        rec.ondataavailable = ev => { if (ev.data.size) recChunks.push(ev.data); };
+        rec.onstop = () => {
+          const blob = new Blob(recChunks, { type: rec.mimeType || "audio/webm" });
+          recChunks = [];
+          if (blob.size > 1400 && !busy) sendAudio(blob);
         };
-        duplexRec.start();
-        say("Listening (Full-Duplex)...");
+        rec.start();
+        say("Hearing you…", "rec");
       }
     } else if (vadSpeaking) {
       if (!silenceSince) silenceSince = nowMs;
-      else if (nowMs - silenceSince >= SILENCE_MS) {
+      else if (nowMs - silenceSince >= SILENCE_MS || nowMs - speechStart >= MAX_UTT_MS) {
         vadSpeaking = false;
         silenceSince = 0;
-        if (duplexRec?.state === "recording") duplexRec.stop();
+        if (rec?.state === "recording") rec.stop();
       }
     }
-  }, 80);
+  }, 75);
 }
-$("duplex-btn").onclick = toggleDuplex;
 
-$("bill-btn").onclick = () => $("bill-input").click();
-$("bill-input").onchange = async (e) => {
-  const file = e.target.files?.[0];
-  e.target.value = "";
-  if (!file || busy) return;
-  busy = true; $("talk").disabled = true; $("bill-btn").disabled = true;
-  say("Reading bill with Document AI...");
+$("talk").onclick = () => {
+  if (duplexOn) {
+    if (vadSpeaking && rec?.state === "recording") { vadSpeaking = false; rec.stop(); }
+    stopVoice();
+  } else {
+    startVoice();
+  }
+};
+
+// --- Unified Multi-File Upload (PDFs up to 250 MB, notes, AND multiple images/bills at once) ---
+let queuedImages = [];
+function renderAttachBar() {
+  const bar = $("attach-bar");
+  bar.replaceChildren();
+  if (!queuedImages.length) { bar.classList.remove("show"); return; }
+  const chip = document.createElement("span");
+  chip.className = "chip";
+  chip.append(
+    queuedImages.length === 1
+      ? `Attached: ${queuedImages[0]} — speak your question `
+      : `Attached ${queuedImages.length} images — speak to compare or explain `
+  );
+  const x = document.createElement("button");
+  x.type = "button"; x.textContent = "×";
+  x.onclick = async () => {
+    queuedImages = [];
+    renderAttachBar();
+    await fetch("/api/upload/clear", { method: "POST", headers: HEADERS }).catch(() => {});
+  };
+  chip.append(x);
+  bar.append(chip);
+  bar.classList.add("show");
+}
+
+$("upload-btn").onclick = () => { unlockAudio(); $("upload-input").click(); };
+$("upload-input").onchange = async ev => {
+  const files = Array.from(ev.target.files || []);
+  ev.target.value = "";
+  if (!files.length) return;
+  $("upload-btn").disabled = true;
+  const books = [];
+  const imgs = [];
+  const errs = [];
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    say(`Uploading ${i + 1}/${files.length}: ${file.name}…`);
+    try {
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        headers: {
+          ...HEADERS,
+          "X-Upload-Filename": file.name,
+          "Content-Type": file.type || "application/octet-stream",
+        },
+        body: await file.arrayBuffer(),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Upload failed.");
+      if (data.kind === "book") books.push(data);
+      else imgs.push(data.filename || file.name);
+    } catch (err) {
+      errs.push(`${file.name}: ${err.message || "Failed"}`);
+    }
+  }
+  $("upload-btn").disabled = false;
+  if (books.length) {
+    const summary = books.map(b => `"${b.title}" (${b.pages_total} pp)`).join(", ");
+    add(`Indexed ${summary} into RAG library. Ask any question by voice and I will cite the page number.`, "agent", "RAG Library");
+    showBooks();
+  }
+  if (imgs.length) {
+    queuedImages = [...queuedImages, ...imgs].slice(-6);
+    renderAttachBar();
+  }
+  if (errs.length) add("Upload error: " + errs.join("; "), "error");
+  say(duplexOn ? "Full-Duplex · Listening" : "Ready · Hands-free Full-Duplex");
+};
+
+// --- Library & Full To-do CRUD ---
+let drawerLabel = "Library";
+let bookCount = 0, todoCount = 0;
+function updateDrawerBtn() {
+  drawerLabel = `Library (${bookCount + todoCount})`;
+  if (!$("drawer").classList.contains("open")) $("drawer-toggle").textContent = drawerLabel;
+}
+
+function line(tag, text, cls = "") {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  n.append(text);
+  return n;
+}
+function fill(id, items, draw) {
+  $(id).replaceChildren(...(items.length ? items.map(draw) : [line("p", "None yet", "none")]));
+}
+
+function rmButton(title, onClick) {
+  const b = line("button", "−", "rm-btn");
+  b.type = "button";
+  b.title = title;
+  b.setAttribute("aria-label", title);
+  b.onclick = onClick;
+  return b;
+}
+
+async function showBooks() {
   try {
-    const res = await fetch("/api/bill", {
-      method: "POST",
-      headers: { ...HEADERS, "X-Bill-Filename": file.name, "X-Bill-Language": "en-IN" },
-      body: await file.arrayBuffer(),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || "Could not read the bill.");
-    add(data.confirmation, "agent", "Sarvam Document AI");
-    if (data.wav) play(data.wav);
-    if (data.suggested_reminder) {
-      const box = $("log").lastElementChild;
-      const btn = document.createElement("button");
-      btn.className = "confirm-btn";
-      btn.textContent = `Confirm reminder (${data.suggested_reminder.when})`;
-      btn.onclick = async () => {
-        btn.disabled = true;
-        const c = await fetch("/api/bill/confirm", {
-          method: "POST",
-          headers: { ...HEADERS, "Content-Type": "application/json" },
-          body: JSON.stringify(data.suggested_reminder),
-        });
-        if (c.ok) {
-          btn.textContent = "Reminder saved";
+    const [bRes, uRes] = await Promise.all([
+      fetch("/api/books", { headers: HEADERS }),
+      fetch("/api/uploads", { headers: HEADERS }),
+    ]);
+    if (bRes.ok) {
+      const list = (await bRes.json()).books || [];
+      bookCount = list.length;
+      updateDrawerBtn();
+      fill("books", list, b => {
+        const row = document.createElement("div");
+        row.className = "book-item";
+        row.append(
+          line("span", b.title, "book-title"),
+          line("span", `${b.pages_total} pp`, "book-pages"),
+          rmButton("Remove book", async () => {
+            await fetch(`/api/books/${b.id}/delete`, { method: "POST", headers: HEADERS });
+            showBooks();
+          }),
+        );
+        return row;
+      });
+    }
+    if (uRes.ok) {
+      const imgs = ((await uRes.json()).uploads || []).filter(u => u.kind === "image");
+      fill("uploads", imgs, u => {
+        const row = document.createElement("div");
+        row.className = "book-item";
+        row.append(
+          line("span", u.filename, "book-title"),
+          rmButton("Remove image", async () => {
+            await fetch(`/api/uploads/${u.id}/delete`, { method: "POST", headers: HEADERS });
+            showBooks();
+          }),
+        );
+        return row;
+      });
+    }
+  } catch {}
+}
+
+let lastTasks = "";
+async function showTasks() {
+  let tasks;
+  try { tasks = await (await fetch("/api/tasks", { headers: HEADERS })).json(); } catch { return; }
+  const text = JSON.stringify(tasks);
+  if (text !== lastTasks) {
+    lastTasks = text;
+    todoCount = tasks.todos.filter(t => !t.done).length;
+    updateDrawerBtn();
+    fill("todos", tasks.todos, t => {
+      const row = document.createElement("div");
+      row.className = "todo-row" + (t.done ? " done" : "");
+      const box = document.createElement("input");
+      box.type = "checkbox"; box.checked = !!t.done; box.disabled = !!t.done;
+      box.onchange = async () => {
+        await fetch("/api/done/" + t.id, { method: "POST", headers: HEADERS });
+        showTasks();
+      };
+      const span = line("span", t.text, "todo-text");
+      const edit = line("button", "✎", "icon-btn");
+      edit.type = "button"; edit.title = "Edit";
+      edit.onclick = async () => {
+        const next = prompt("Edit to-do:", t.text);
+        if (next && next.trim() && next.trim() !== t.text) {
+          await fetch(`/api/todos/${t.id}/edit`, {
+            method: "POST",
+            headers: { ...HEADERS, "Content-Type": "application/json" },
+            body: JSON.stringify({ text: next.trim() }),
+          });
           showTasks();
-        } else {
-          btn.disabled = false;
-          add("Could not save reminder.", "error");
         }
       };
-      box.append(document.createElement("br"), btn);
-    }
-    say("Waiting for your confirmation");
-  } catch (err) {
-    EVENTS.error({ message: err.message });
+      const del = rmButton("Remove to-do", async () => {
+        await fetch(`/api/todos/${t.id}/delete`, { method: "POST", headers: HEADERS });
+        showTasks();
+      });
+      row.append(box, span, edit, del);
+      return row;
+    });
+    fill("reminders", tasks.reminders, r => {
+      const card = document.createElement("div");
+      card.className = "item-card";
+      const body = line("div", r.text, "item-body");
+      body.append(line("small", new Date(r.due.replace(" ", "T") + "+05:30").toLocaleString("en-IN",
+        { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })));
+      card.append(body, rmButton("Remove reminder", async () => {
+        await fetch(`/api/reminders/${r.id}/delete`, { method: "POST", headers: HEADERS });
+        showTasks();
+      }));
+      return card;
+    });
+    fill("drafts", tasks.drafts, d => {
+      const card = document.createElement("div");
+      card.className = "item-card";
+      const body = line("div", d.text, "item-body");
+      const link = line("a", "Open in WhatsApp");
+      link.href = "https://wa.me/?text=" + encodeURIComponent(d.text);
+      link.target = "_blank"; link.rel = "noopener";
+      body.prepend(line("small", "To " + d.recipient));
+      body.append(document.createElement("br"), link);
+      card.append(body, rmButton("Remove draft", async () => {
+        await fetch(`/api/drafts/${d.id}/delete`, { method: "POST", headers: HEADERS });
+        showTasks();
+      }));
+      return card;
+    });
   }
-  busy = false; $("talk").disabled = false; $("bill-btn").disabled = false;
+}
+
+$("todo-form").onsubmit = async ev => {
+  ev.preventDefault();
+  const text = $("todo-new").value.trim();
+  if (!text) return;
+  $("todo-new").value = "";
+  await fetch("/api/todos", {
+    method: "POST",
+    headers: { ...HEADERS, "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  showTasks();
 };
-$("offline-toggle").onclick = async () => {
-  const next = $("offline-toggle").dataset.forced !== "1";
-  await fetch("/api/mode", { method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" },
-                             body: JSON.stringify({ offline: next }) });
-  const s = await (await fetch("/api/status")).json();
-  showMode(s);
+
+// --- Private Local & Reset ---
+let localAvailable = false;
+async function refreshMode() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    localAvailable = Boolean(s.local_available);
+    const off = s.mode === "offline";
+    $("model-pill").textContent = s.llm || s.model || "sarvam-105b";
+    $("private-btn").classList.toggle("active", off);
+    $("private-btn").textContent = off ? "Private Local: ON" : "Private Local";
+  } catch {}
+}
+
+$("private-btn").onclick = async () => {
+  if (!localAvailable) {
+    add("Private Local runs Sarvam-30B + Whisper 100% offline on the Intel AI PC (this public tunnel uses Sarvam cloud).", "agent", "Privacy Info");
+    return;
+  }
+  const next = !$("private-btn").classList.contains("active");
+  await fetch("/api/mode", {
+    method: "POST",
+    headers: { ...HEADERS, "Content-Type": "application/json" },
+    body: JSON.stringify({ offline: next }),
+  });
+  await refreshMode();
 };
+
 $("reset").onclick = async () => {
+  stopAllAudio();
+  queuedImages = [];
+  renderAttachBar();
   await fetch("/api/reset", { method: "POST", headers: HEADERS });
-  document.querySelectorAll(".turn").forEach(t => t.remove());
-  say("Ready");
+  document.querySelectorAll(".turn, details.trace").forEach(n => n.remove());
+  say(duplexOn ? "Full-Duplex · Listening" : "Ready · Hands-free Full-Duplex");
 };
-addEventListener("keydown", e => {
-  if (e.code === "Space" && !e.repeat) { e.preventDefault(); document.activeElement?.blur(); toggle(); }
-});
+
 showTasks();
 showBooks();
-startEventStream();
-setInterval(showTasks, 5000);
-fetch("/api/status").then(r => r.json()).then(showMode);
+refreshMode();
+setInterval(showTasks, 6000);
 </script>
 </body>
 </html>

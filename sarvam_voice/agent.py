@@ -148,6 +148,7 @@ class VoiceAgent:
              stream_steps: bool = False,
              image_bytes: bytes | None = None,
              image_mime: str = "image/png",
+             images: list[tuple[bytes, str, str]] | None = None,
              vision=None) -> Iterator[dict]:
         """Events for the page, each sent as soon as it is ready."""
         started = time.monotonic()
@@ -163,14 +164,21 @@ class VoiceAgent:
             return
 
         mark = time.monotonic()
-        if image_bytes and vision is not None:
+        batch = list(images or [])
+        if not batch and image_bytes:
+            batch = [(image_bytes, image_mime, "")]
+        if batch and vision is not None:
             if stream_steps:
                 yield {"type": "tool_start", "name": "gemma4_vision",
-                       "args": {"question": heard["text"][:120]}}
+                       "args": {"images": len(batch), "question": heard["text"][:120]}}
             question = heard["text"]
             if custom_instructions.strip():
                 question = f"{question}\n(Instructions: {custom_instructions.strip()[:300]})"
-            answer = vision.explain(image_bytes, question=question, mime=image_mime)
+            if len(batch) > 1 and hasattr(vision, "explain_many"):
+                answer = vision.explain_many(batch, question=question)
+            else:
+                b, m, c = batch[0]
+                answer = vision.explain(b, question=question, mime=m, citation=c)
             self._used = ["gemma4_vision"]
             if stream_steps:
                 yield {"type": "tool_end", "name": "gemma4_vision", "status": "ok",

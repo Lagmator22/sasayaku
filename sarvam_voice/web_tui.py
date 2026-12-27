@@ -65,7 +65,7 @@ DEFAULT_DAILY_CAP = 25.0
 MAX_SESSIONS = 4
 IDLE_TIMEOUT_S = 1800
 MAX_AUDIO_BYTES = 2_000_000
-MAX_UPLOAD_BYTES = 50_000_000
+MAX_UPLOAD_BYTES = 250_000_000  # Supports 1,000-5,000+ page medical textbooks & PDFs
 
 
 def _set_winsize(fd: int, rows: int, cols: int) -> None:
@@ -126,7 +126,7 @@ class PtySession:
         self.tempdir = Path(tempfile.mkdtemp(prefix=f"sasayaku-pty-{sid[:8]}-"))
         self.uploads_dir = self.tempdir / "uploads"
         self.uploads_dir.mkdir(exist_ok=True)
-        self.pending_image: dict | None = None
+        self.pending_images: list[dict] = []
         self.ws: WebSocket | None = None
         self.loop: asyncio.AbstractEventLoop | None = None
         self.pid: int | None = None
@@ -347,7 +347,7 @@ def create_app(voice_server: str, bridge_base_url: str,
     http_client = httpx.AsyncClient(
         base_url=voice_server.rstrip("/"),
         headers={"X-Voice-Agent": "1"},
-        timeout=120.0,
+        timeout=300.0,
     )
 
     def _spent_today() -> float:
@@ -528,23 +528,30 @@ def create_app(voice_server: str, bridge_base_url: str,
         text = (heard.get("text") or "").strip()
         if not text:
             return JSONResponse({"text": "", "language": heard.get("language"), "injected": False})
-        # If an image was uploaded right before speaking, instruct OVAT to inspect it!
+        # If 1+ images were uploaded right before speaking, instruct OVAT to inspect all of them!
         prompt = text
-        attached_name = None
-        if sess.pending_image:
-            img = sess.pending_image
-            sess.pending_image = None
-            attached_name = img["name"]
-            prompt = (
-                f"{text} [Attached image file: {img['path']} — call "
-                f"explain_image_file on this path to answer, or read_bill if it is a bill]"
-            )
+        attached_names: list[str] = []
+        if sess.pending_images:
+            imgs = list(sess.pending_images)
+            sess.pending_images.clear()
+            attached_names = [im["name"] for im in imgs]
+            if len(imgs) == 1:
+                prompt = (
+                    f"{text} [Attached image file: {imgs[0]['path']} — call "
+                    f"explain_image_file on this path to answer, or read_bill if it is a bill]"
+                )
+            else:
+                paths_str = ", ".join(im["path"] for im in imgs)
+                prompt = (
+                    f"{text} [Attached {len(imgs)} images: {paths_str} — call "
+                    f"explain_multiple_images with these paths to inspect and compare them]"
+                )
         await sess.inject_spoken_line(prompt)
         return JSONResponse({
             "text": text,
             "language": heard.get("language"),
             "engine": heard.get("engine", "saaras"),
-            "attached": attached_name,
+            "attached": ", ".join(attached_names) if attached_names else None,
             "injected": True,
         })
 
@@ -557,7 +564,7 @@ def create_app(voice_server: str, bridge_base_url: str,
             return JSONResponse({"message": "Terminal session not connected."}, status_code=400)
         data = await req.body()
         if not 0 < len(data) <= MAX_UPLOAD_BYTES:
-            return JSONResponse({"message": "File must be under 50 MB."}, status_code=413)
+            return JSONResponse({"message": "File must be under 250 MB."}, status_code=413)
         filename = req.headers.get("X-Upload-Filename", "upload")
         mime = (req.headers.get("Content-Type") or "application/octet-stream").split(";")[0].strip()
 
@@ -579,11 +586,14 @@ def create_app(voice_server: str, bridge_base_url: str,
             return JSONResponse(err_body, status_code=r.status_code)
         info = r.json()
         if info.get("kind") == "image" and info.get("path"):
-            sess.pending_image = {
+            sess.pending_images.append({
                 "path": info["path"],
                 "name": info.get("filename", filename),
                 "mime": info.get("mime", "image/jpeg"),
-            }
+            })
+            if len(sess.pending_images) > 6:
+                del sess.pending_images[:-6]
+            info["queued"] = len(sess.pending_images)
         return JSONResponse(info)
 
     async def api_tui_inject(req: Request) -> Response:
@@ -597,13 +607,20 @@ def create_app(voice_server: str, bridge_base_url: str,
         text = (body.get("text") or "").strip()[:1000]
         if not text:
             return JSONResponse({"message": "Empty prompt."}, status_code=400)
-        if sess.pending_image and body.get("use_pending", True):
-            img = sess.pending_image
-            sess.pending_image = None
-            text = (
-                f"{text} [Attached image file: {img['path']} — call "
-                f"explain_image_file on this path to answer, or read_bill if it is a bill]"
-            )
+        if sess.pending_images and body.get("use_pending", True):
+            imgs = list(sess.pending_images)
+            sess.pending_images.clear()
+            if len(imgs) == 1:
+                text = (
+                    f"{text} [Attached image file: {imgs[0]['path']} — call "
+                    f"explain_image_file on this path to answer, or read_bill if it is a bill]"
+                )
+            else:
+                paths_str = ", ".join(im["path"] for im in imgs)
+                text = (
+                    f"{text} [Attached {len(imgs)} images: {paths_str} — call "
+                    f"explain_multiple_images with these paths to inspect and compare them]"
+                )
         await sess.inject_spoken_line(text)
         return JSONResponse({"ok": True})
 
@@ -612,7 +629,7 @@ def create_app(voice_server: str, bridge_base_url: str,
             return JSONResponse({"message": "Not allowed"}, status_code=403)
         sess = sessions.get(req.headers.get("X-Session-Id", "").strip())
         if sess:
-            sess.pending_image = None
+            sess.pending_images.clear()
         return JSONResponse({"ok": True})
 
     async def api_status(req: Request) -> Response:
@@ -669,9 +686,15 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/api/bill/confirm", api_proxy, methods=["POST"]),
         Route("/api/tasks", api_proxy, methods=["GET"]),
         Route("/api/books", api_proxy, methods=["GET", "POST"]),
+        Route("/api/books/{bid:int}/delete", api_proxy, methods=["POST"]),
+        Route("/api/uploads", api_proxy, methods=["GET"]),
+        Route("/api/uploads/{uid:int}/delete", api_proxy, methods=["POST"]),
+        Route("/api/vision/multi", api_proxy, methods=["POST"]),
         Route("/api/todos", api_proxy, methods=["POST"]),
         Route("/api/todos/{tid:int}/edit", api_proxy, methods=["POST"]),
         Route("/api/todos/{tid:int}/delete", api_proxy, methods=["POST"]),
+        Route("/api/reminders/{rid:int}/delete", api_proxy, methods=["POST"]),
+        Route("/api/drafts/{did:int}/delete", api_proxy, methods=["POST"]),
         Route("/api/done/{tid:int}", api_proxy, methods=["POST"]),
         Route("/api/remind/{rid:int}", api_proxy, methods=["POST"]),
         Route("/api/turn", api_proxy, methods=["POST"]),

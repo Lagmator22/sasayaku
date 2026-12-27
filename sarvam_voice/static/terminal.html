@@ -136,6 +136,57 @@
     padding: 4px 6px;
     overflow: hidden;
   }
+  #files-drawer {
+    display: none;
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: min(340px, calc(100% - 16px));
+    max-height: calc(100% - 16px);
+    overflow-y: auto;
+    z-index: 30;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  }
+  #files-drawer.open { display: block; }
+  #files-drawer h3 {
+    margin: 10px 0 6px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--soft);
+  }
+  #files-drawer h3:first-child { margin-top: 0; }
+  .f-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 8px;
+    margin-bottom: 5px;
+    border-radius: 7px;
+    background: var(--surface);
+    font-size: 12px;
+  }
+  .f-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .f-meta { color: var(--go); font-weight: 600; flex-shrink: 0; }
+  .f-rm {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--soft);
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    padding: 0;
+    cursor: pointer;
+    font-size: 15px;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+  .f-rm:hover { border-color: var(--rec); color: var(--rec); }
   #terminal {
     width: 100%;
     height: 100%;
@@ -265,8 +316,9 @@
   <h1><span id="dot" class="dot"></span>Sasayaku</h1>
   <span id="status-pill">Connecting to OVAT…</span>
   <span class="spacer"></span>
+  <button id="files-btn" class="hdr-btn" type="button" title="Manage uploaded books, images & tasks">Files</button>
   <button id="private-btn" class="hdr-btn" type="button" title="Run privately on local AI PC (Sarvam-30B + Whisper)">Private Local</button>
-  <a class="hdr-btn" href="/classic" title="Open classic chat view">Classic</a>
+  <a class="hdr-btn" href="/classic" title="Open classic chat view">Chat UI</a>
   <button id="new-btn" class="hdr-btn" type="button" title="New OVAT session" aria-label="New conversation">+</button>
 </header>
 
@@ -278,6 +330,7 @@
 
 <div id="term-wrap">
   <div id="terminal"></div>
+  <div id="files-drawer" aria-label="Uploaded files and tasks"></div>
 </div>
 
 <div id="banner" aria-live="polite"></div>
@@ -296,8 +349,8 @@
   <button id="speak-btn" class="act-btn" type="button">
     <span id="vu"></span><span id="speak-label">Speak</span>
   </button>
-  <button id="upload-btn" class="act-btn" type="button" title="Upload any photo, diagram, bill, or PDF">Upload</button>
-  <input id="upload-input" type="file" accept="image/*,.pdf,.txt,.md,.csv,.json" hidden>
+  <button id="upload-btn" class="act-btn" type="button" title="Upload multiple photos, diagrams, bills, notes, or 1,000+ page PDFs">Upload</button>
+  <input id="upload-input" type="file" multiple accept="image/*,.pdf,.txt,.md,.csv,.json" hidden>
 </footer>
 
 <audio id="voice-player" playsinline preload="auto"></audio>
@@ -701,41 +754,60 @@ function toggleVoice() {
 }
 $("speak-btn").onclick = toggleVoice;
 
-// --- Unified ChatGPT-style Upload (any photo, diagram, bill, PDF, or book) ---
+// --- Unified Multi-File ChatGPT-style Upload (multiple photos, diagrams, bills, 1,000+ page PDFs & notes at once) ---
 $("upload-btn").onclick = () => { unlockAudio(); $("upload-input").click(); };
 $("upload-input").onchange = async ev => {
-  const file = ev.target.files?.[0];
+  const files = Array.from(ev.target.files || []);
   ev.target.value = "";
-  if (!file || !sessionId) return;
-  setStatus(`Uploading ${file.name}…`);
-  try {
-    const res = await fetch("/api/tui/upload", {
-      method: "POST",
-      headers: {
-        ...HEADERS,
-        "X-Session-Id": sessionId,
-        "X-Upload-Filename": file.name,
-        "Content-Type": file.type || "application/octet-stream",
-      },
-      body: await file.arrayBuffer(),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || "Upload failed.");
-    if (data.kind === "book") {
-      showUploadedFileBanner(
-        `Attached "${data.title}" (${data.pages_total} pp)`,
-        `Describe and summarize the uploaded file "${data.title}".`,
-        false,
-      );
-    } else {
-      showUploadedFileBanner(
-        `Attached ${data.filename || file.name}`,
-        `Describe and explain the uploaded image "${data.filename || file.name}" clearly. If it is a bill, also read the amount and due date.`,
-        true,
-      );
+  if (!files.length || !sessionId) return;
+  $("upload-btn").disabled = true;
+  const books = [];
+  const images = [];
+  const errors = [];
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    setStatus(`Uploading ${i + 1}/${files.length}: ${file.name}…`);
+    try {
+      const res = await fetch("/api/tui/upload", {
+        method: "POST",
+        headers: {
+          ...HEADERS,
+          "X-Session-Id": sessionId,
+          "X-Upload-Filename": file.name,
+          "Content-Type": file.type || "application/octet-stream",
+        },
+        body: await file.arrayBuffer(),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Upload failed.");
+      if (data.kind === "book") books.push(data);
+      else images.push(data);
+    } catch (err) {
+      errors.push(`${file.name}: ${err.message || "Failed"}`);
     }
-  } catch (err) {
-    showBanner("Upload error: " + (err.message || "Failed."));
+  }
+  $("upload-btn").disabled = false;
+  const parts = [];
+  if (books.length === 1) parts.push(`"${books[0].title}" (${books[0].pages_total} pp)`);
+  else if (books.length > 1) {
+    const totalPages = books.reduce((s, b) => s + (b.pages_total || 0), 0);
+    parts.push(`${books.length} books (${totalPages} pp indexed)`);
+  }
+  if (images.length === 1) parts.push(images[0].filename || "1 image");
+  else if (images.length > 1) parts.push(`${images.length} images`);
+  if (parts.length) {
+    const prompt = images.length > 1
+      ? `Describe and compare the ${images.length} images I just uploaded.`
+      : images.length === 1
+        ? `Describe and explain the uploaded image "${images[0].filename || "image"}" clearly. If it is a bill, also read the amount and due date.`
+        : `Summarize the uploaded files (${books.map(b => b.title).join(", ")}).`;
+    showUploadedFileBanner(
+      `Ready: ${parts.join(" + ")}` + (errors.length ? ` (${errors.length} failed)` : ""),
+      prompt,
+      images.length > 0,
+    );
+  } else if (errors.length) {
+    showBanner("Upload error: " + errors[0]);
   }
   setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
 };
@@ -764,6 +836,80 @@ $("private-btn").onclick = async () => {
   });
   await refreshStatus();
   showBanner(next ? "Private Local enabled (Sarvam-30B + Whisper offline)." : "Switched back to Sarvam cloud.");
+};
+
+// --- Quick Files & Tasks Manager overlay (with − remove buttons) ---
+async function renderFilesDrawer() {
+  const box = $("files-drawer");
+  try {
+    const [bRes, uRes, tRes] = await Promise.all([
+      fetch("/api/books", { headers: HEADERS }),
+      fetch("/api/uploads", { headers: HEADERS }),
+      fetch("/api/tasks", { headers: HEADERS }),
+    ]);
+    const books = bRes.ok ? ((await bRes.json()).books || []) : [];
+    const imgs = uRes.ok ? ((await uRes.json()).uploads || []).filter(u => u.kind === "image") : [];
+    const tasks = tRes.ok ? (await tRes.json()) : { todos: [], reminders: [], drafts: [] };
+    box.replaceChildren();
+
+    const addSection = (title, items, draw) => {
+      const h = document.createElement("h3");
+      h.textContent = title;
+      box.append(h);
+      if (!items.length) {
+        const p = document.createElement("div");
+        p.style.cssText = "font-size:12px;color:var(--soft);margin-bottom:6px;";
+        p.textContent = "None";
+        box.append(p);
+        return;
+      }
+      items.forEach(item => box.append(draw(item)));
+    };
+
+    const mkRow = (name, meta, onDel) => {
+      const row = document.createElement("div");
+      row.className = "f-row";
+      const n = document.createElement("span"); n.className = "f-name"; n.textContent = name;
+      row.append(n);
+      if (meta) {
+        const m = document.createElement("span"); m.className = "f-meta"; m.textContent = meta;
+        row.append(m);
+      }
+      const rm = document.createElement("button");
+      rm.type = "button"; rm.className = "f-rm"; rm.textContent = "−"; rm.title = "Remove";
+      rm.onclick = async () => { await onDel(); renderFilesDrawer(); };
+      row.append(rm);
+      return row;
+    };
+
+    addSection(`Books & PDFs (${books.length})`, books, b =>
+      mkRow(b.title, `${b.pages_total} pp`, () =>
+        fetch(`/api/books/${b.id}/delete`, { method: "POST", headers: HEADERS }))
+    );
+    addSection(`Images (${imgs.length})`, imgs, u =>
+      mkRow(u.filename, "", () =>
+        fetch(`/api/uploads/${u.id}/delete`, { method: "POST", headers: HEADERS }))
+    );
+    addSection(`To-dos (${(tasks.todos || []).length})`, tasks.todos || [], t =>
+      mkRow(t.text, t.done ? "done" : "", () =>
+        fetch(`/api/todos/${t.id}/delete`, { method: "POST", headers: HEADERS }))
+    );
+    addSection(`Reminders (${(tasks.reminders || []).length})`, tasks.reminders || [], r =>
+      mkRow(r.text, (r.due || "").slice(5), () =>
+        fetch(`/api/reminders/${r.id}/delete`, { method: "POST", headers: HEADERS }))
+    );
+    addSection(`Drafts (${(tasks.drafts || []).length})`, tasks.drafts || [], d =>
+      mkRow(`${d.recipient}: ${d.text}`, "", () =>
+        fetch(`/api/drafts/${d.id}/delete`, { method: "POST", headers: HEADERS }))
+    );
+  } catch {
+    box.textContent = "Could not load files.";
+  }
+}
+$("files-btn").onclick = () => {
+  const open = $("files-drawer").classList.toggle("open");
+  $("files-btn").classList.toggle("active", open);
+  if (open) renderFilesDrawer();
 };
 
 refreshStatus();

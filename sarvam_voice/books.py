@@ -132,6 +132,47 @@ class BookLibrary:
             ).fetchall()
             return [dict(r) for r in rows]
 
+    def delete_book(self, book_id: int) -> bool:
+        """Remove a book, its pages, its FTS5 entries, and its upload record."""
+        with closing(self._open()) as db, db:
+            row = db.execute("SELECT id, title, path FROM books WHERE id = ?", (book_id,)).fetchone()
+            if not row:
+                return False
+            pids = [r[0] for r in db.execute("SELECT id FROM pages WHERE book_id = ?", (book_id,))]
+            for pid in pids:
+                db.execute("DELETE FROM pages_fts WHERE rowid = ?", (pid,))
+            db.execute("DELETE FROM books WHERE id = ?", (book_id,))
+            db.execute("DELETE FROM uploads WHERE book_title = ? OR path = ?", (row["title"], row["path"]))
+        try:
+            p = Path(row["path"])
+            if p.is_file() and str(self.files_dir.resolve()) in str(p.resolve()):
+                p.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return True
+
+    def delete_upload(self, upload_id: int) -> bool:
+        """Remove an uploaded image/file record (and its book if it is one)."""
+        with closing(self._open()) as db, db:
+            row = db.execute("SELECT * FROM uploads WHERE id = ?", (upload_id,)).fetchone()
+            if not row:
+                return False
+            if row["kind"] == "book" and row["book_title"]:
+                b = db.execute("SELECT id FROM books WHERE title = ?", (row["book_title"],)).fetchone()
+                if b:
+                    pids = [r[0] for r in db.execute("SELECT id FROM pages WHERE book_id = ?", (b["id"],))]
+                    for pid in pids:
+                        db.execute("DELETE FROM pages_fts WHERE rowid = ?", (pid,))
+                    db.execute("DELETE FROM books WHERE id = ?", (b["id"],))
+            db.execute("DELETE FROM uploads WHERE id = ?", (upload_id,))
+        try:
+            p = Path(row["path"])
+            if p.is_file() and str(self.files_dir.resolve()) in str(p.resolve()):
+                p.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return True
+
     def _store_pages(self, title: str, path: str, page_texts: list[str],
                      pages_total: int) -> dict:
         added = datetime.now(IST).strftime("%Y-%m-%d %H:%M")
@@ -149,18 +190,23 @@ class BookLibrary:
             )
             book_id = cur.lastrowid
             text_pages = 0
+            page_rows = []
             for idx, body in enumerate(page_texts, 1):
                 body = (body or "").strip()
                 if body:
                     text_pages += 1
-                pcur = db.execute(
-                    "INSERT INTO pages (book_id, page_num, text) VALUES (?, ?, ?)",
-                    (book_id, idx, body),
-                )
-                db.execute(
-                    "INSERT INTO pages_fts (rowid, title, text) VALUES (?, ?, ?)",
-                    (pcur.lastrowid, title, body),
-                )
+                page_rows.append((book_id, idx, body))
+            db.executemany(
+                "INSERT INTO pages (book_id, page_num, text) VALUES (?, ?, ?)",
+                page_rows,
+            )
+            inserted = db.execute(
+                "SELECT id, text FROM pages WHERE book_id = ?", (book_id,)
+            ).fetchall()
+            db.executemany(
+                "INSERT INTO pages_fts (rowid, title, text) VALUES (?, ?, ?)",
+                [(r["id"], title, r["text"]) for r in inserted],
+            )
         return {
             "id": book_id,
             "title": title,
@@ -206,17 +252,22 @@ class BookLibrary:
         }
 
     def latest_upload(self, kind: str = "") -> dict | None:
+        items = self.recent_uploads(kind=kind, limit=1)
+        return items[0] if items else None
+
+    def recent_uploads(self, kind: str = "", limit: int = 10) -> list[dict]:
         with closing(self._open()) as db:
             if kind:
-                row = db.execute(
-                    "SELECT * FROM uploads WHERE kind = ? ORDER BY id DESC LIMIT 1",
-                    (kind,),
-                ).fetchone()
+                rows = db.execute(
+                    "SELECT * FROM uploads WHERE kind = ? ORDER BY id DESC LIMIT ?",
+                    (kind, max(1, min(int(limit), 50))),
+                ).fetchall()
             else:
-                row = db.execute(
-                    "SELECT * FROM uploads ORDER BY id DESC LIMIT 1"
-                ).fetchone()
-            return dict(row) if row else None
+                rows = db.execute(
+                    "SELECT * FROM uploads ORDER BY id DESC LIMIT ?",
+                    (max(1, min(int(limit), 50)),),
+                ).fetchall()
+            return [dict(r) for r in rows]
 
     def save_image_upload(self, data: bytes, filename: str, mime: str = "") -> dict:
         """Normalize and save an uploaded image/photo/bill and record it for OVAT."""
@@ -369,32 +420,44 @@ class VisionExplainer:
 
     def explain(self, image_bytes: bytes, question: str,
                 mime: str = "image/png", citation: str = "") -> str:
-        if not image_bytes:
-            raise ValueError("Image is empty.")
+        return self.explain_many([(image_bytes, mime, citation)], question=question)
+
+    def explain_many(self, images: list[tuple[bytes, str, str]],
+                     question: str) -> str:
+        """Inspect and compare 1 or more images together in a single Gemma 4 Vision call."""
+        valid = [im for im in images if im and im[0]]
+        if not valid:
+            raise ValueError("No image provided.")
         self.ledger.check(VISION_RESERVE_INR)
-        image_bytes, mime, _ = normalize_image_bytes(
-            image_bytes, "upload.png" if "png" in mime else "upload.jpg",
-        )
-        b64 = base64.b64encode(image_bytes).decode("ascii")
-        prompt = question.strip() or "Explain this medical figure or textbook page clearly."
-        if citation:
-            prompt = f"[{citation}] {prompt}\nAlways cite {citation} in your explanation."
+        labels = [c for _, _, c in valid if c]
+        prompt = question.strip() or "Explain these images or textbook pages clearly."
+        if labels:
+            cite_str = ", ".join(labels)
+            prompt = f"[{cite_str}] {prompt}\nAlways mention the relevant file/page name ({cite_str})."
+        content: list[dict] = [{"type": "text", "text": prompt}]
+        for raw_bytes, mime, _ in valid[:6]:
+            norm_bytes, norm_mime, _ = normalize_image_bytes(
+                raw_bytes, "upload.png" if "png" in (mime or "") else "upload.jpg",
+            )
+            b64 = base64.b64encode(norm_bytes).decode("ascii")
+            content.append({
+                "type": "image_url",
+                "image_url": {"url": f"data:{norm_mime};base64,{b64}"},
+            })
         system = (
             "You are a clear medical & study voice tutor for Indian students. "
-            "Explain the diagram, table, or textbook page accurately in plain, "
-            "easy-to-speak sentences without markdown bullets. Mention the exact "
-            "book and page number when given. Reply in the language of the question."
+            "Explain or compare the image(s), diagram(s), bill(s), table(s), or "
+            "textbook page(s) accurately in plain, easy-to-speak sentences without "
+            "markdown bullets. Mention the exact book/file name and page number when given. "
+            "Reply in the language of the question."
         )
         body = {
             "model": VISION_MODEL,
-            "max_tokens": 1024,
+            "max_tokens": 1200,
             "temperature": 0.2,
             "messages": [
                 {"role": "system", "content": system},
-                {"role": "user", "content": [
-                    {"type": "text", "text": prompt},
-                    {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
-                ]},
+                {"role": "user", "content": content},
             ],
         }
         resp = self.client.post(
@@ -412,7 +475,7 @@ class VisionExplainer:
             sent = int(usage.get("prompt_tokens") or 0)
             got = int(usage.get("completion_tokens") or 0)
             self.ledger.record(
-                f"Vision ({VISION_MODEL})", f"{sent} in / {got} out",
+                f"Vision ({VISION_MODEL})", f"{sent} in / {got} out ({len(valid)} img)",
                 llm_cost(VISION_MODEL, sent, got),
             )
         choice = (data.get("choices") or [{}])[0]
@@ -556,6 +619,65 @@ def explain_image_file(image_path: str = "latest", question: str = "Describe and
     if r.status_code != 200:
         return f"Error: vision failed ({r.status_code}): {r.text[:200]}"
     return f"[{label}]\n{r.json().get('answer', '')}"
+
+
+@mcp.tool
+def list_uploads(limit: int = 12) -> str:
+    """List recently uploaded images, PDFs, notes, and books with their paths."""
+    items = BookLibrary().recent_uploads(limit=limit)
+    if not items:
+        return "No files have been uploaded yet."
+    return "\n".join(
+        f"- [{u['kind']}] {u['filename']} (path: {u['path']}, added: {u['added_at']})"
+        for u in items
+    )
+
+
+@mcp.tool
+def explain_multiple_images(question: str = "Compare and explain these uploaded images clearly.",
+                            count: int = 4, paths: list[str] | None = None) -> str:
+    """Inspect and compare multiple uploaded images/diagrams/photos together in ONE
+    Gemma 4 Vision call. Pass `paths` (optional) or leave empty to analyze the
+    latest `count` uploaded images."""
+    lib = BookLibrary()
+    chosen: list[tuple[Path, str]] = []
+    if paths:
+        for p in paths[:6]:
+            cp = Path(p).expanduser()
+            if cp.is_file():
+                chosen.append((cp, cp.name))
+    else:
+        for u in reversed(lib.recent_uploads(kind="image", limit=max(1, min(int(count), 6)))):
+            cp = Path(u["path"])
+            if cp.is_file():
+                chosen.append((cp, u["filename"]))
+    if not chosen:
+        return "No uploaded images found. Ask the user to tap Upload and choose one or more images."
+    server = os.environ.get("SARVAM_VOICE_SERVER", "http://127.0.0.1:8791")
+    payload = {
+        "question": question,
+        "images": [
+            {
+                "name": name,
+                "mime": "image/png" if p.suffix.lower() == ".png" else "image/jpeg",
+                "b64": base64.b64encode(p.read_bytes()).decode("ascii"),
+            }
+            for p, name in chosen
+        ],
+    }
+    try:
+        r = httpx.post(
+            f"{server}/api/vision/multi",
+            json=payload,
+            headers={"X-Voice-Agent": "1"},
+            timeout=120,
+        )
+    except httpx.HTTPError as exc:
+        return f"Error: could not reach vision endpoint ({type(exc).__name__})."
+    if r.status_code != 200:
+        return f"Error: vision failed ({r.status_code}): {r.text[:200]}"
+    names = ", ".join(name for _, name in chosen)
+    return f"[{names}]\n{r.json().get('answer', '')}"
 
 
 @mcp.tool

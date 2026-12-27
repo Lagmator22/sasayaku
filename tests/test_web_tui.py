@@ -90,4 +90,17 @@ def test_books_reupload_and_fts_migration(tmp_path):
     hits = lib.search("brachial plexus")
     assert hits and hits[0]["page"] == 1
     assert lib.latest_upload()["kind"] == "book"
+    assert lib.delete_book(info2["id"]) is True
+    assert lib.list_books() == []
+    assert lib.search("brachial plexus") == []
+
+    # Multi-image save & delete
+    u1 = lib.save_image_upload(b"\x89PNG\r\n\x1a\n", "img1.png", "image/png")
+    u2 = lib.save_image_upload(b"\x89PNG\r\n\x1a\n", "img2.png", "image/png")
+    assert len(lib.recent_uploads(kind="image")) == 2
+    assert lib.delete_upload(u1["id"]) is True
+    assert len(lib.recent_uploads(kind="image")) == 1
+    assert lib.delete_upload(u2["id"]) is True
+    assert lib.recent_uploads(kind="image") == []
+
 

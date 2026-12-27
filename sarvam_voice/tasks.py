@@ -68,6 +68,12 @@ class TaskStore:
     def delete_todo(self, todo_id: int) -> bool:
         return self._write("DELETE FROM todos WHERE id = ?", todo_id).rowcount == 1
 
+    def delete_reminder(self, reminder_id: int) -> bool:
+        return self._write("DELETE FROM reminders WHERE id = ?", reminder_id).rowcount == 1
+
+    def delete_draft(self, draft_id: int) -> bool:
+        return self._write("DELETE FROM drafts WHERE id = ?", draft_id).rowcount == 1
+
     def todos(self) -> list[dict]:
         return self._all("SELECT * FROM todos ORDER BY done, id")
 

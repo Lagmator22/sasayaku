@@ -46,7 +46,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
     state = mode or getattr(gateway, "mode", None) or ModeState()
     book_lib = books or BookLibrary()
     event_bus = bus or VoiceEventBus(getattr(voice, "speech", None))
-    pending_image: dict = {}        # {"bytes": ..., "mime": ..., "name": ...}
+    pending_images: list[dict] = []  # [{"bytes": ..., "mime": ..., "name": ..., "path": ...}]
 
     def _decode_custom(headers) -> str:
         raw = headers.get("X-Custom-Instructions-B64", "").strip()
@@ -99,6 +99,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 self._json(200, voice.store.snapshot())
             elif self.path == "/api/books" and self._allowed():
                 self._json(200, {"books": book_lib.list_books()})
+            elif self.path == "/api/uploads" and self._allowed():
+                self._json(200, {"uploads": book_lib.recent_uploads(limit=20)})
             elif self.path == "/api/swarm/jobs" and self._allowed():
                 jobs = swarm.jobs() if swarm is not None else []
                 self._json(200, {"jobs": jobs, "recent_events": event_bus.recent(15)})
@@ -221,10 +223,12 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             if self.path == "/api/upload":
                 return self._unified_upload(size)
             if self.path == "/api/upload/clear":
-                pending_image.clear()
+                pending_images.clear()
                 return self._json(200, {"ok": True})
             if self.path == "/api/vision":
                 return self._vision(size)
+            if self.path == "/api/vision/multi":
+                return self._vision_multi(size)
             if self.path == "/api/swarm/run":
                 return self._swarm_run(size)
             if self.path == "/api/todos":
@@ -247,9 +251,33 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 if not tid or not voice.store.delete_todo(tid):
                     return self._json(404, {"message": "To-do not found."})
                 return self._json(200, {"ok": True})
+            if self.path.startswith("/api/reminders/") and self.path.endswith("/delete"):
+                parts = self.path.split("/")
+                rid = int(parts[3]) if len(parts) == 5 and parts[3].isdecimal() else None
+                if not rid or not voice.store.delete_reminder(rid):
+                    return self._json(404, {"message": "Reminder not found."})
+                return self._json(200, {"ok": True})
+            if self.path.startswith("/api/drafts/") and self.path.endswith("/delete"):
+                parts = self.path.split("/")
+                did = int(parts[3]) if len(parts) == 5 and parts[3].isdecimal() else None
+                if not did or not voice.store.delete_draft(did):
+                    return self._json(404, {"message": "Draft not found."})
+                return self._json(200, {"ok": True})
+            if self.path.startswith("/api/books/") and self.path.endswith("/delete"):
+                parts = self.path.split("/")
+                bid = int(parts[3]) if len(parts) == 5 and parts[3].isdecimal() else None
+                if not bid or not book_lib.delete_book(bid):
+                    return self._json(404, {"message": "Book not found."})
+                return self._json(200, {"ok": True})
+            if self.path.startswith("/api/uploads/") and self.path.endswith("/delete"):
+                parts = self.path.split("/")
+                uid = int(parts[3]) if len(parts) == 5 and parts[3].isdecimal() else None
+                if not uid or not book_lib.delete_upload(uid):
+                    return self._json(404, {"message": "File not found."})
+                return self._json(200, {"ok": True})
             if self.path == "/api/reset":
                 with one_turn:
-                    pending_image.clear()
+                    pending_images.clear()
                     voice.reset()
                 return self._json(200, {"ok": True})
             if self.path.startswith("/api/done/") and self._item():
@@ -270,9 +298,10 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             with one_turn:
-                img = pending_image.pop("bytes", None)
-                mime = pending_image.pop("mime", "image/png")
-                pending_image.pop("name", None)
+                imgs = list(pending_images)
+                pending_images.clear()
+                img = imgs[0]["bytes"] if len(imgs) == 1 else None
+                mime = imgs[0]["mime"] if len(imgs) == 1 else "image/png"
                 try:
                     for event in voice.turn(
                         audio,
@@ -280,6 +309,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         stream_steps=True,
                         image_bytes=img,
                         image_mime=mime,
+                        images=[(x["bytes"], x["mime"], x["name"]) for x in imgs] if imgs else None,
                         vision=vision,
                     ):
                         self._line(event)
@@ -418,9 +448,9 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 return self._json(400, {"message": str(exc)})
 
         def _unified_upload(self, size: int) -> None:
-            """Single upload endpoint for PDF/text books AND any image/photo/bill."""
-            if not 0 < size <= 50_000_000:
-                return self._json(413, {"message": "File must be under 50 MB."})
+            """Single upload endpoint for huge PDF/text books (up to 250 MB) AND any image/photo/bill."""
+            if not 0 < size <= 250_000_000:
+                return self._json(413, {"message": "File must be under 250 MB."})
             data = self.rfile.read(size)
             filename = self.headers.get("X-Upload-Filename", "upload")
             mime = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
@@ -439,20 +469,26 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     return self._json(400, {"message": str(exc)})
             if (mime.startswith("image/")
                     or suffix in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic", ".heif", ".bmp", ".tif", ".tiff")):
-                if size > 15_000_000:
-                    return self._json(413, {"message": "Image must be under 15 MB."})
+                if size > 25_000_000:
+                    return self._json(413, {"message": "Image must be under 25 MB."})
                 try:
                     saved = book_lib.save_image_upload(data, filename, mime)
                     saved_path = Path(saved["path"])
-                    pending_image["bytes"] = saved_path.read_bytes()
-                    pending_image["mime"] = saved["mime"]
-                    pending_image["name"] = filename
+                    pending_images.append({
+                        "bytes": saved_path.read_bytes(),
+                        "mime": saved["mime"],
+                        "name": filename,
+                        "path": saved["path"],
+                    })
+                    if len(pending_images) > 6:
+                        del pending_images[:-6]
                     return self._json(200, {
                         "kind": "image",
                         "filename": filename,
                         "path": saved["path"],
                         "mime": saved["mime"],
                         "size": size,
+                        "queued": len(pending_images),
                     })
                 except Exception as exc:
                     return self._json(400, {"message": str(exc)})
@@ -463,20 +499,25 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 Image.open(_io.BytesIO(data)).verify()
                 saved = book_lib.save_image_upload(data, filename, "image/jpeg")
                 saved_path = Path(saved["path"])
-                pending_image["bytes"] = saved_path.read_bytes()
-                pending_image["mime"] = saved["mime"]
-                pending_image["name"] = filename
+                pending_images.append({
+                    "bytes": saved_path.read_bytes(),
+                    "mime": saved["mime"],
+                    "name": filename,
+                    "path": saved["path"],
+                })
+                if len(pending_images) > 6:
+                    del pending_images[:-6]
                 return self._json(200, {
                     "kind": "image", "filename": filename, "path": saved["path"],
-                    "mime": saved["mime"], "size": size,
+                    "mime": saved["mime"], "size": size, "queued": len(pending_images),
                 })
             except Exception:
                 return self._json(400, {"message": f"Unsupported file type: {filename}. Upload an image, bill, PDF, or text file."})
 
         def _upload_book(self, size: int) -> None:
-            """Upload and index a PDF or text book page by page for offline RAG."""
-            if not 0 < size <= 50_000_000:
-                return self._json(413, {"message": "Book file must be under 50 MB."})
+            """Upload and index a PDF or text book page by page for offline RAG (up to 250 MB)."""
+            if not 0 < size <= 250_000_000:
+                return self._json(413, {"message": "Book file must be under 250 MB."})
             data = self.rfile.read(size)
             filename = self.headers.get("X-Book-Filename", "book.pdf")
             try:
@@ -513,6 +554,25 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         pass
                 return self._json(200, payload)
             except (BudgetExceeded, RuntimeError, ValueError) as exc:
+                return self._json(400, {"message": str(exc)})
+
+        def _vision_multi(self, size: int) -> None:
+            """Explain or compare multiple uploaded images in one Gemma 4 Vision call."""
+            if state.offline or vision is None:
+                return self._json(503, {"message": "Vision requires online mode."})
+            if not 0 < size <= 40_000_000:
+                return self._json(413, {"message": "Payload too large."})
+            try:
+                body = json.loads(self.rfile.read(size) or b"{}")
+                question = (body.get("question") or "Compare and explain these images clearly.").strip()
+                items = body.get("images") or []
+                parsed = [
+                    (base64.b64decode(im["b64"]), im.get("mime", "image/jpeg"), im.get("name", ""))
+                    for im in items[:6] if im.get("b64")
+                ]
+                answer = vision.explain_many(parsed, question=question)
+                return self._json(200, {"answer": answer, "count": len(parsed)})
+            except (BudgetExceeded, RuntimeError, ValueError, KeyError) as exc:
                 return self._json(400, {"message": str(exc)})
 
         def _swarm_run(self, size: int) -> None:
