@@ -11,8 +11,8 @@
 window.createDuplexEngine = function createDuplexEngine(opts) {
   const TARGET_RATE = 16000;
   const PRE_ROLL_MS = 450;
-  const SILENCE_MS = 900;
-  const MIN_SPEECH_MS = 260;
+  const SILENCE_MS = 700;
+  const MIN_SPEECH_MS = 240;
   const MAX_UTT_MS = 25000;
 
   let active = false;
@@ -35,6 +35,7 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
   let uttMs = 0;
   let bargeStreakMs = 0;
   let noiseFloor = 0.008;
+  let lastLevelAt = 0;
 
   function downsampleToWav(chunks, totalSamples, inRate) {
     const merged = new Float32Array(totalSamples);
@@ -133,7 +134,11 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
         ? Math.max(0.12, noiseFloor * 8.0)
         : Math.max(0.016, noiseFloor * 2.6);
 
-      opts.onLevel?.(rms, !agentSpeaking && rms > thresh);
+      const nowMs = performance.now();
+      if (nowMs - lastLevelAt >= 90) {
+        lastLevelAt = nowMs;
+        opts.onLevel?.(rms, !agentSpeaking && rms > thresh);
+      }
 
       // Update adaptive room noise floor only when quiet & agent not speaking
       if (!speaking && !agentSpeaking && rms < thresh) {

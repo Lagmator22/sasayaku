@@ -150,7 +150,121 @@ class PtySession:
         self._win_proc = None
         self._last_size: tuple[int, int] = (int(cols), int(rows))
         self._closed = False
+        self.exited = False
+        self._reader_started = False
+        self._out_queue: asyncio.Queue[bytes | None] | None = None
+        self._pump_task: asyncio.Task | None = None
+        self._detach_timer: asyncio.TimerHandle | None = None
+        self._replay_chunks: list[str] = []
+        self._replay_len = 0
         self._start_pty(cols=cols, rows=rows)
+
+    def append_replay(self, text: str) -> None:
+        if not text:
+            return
+        self._replay_chunks.append(text)
+        self._replay_len += len(text)
+        while self._replay_len > 65536 and len(self._replay_chunks) > 1:
+            self._replay_len -= len(self._replay_chunks.pop(0))
+
+    def replay_text(self) -> str:
+        return "".join(self._replay_chunks)
+
+    def start_reader(self, loop: asyncio.AbstractEventLoop, on_exit=None) -> None:
+        if self._reader_started or self._closed:
+            return
+        self._reader_started = True
+        self.loop = loop
+        out_queue: asyncio.Queue[bytes | None] = asyncio.Queue()
+        self._out_queue = out_queue
+
+        if IS_WIN and self._win_proc is not None:
+            def _win_reader() -> None:
+                proc = self._win_proc
+                try:
+                    while proc is not None and not self._closed:
+                        chunk = proc.read(4096)
+                        if not chunk:
+                            break
+                        loop.call_soon_threadsafe(out_queue.put_nowait, chunk.encode("utf-8", errors="replace"))
+                except (EOFError, Exception):
+                    pass
+                finally:
+                    try:
+                        loop.call_soon_threadsafe(out_queue.put_nowait, None)
+                    except Exception:
+                        pass
+
+            threading.Thread(target=_win_reader, daemon=True).start()
+        elif self.master_fd is not None:
+            def _on_pty_readable() -> None:
+                if self.master_fd is None:
+                    return
+                try:
+                    data = os.read(self.master_fd, 8192)
+                    if not data:
+                        out_queue.put_nowait(None)
+                    else:
+                        out_queue.put_nowait(data)
+                except BlockingIOError:
+                    pass
+                except OSError:
+                    out_queue.put_nowait(None)
+
+            loop.add_reader(self.master_fd, _on_pty_readable)
+
+        async def _pump_out() -> None:
+            decoder = codecs.getincrementaldecoder("utf-8")("replace")
+            try:
+                while not self._closed:
+                    chunk = await out_queue.get()
+                    if chunk is None:
+                        tail = decoder.decode(b"", final=True)
+                        if tail:
+                            self.append_replay(tail)
+                            await self.send_ws({"type": "out", "data": tail})
+                        self.exited = True
+                        await self.send_ws({"type": "exit"})
+                        if on_exit:
+                            on_exit(self.sid)
+                        break
+                    # Coalesce rapid PTY bursts (~12ms) so complete Textual frames
+                    # arrive intact without duplicate ghost lines.
+                    buf = bytearray(chunk)
+                    eof = False
+                    deadline = time.monotonic() + 0.012
+                    while len(buf) < 65536:
+                        rem = deadline - time.monotonic()
+                        if rem <= 0:
+                            break
+                        try:
+                            nxt = await asyncio.wait_for(out_queue.get(), timeout=rem)
+                        except asyncio.TimeoutError:
+                            break
+                        if nxt is None:
+                            eof = True
+                            break
+                        buf.extend(nxt)
+                    text = decoder.decode(bytes(buf))
+                    if text:
+                        self.append_replay(text)
+                        await self.send_ws({"type": "out", "data": text})
+                    if eof:
+                        tail = decoder.decode(b"", final=True)
+                        if tail:
+                            self.append_replay(tail)
+                            await self.send_ws({"type": "out", "data": tail})
+                        self.exited = True
+                        await self.send_ws({"type": "exit"})
+                        if on_exit:
+                            on_exit(self.sid)
+                        break
+            except asyncio.CancelledError:
+                pass
+            except Exception:
+                pass
+
+        self._pump_task = loop.create_task(_pump_out())
 
     def _start_pty(self, cols: int, rows: int) -> None:
         wf = _build_runtime_workflow(
@@ -267,6 +381,18 @@ class PtySession:
         if self._closed:
             return
         self._closed = True
+        if self._detach_timer is not None:
+            try:
+                self._detach_timer.cancel()
+            except Exception:
+                pass
+            self._detach_timer = None
+        if self._pump_task is not None:
+            try:
+                self._pump_task.cancel()
+            except Exception:
+                pass
+            self._pump_task = None
         if self._win_proc is not None:
             try:
                 self._win_proc.terminate()
@@ -487,96 +613,37 @@ def create_app(voice_server: str, bridge_base_url: str,
         cols = int(ws.query_params.get("cols", 100))
         rows = int(ws.query_params.get("rows", 32))
         custom = ws.query_params.get("custom", "")[:500]
-        sess = sessions.create(custom_instructions=custom, cols=cols, rows=rows)
-        sess.ws = ws
+        req_sid = ws.query_params.get("sid", "").strip()
         loop = asyncio.get_running_loop()
-        sess.loop = loop
 
-        await ws.send_json({"type": "session", "sid": sess.sid})
-
-        out_queue: asyncio.Queue[bytes | None] = asyncio.Queue()
-
-        if IS_WIN and sess._win_proc is not None:
-            def _win_reader() -> None:
-                proc = sess._win_proc
-                try:
-                    while proc is not None and not sess._closed:
-                        chunk = proc.read(4096)
-                        if not chunk:
-                            break
-                        loop.call_soon_threadsafe(out_queue.put_nowait, chunk.encode("utf-8", errors="replace"))
-                except EOFError:
-                    pass
-                except Exception:
-                    pass
-                finally:
-                    try:
-                        loop.call_soon_threadsafe(out_queue.put_nowait, None)
-                    except Exception:
-                        pass
-
-            threading.Thread(target=_win_reader, daemon=True).start()
+        reattached = False
+        sess = sessions.get(req_sid) if req_sid else None
+        if sess is not None and not sess._closed and not sess.exited:
+            reattached = True
+            if sess._detach_timer is not None:
+                sess._detach_timer.cancel()
+                sess._detach_timer = None
+            sess.ws = ws
+            sess.last_active = time.monotonic()
         else:
-            def _on_pty_readable() -> None:
-                if sess.master_fd is None:
-                    return
-                try:
-                    data = os.read(sess.master_fd, 8192)
-                    if not data:
-                        out_queue.put_nowait(None)
-                    else:
-                        out_queue.put_nowait(data)
-                except BlockingIOError:
-                    pass
-                except OSError:
-                    out_queue.put_nowait(None)
+            sess = sessions.create(custom_instructions=custom, cols=cols, rows=rows)
+            sess.ws = ws
+            sess.start_reader(loop, on_exit=lambda sid: sessions.remove(sid))
 
-            loop.add_reader(sess.master_fd, _on_pty_readable)
+        await ws.send_json({"type": "session", "sid": sess.sid, "reattached": reattached})
 
-        async def _pump_out() -> None:
-            decoder = codecs.getincrementaldecoder("utf-8")("replace")
-            try:
-                while True:
-                    chunk = await out_queue.get()
-                    if chunk is None:
-                        tail = decoder.decode(b"", final=True)
-                        if tail:
-                            await ws.send_json({"type": "out", "data": tail})
-                        await ws.send_json({"type": "exit"})
-                        break
-                    # Coalesce rapid PTY bursts (~12ms) so complete Textual animation /
-                    # synchronized-update frames arrive intact without duplicate ghost lines.
-                    buf = bytearray(chunk)
-                    eof = False
-                    deadline = time.monotonic() + 0.012
-                    while len(buf) < 65536:
-                        rem = deadline - time.monotonic()
-                        if rem <= 0:
-                            break
-                        try:
-                            nxt = await asyncio.wait_for(out_queue.get(), timeout=rem)
-                        except asyncio.TimeoutError:
-                            break
-                        if nxt is None:
-                            eof = True
-                            break
-                        buf.extend(nxt)
-                    text = decoder.decode(bytes(buf))
-                    if text:
-                        await ws.send_json({"type": "out", "data": text})
-                    if eof:
-                        tail = decoder.decode(b"", final=True)
-                        if tail:
-                            await ws.send_json({"type": "out", "data": tail})
-                        await ws.send_json({"type": "exit"})
-                        break
-            except Exception:
-                pass
+        if reattached:
+            replay = sess.replay_text()
+            if replay:
+                await ws.send_json({"type": "out", "data": replay})
+            # Force a clean SIGWINCH repaint after re-attach on mobile/desktop
+            sess._last_size = (0, 0)
+            sess.resize(cols, rows)
 
-        pump_task = asyncio.create_task(_pump_out())
         try:
             while True:
                 msg = await ws.receive_json()
+                sess.last_active = time.monotonic()
                 kind = msg.get("type")
                 if kind == "in":
                     sess.write(str(msg.get("data", "")).encode("utf-8"))
@@ -587,8 +654,18 @@ def create_app(voice_server: str, bridge_base_url: str,
         except (WebSocketDisconnect, Exception):
             pass
         finally:
-            pump_task.cancel()
-            sessions.remove(sess.sid)
+            if sess.ws is ws:
+                sess.ws = None
+            if sess.exited:
+                sessions.remove(sess.sid)
+            elif not sess._closed:
+                # Keep PTY alive for 90s so mobile app-switch / screen-lock /
+                # Wi-Fi handoff seamlessly re-attaches without losing the session!
+                def _reap(sid=sess.sid):
+                    s = sessions.get(sid)
+                    if s is not None and s.ws is None:
+                        sessions.remove(sid)
+                sess._detach_timer = loop.call_later(90.0, _reap)
 
     # --- Internal Audio Bridge (called only by localhost sarvam_voice.tui) ---
     async def _verify_bridge(req: Request) -> PtySession | None:

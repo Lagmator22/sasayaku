@@ -134,4 +134,21 @@ def test_android_pdf_upload_no_accept_unicode_and_magic_bytes(tmp_path):
     assert lib.search("Brachial Plexus")
 
 
+def test_expression_script_preserves_emotions_on_sentence_chunks():
+    from sarvam_voice.expression import Script
+
+    s = Script()
+    full = "<happy>Done! To-do add ho gaya hai.</happy> [LAUGH] <whisper>Kal subah revise kar lena!</whisper>"
+    s.remember(full)
+    assert s.acted("Done! To-do add ho gaya hai.") == "<happy>Done! To-do add ho gaya hai.</happy> [LAUGH]"
+    assert "<whisper>Kal subah revise kar lena!</whisper>" in s.acted("Kal subah revise kar lena!")
+
+    # Enclosing emotion tag across two sentences stays balanced per chunk
+    s2 = Script()
+    s2.remember("<sad>First line here. Second line here.</sad>")
+    assert s2.acted("First line here.") == "<sad>First line here.</sad>"
+    assert s2.acted("Second line here.") == "<sad>Second line here.</sad>"
+
+
+
 

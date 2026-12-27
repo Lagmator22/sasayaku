@@ -325,7 +325,7 @@
     box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45) inset, 0 6px 24px rgba(56, 189, 248, 0.25);
   }
   #vu { display: inline-flex; align-items: center; gap: 2.5px; height: 16px; }
-  #vu i { display: block; width: 2.5px; height: 5px; border-radius: 99px; background: currentColor; opacity: 0.85; transition: height 0.08s ease; }
+  #vu i { display: block; width: 2.5px; height: 14px; border-radius: 99px; background: currentColor; opacity: 0.85; transform: scaleY(0.32); transform-origin: center; will-change: transform; transition: transform 0.09s ease; }
   #talk.speaking #vu i { animation: eqWave 0.7s ease-in-out infinite alternate; }
   #talk.speaking #vu i:nth-child(2) { animation-delay: 0.12s; }
   #talk.speaking #vu i:nth-child(3) { animation-delay: 0.24s; }
@@ -351,15 +351,20 @@
   }
   #drop-veil.show { display: flex; }
 
-  @keyframes eqWave { from { height: 4px; } to { height: 15px; } }
+  @keyframes eqWave { from { transform: scaleY(0.28); } to { transform: scaleY(1.05); } }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes slideUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   @keyframes slideDown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 
   @media (max-width: 760px) {
+    header, #dock, #toast, .chip, aside {
+      backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+    }
+    #dock { background: rgba(15, 20, 30, 0.96); }
     #state { display: none; }
-    header { padding: 7px 10px; gap: 5px; }
-    .seg button, .seg a { padding: 5px 8px; font-size: 11px; }
+    header { padding: 6px 8px; gap: 5px; }
+    .seg button, .seg a { padding: 7px 9px; font-size: 11.5px; touch-action: manipulation; }
+    .gbtn.icon { width: 34px; height: 34px; touch-action: manipulation; }
     aside {
       position: absolute; top: 0; right: 0; bottom: 0; width: min(332px, 90vw);
       z-index: 25; box-shadow: -16px 0 44px rgba(0, 0, 0, 0.65);
@@ -370,7 +375,8 @@
       width: min(332px, 90vw); padding: 16px 14px 104px; opacity: 0;
       transform: translateX(100%); pointer-events: none;
     }
-    #talk { min-width: 176px; }
+    #talk { min-width: 184px; height: 46px; }
+    #upload-btn { width: 46px; height: 46px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
@@ -595,24 +601,53 @@ function encodeB64Utf8(str) {
 const audioEl = $("voice-player");
 let audioUnlocked = false;
 const SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
-function unlockAudio() {
-  if (audioUnlocked) return;
-  audioUnlocked = true;
-  audioEl.src = SILENT_WAV;
-  audioEl.play().then(() => { audioEl.pause(); audioEl.currentTime = 0; }).catch(() => {});
+function routeToLoudspeaker() {
+  if (!navigator.mediaDevices?.enumerateDevices || typeof audioEl.setSinkId !== "function") return;
+  navigator.mediaDevices.enumerateDevices().then(devs => {
+    const outs = devs.filter(d => d.kind === "audiooutput");
+    const spk = outs.find(d => /speaker|loudspeaker/i.test(d.label || ""));
+    if (spk?.deviceId) audioEl.setSinkId(spk.deviceId).catch(() => {});
+  }).catch(() => {});
 }
+function unlockAudio() {
+  if (audioUnlocked) {
+    if (audioQueue.length && !playingQueue) drainAudioQueue();
+    return;
+  }
+  audioEl.src = SILENT_WAV;
+  audioEl.play().then(() => {
+    audioUnlocked = true;
+    audioEl.pause();
+    audioEl.currentTime = 0;
+    if (audioQueue.length && !playingQueue) drainAudioQueue();
+  }).catch(() => {});
+}
+window.addEventListener("pointerdown", () => { if (!audioUnlocked) unlockAudio(); routeToLoudspeaker(); }, { passive: true });
 
 const audioQueue = [];
 let playingQueue = false;
+let currentAudioUrl = null;
+let lastAudioEndMs = 0;
+function revokeAudioUrl() {
+  if (currentAudioUrl) { try { URL.revokeObjectURL(currentAudioUrl); } catch {} currentAudioUrl = null; }
+}
+function b64ToBlobUrl(b64, mime = "audio/wav") {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return URL.createObjectURL(new Blob([bytes], { type: mime }));
+}
 function stopAllAudio() {
-  audioQueue.length = 0; playingQueue = false;
+  audioQueue.length = 0; playingQueue = false; lastAudioEndMs = performance.now();
   $("talk").classList.remove("speaking");
   try { audioEl.pause(); audioEl.currentTime = 0; } catch {}
+  revokeAudioUrl();
   if ("speechSynthesis" in window) speechSynthesis.cancel();
 }
 function drainAudioQueue() {
   if (playingQueue) return;
   if (!audioQueue.length) {
+    lastAudioEndMs = performance.now();
     $("talk").classList.remove("speaking");
     if (duplexOn) $("talk-label").textContent = "Listening";
     return;
@@ -621,12 +656,21 @@ function drainAudioQueue() {
   const b64 = audioQueue.shift();
   $("talk").classList.add("speaking");
   if (duplexOn) $("talk-label").textContent = "Speaking…";
-  audioEl.src = "data:audio/wav;base64," + b64;
-  audioEl.onended = audioEl.onerror = () => { playingQueue = false; drainAudioQueue(); };
-  audioEl.play().catch(e => {
+  routeToLoudspeaker();
+  revokeAudioUrl();
+  try {
+    currentAudioUrl = b64ToBlobUrl(b64, "audio/wav");
+    audioEl.src = currentAudioUrl;
+  } catch {
+    audioEl.src = "data:audio/wav;base64," + b64;
+  }
+  audioEl.onended = audioEl.onerror = () => { lastAudioEndMs = performance.now(); playingQueue = false; drainAudioQueue(); };
+  audioEl.play().then(() => { audioUnlocked = true; }).catch(e => {
     playingQueue = false; $("talk").classList.remove("speaking");
-    if (e?.name === "NotAllowedError") toast("Tap Start once to allow audio");
-    else drainAudioQueue();
+    if (e?.name === "NotAllowedError") {
+      audioQueue.unshift(b64);
+      toast("Tap anywhere to hear Sasayaku");
+    } else drainAudioQueue();
   });
 }
 function playWav(b64) { audioQueue.push(b64); drainAudioQueue(); }
@@ -763,7 +807,9 @@ let duplexOn = false;
 const duplex = window.createDuplexEngine({
   unlockAudio,
   isBusy: () => busy,
-  isAgentSpeaking: () => !audioEl.paused && !audioEl.ended,
+  isAgentSpeaking: () =>
+    playingQueue || audioQueue.length > 0 || (!audioEl.paused && !audioEl.ended)
+    || (performance.now() - lastAudioEndMs < 550),
   onBargeIn: () => stopAllAudio(),
   onUtterance: wav => sendAudio(wav),
   onError: msg => toast(msg),
@@ -771,8 +817,8 @@ const duplex = window.createDuplexEngine({
     const bars = $("vu").children;
     const weights = [0.55, 0.85, 1.15, 0.9, 0.6];
     for (let i = 0; i < bars.length; i++) {
-      const h = activeVoice ? Math.min(16, 5 + rms * 180 * weights[i]) : 4 + (i === 2 ? 2 : 0);
-      bars[i].style.height = `${h.toFixed(1)}px`;
+      const s = activeVoice ? Math.min(1.15, 0.35 + rms * 11 * weights[i]) : (i === 2 ? 0.42 : 0.28);
+      bars[i].style.transform = `scaleY(${s.toFixed(2)})`;
     }
   },
   onState: st => {

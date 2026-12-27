@@ -279,9 +279,11 @@
   }
   #vu { display: inline-flex; align-items: center; gap: 2.5px; height: 16px; }
   #vu i {
-    display: block; width: 2.5px; height: 5px; border-radius: 99px;
+    display: block; width: 2.5px; height: 14px; border-radius: 99px;
     background: currentColor; opacity: 0.85;
-    transition: height 0.08s ease;
+    transform: scaleY(0.32); transform-origin: center;
+    will-change: transform;
+    transition: transform 0.09s ease;
   }
   #speak-btn.speaking #vu i { animation: eqWave 0.7s ease-in-out infinite alternate; }
   #speak-btn.speaking #vu i:nth-child(2) { animation-delay: 0.12s; }
@@ -308,11 +310,17 @@
   }
   #drop-veil.show { display: flex; }
 
-  @keyframes eqWave { from { height: 4px; } to { height: 15px; } }
+  @keyframes eqWave { from { transform: scaleY(0.28); } to { transform: scaleY(1.05); } }
   @keyframes popUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   @keyframes slideDown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
   @media (min-width: 760px) { #mobile-keys { display: none; } }
   @media (max-width: 760px) {
+    /* Avoid stacking GPU backdrop-filter blurs over live xterm canvas on Android Chrome */
+    header, #dock, #caption, #banner, #toast, .mkey, #files-drawer {
+      backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+    }
+    #dock { background: rgba(15, 20, 30, 0.96); }
+    #caption, #banner { background: rgba(16, 21, 32, 0.97); }
     #files-drawer {
       position: absolute; top: 0; right: 0; bottom: 0;
       width: min(330px, 90vw); padding: 16px 14px 96px;
@@ -326,12 +334,13 @@
   @media (max-width: 640px) {
     #status-pill { display: none; }
     #help-btn { display: none; }
-    header { padding: 7px 8px; gap: 4px; }
+    header { padding: 6px 8px; gap: 5px; }
     .brand { font-size: 13px; gap: 6px; }
-    .seg button, .seg a { padding: 4px 7px; font-size: 11px; }
-    .gbtn.icon { width: 28px; height: 28px; }
+    .seg button, .seg a { padding: 7px 9px; font-size: 11.5px; touch-action: manipulation; }
+    .gbtn.icon { width: 34px; height: 34px; touch-action: manipulation; }
     #term-wrap { padding: 4px 6px 2px; }
-    #speak-btn { min-width: 176px; }
+    #speak-btn { min-width: 184px; height: 46px; }
+    #upload-btn { width: 46px; height: 46px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
@@ -427,11 +436,28 @@ let audioUnlocked = false;
 const SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
 function unlockAudio() {
-  if (audioUnlocked) return;
-  audioUnlocked = true;
+  if (audioUnlocked) {
+    if (audioQueue.length && !playingQueue) drainAudioQueue();
+    return;
+  }
   audioEl.src = SILENT_WAV;
-  audioEl.play().then(() => { audioEl.pause(); audioEl.currentTime = 0; }).catch(() => {});
+  audioEl.play().then(() => {
+    audioUnlocked = true;
+    audioEl.pause();
+    audioEl.currentTime = 0;
+    if (audioQueue.length && !playingQueue) drainAudioQueue();
+  }).catch(() => {});
 }
+function routeToLoudspeaker() {
+  if (!navigator.mediaDevices?.enumerateDevices || typeof audioEl.setSinkId !== "function") return;
+  navigator.mediaDevices.enumerateDevices().then(devs => {
+    const outs = devs.filter(d => d.kind === "audiooutput");
+    const spk = outs.find(d => /speaker|loudspeaker/i.test(d.label || ""));
+    if (spk?.deviceId) audioEl.setSinkId(spk.deviceId).catch(() => {});
+  }).catch(() => {});
+}
+// Any real user tap on mobile unlocks audio, routes to loudspeaker, and resumes any blocked reply
+window.addEventListener("pointerdown", () => { if (!audioUnlocked) unlockAudio(); routeToLoudspeaker(); }, { passive: true });
 
 let toastTimer = null;
 function toast(text) {
@@ -444,11 +470,25 @@ function toast(text) {
 
 const audioQueue = [];
 let playingQueue = false;
+let currentAudioUrl = null;
+let lastAudioEndMs = 0;
+
+function revokeAudioUrl() {
+  if (currentAudioUrl) { try { URL.revokeObjectURL(currentAudioUrl); } catch {} currentAudioUrl = null; }
+}
+function b64ToBlobUrl(b64, mime = "audio/wav") {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return URL.createObjectURL(new Blob([bytes], { type: mime }));
+}
 function stopPlayback() {
   audioQueue.length = 0;
   playingQueue = false;
+  lastAudioEndMs = performance.now();
   $("speak-btn").classList.remove("speaking");
   try { audioEl.pause(); audioEl.currentTime = 0; } catch {}
+  revokeAudioUrl();
   if ("speechSynthesis" in window) speechSynthesis.cancel();
 }
 
@@ -468,6 +508,7 @@ function showCaption(role, text) {
 function drainAudioQueue() {
   if (playingQueue) return;
   if (!audioQueue.length) {
+    lastAudioEndMs = performance.now();
     $("speak-btn").classList.remove("speaking");
     setStatus(duplexOn ? "Listening" : "Ready", duplexOn ? "rec" : "go");
     if (duplexOn) $("speak-label").textContent = "Listening";
@@ -478,13 +519,27 @@ function drainAudioQueue() {
   $("speak-btn").classList.add("speaking");
   setStatus("Speaking", "go");
   if (duplexOn) $("speak-label").textContent = "Speaking…";
-  audioEl.src = "data:audio/wav;base64," + b64;
-  audioEl.onended = audioEl.onerror = () => { playingQueue = false; drainAudioQueue(); };
-  audioEl.play().catch(err => {
+  revokeAudioUrl();
+  try {
+    currentAudioUrl = b64ToBlobUrl(b64, "audio/wav");
+    audioEl.src = currentAudioUrl;
+  } catch {
+    audioEl.src = "data:audio/wav;base64," + b64;
+  }
+  audioEl.onended = audioEl.onerror = () => {
+    lastAudioEndMs = performance.now();
+    playingQueue = false;
+    drainAudioQueue();
+  };
+  audioEl.play().then(() => { audioUnlocked = true; }).catch(err => {
     playingQueue = false;
     $("speak-btn").classList.remove("speaking");
-    if (err?.name === "NotAllowedError") toast("Tap Start once to allow audio");
-    else drainAudioQueue();
+    if (err?.name === "NotAllowedError") {
+      audioQueue.unshift(b64);
+      toast("Tap anywhere to hear Sasayaku");
+    } else {
+      drainAudioQueue();
+    }
   });
 }
 function playWavBase64(b64, spokenText = "") {
@@ -603,6 +658,41 @@ if (window.Unicode11Addon?.Unicode11Addon) {
 term.open($("terminal"));
 fitAddon.fit();
 
+// Disable mobile predictive-text buffering on xterm's hidden textarea so
+// Android Gboard/Samsung keyboard Backspace & Hindi IME stay crisp.
+const helperTa = document.querySelector(".xterm-helper-textarea");
+if (helperTa) {
+  helperTa.setAttribute("autocomplete", "off");
+  helperTa.setAttribute("autocorrect", "off");
+  helperTa.setAttribute("autocapitalize", "off");
+  helperTa.setAttribute("spellcheck", "false");
+}
+
+// ttyd / xterm.js-style RAF-coalesced write queue with backpressure so rapid
+// streaming bursts never freeze mobile Chrome touch handling.
+let writeQueue = [], writeScheduled = false, writeInFlight = false;
+function queueTermWrite(chunk) {
+  writeQueue.push(chunk);
+  if (!writeScheduled && !writeInFlight) {
+    writeScheduled = true;
+    requestAnimationFrame(flushTermWrites);
+  }
+}
+function flushTermWrites() {
+  writeScheduled = false;
+  if (writeInFlight || !writeQueue.length) return;
+  const batch = writeQueue.join("");
+  writeQueue.length = 0;
+  writeInFlight = true;
+  term.write(batch, () => {
+    writeInFlight = false;
+    if (writeQueue.length) {
+      writeScheduled = true;
+      requestAnimationFrame(flushTermWrites);
+    }
+  });
+}
+
 term.attachCustomKeyEventHandler(ev => {
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "r" && ev.type === "keydown") {
     ev.preventDefault(); toggleVoice(); return false;
@@ -611,50 +701,105 @@ term.attachCustomKeyEventHandler(ev => {
 });
 
 let ws = null, sessionId = null, tuiExited = false, startVoiceOnSession = false;
+let manualClose = false, reconnectAttempts = 0, reconnectTimer = null, pingTimer = null;
 function sendWs(obj) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); }
+
+function clearTimers() {
+  if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+}
 
 function handleTuiExit() {
   tuiExited = true; sessionId = null;
+  clearTimers();
   stopPlayback(); duplex.stop();
-  term.writeln("\r\n\x1b[36m[OVAT exited · Mic paused. Tap Start to resume.]\x1b[0m");
+  queueTermWrite("\r\n\x1b[36m[OVAT exited · Mic paused. Tap Start to resume.]\x1b[0m\r\n");
   setStatus("Exited", "off");
   $("speak-label").textContent = "Start";
   toast("OVAT exited · Mic stopped");
 }
 
-function connectTerminal({ autoStartVoice = false } = {}) {
-  if (ws) { try { ws.close(); } catch {} }
-  term.reset();
-  sessionId = null; tuiExited = false; startVoiceOnSession = autoStartVoice;
-  setStatus("Starting…");
+function scheduleReconnect() {
+  if (tuiExited || manualClose || reconnectTimer) return;
+  const delay = Math.min(500 * Math.pow(1.7, reconnectAttempts), 5000) + Math.random() * 250;
+  reconnectAttempts++;
+  setStatus("Reconnecting…", "off");
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    connectTerminal({ reattachSid: sessionId });
+  }, delay);
+}
+
+function connectTerminal({ autoStartVoice = false, reattachSid = null } = {}) {
+  clearTimers();
+  if (ws) {
+    manualClose = true;
+    try { ws.close(); } catch {}
+  }
+  manualClose = false;
+  if (!reattachSid) {
+    term.reset();
+    writeQueue.length = 0;
+    sessionId = null;
+    reconnectAttempts = 0;
+  }
+  tuiExited = false;
+  if (autoStartVoice) startVoiceOnSession = true;
+  setStatus(reattachSid ? "Reconnecting…" : "Starting…");
   exactFit();
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const qs = new URLSearchParams({
+  const params = {
     cols: String(term.cols || 80), rows: String(term.rows || 28),
     custom: ($("custom-input").value || "").trim(),
-  });
-  ws = new WebSocket(`${proto}//${location.host}/ws/term?${qs}`);
-  ws.onopen = () => {
+  };
+  if (reattachSid) params.sid = reattachSid;
+  const qs = new URLSearchParams(params);
+  const sock = new WebSocket(`${proto}//${location.host}/ws/term?${qs}`);
+  ws = sock;
+  sock.onopen = () => {
+    if (ws !== sock) return;
+    reconnectAttempts = 0;
     setStatus(duplexOn ? "Listening" : "Ready", duplexOn ? "rec" : "go");
     lastSentCols = term.cols;
     lastSentRows = term.rows;
-    exactFit(false);
+    exactFit(true);
+    // 20s heartbeat keeps Cloudflare Tunnel WebSockets alive on mobile networks
+    pingTimer = setInterval(() => sendWs({ type: "ping" }), 20000);
   };
-  ws.onmessage = ev => {
+  sock.onmessage = ev => {
+    if (ws !== sock) return;
     let msg; try { msg = JSON.parse(ev.data); } catch { return; }
     if (msg.type === "session") {
+      if (msg.reattached) term.reset();
       sessionId = msg.sid;
       if (startVoiceOnSession) { startVoiceOnSession = false; duplex.start(); }
-    } else if (msg.type === "out") term.write(msg.data);
-    else if (msg.type === "audio_wav") playWavBase64(msg.wav, msg.text || "");
+    } else if (msg.type === "out") queueTermWrite(msg.data);
+    else if (msg.type === "audio_wav") { routeToLoudspeaker(); playWavBase64(msg.wav, msg.text || ""); }
     else if (msg.type === "audio_local") speakLocal(msg.text, msg.language);
     else if (msg.type === "audio_stop") stopPlayback();
     else if (msg.type === "mic_toggle") toggleVoice();
     else if (msg.type === "exit") handleTuiExit();
   };
-  ws.onclose = () => { if (!tuiExited) handleTuiExit(); };
+  sock.onerror = () => { try { sock.close(); } catch {} };
+  sock.onclose = () => {
+    if (ws !== sock) return;
+    clearTimers();
+    if (!tuiExited && !manualClose) scheduleReconnect();
+  };
 }
 term.onData(data => sendWs({ type: "in", data }));
+
+// Instant mobile resume when returning from My Files / WhatsApp / screen lock
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && !tuiExited) {
+    if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
+      reconnectAttempts = 0;
+      connectTerminal({ reattachSid: sessionId });
+    } else {
+      sendWs({ type: "ping" });
+    }
+  }
+});
 
 let lastSentCols = 0, lastSentRows = 0;
 function exactFit(forceSend = false) {
@@ -689,27 +834,31 @@ if (document.fonts?.ready) document.fonts.ready.then(scheduleFit);
 // --- iOS Safari / Android Virtual Keyboard VisualViewport Sync ---
 // Keeps header, OVAT TUI, and bottom dock 100% visible with proper aspect ratio
 // when the mobile keyboard slides up or down — never lets Safari scroll the page away.
-let maxViewportH = window.innerHeight;
+let maxViewportH = window.innerHeight, lastAppliedH = 0, lastAppliedW = 0;
 function syncViewport() {
   const vv = window.visualViewport;
-  const h = vv ? vv.height : window.innerHeight;
-  const top = vv ? vv.offsetTop : 0;
+  const h = Math.round(vv ? vv.height : window.innerHeight);
+  const w = Math.round(vv ? vv.width : window.innerWidth);
+  const top = Math.round(vv ? vv.offsetTop : 0);
   if (h > maxViewportH) maxViewportH = h;
   const kbOpen = maxViewportH - h > 130;
   document.body.classList.toggle("kb-open", kbOpen);
-  document.body.style.height = `${Math.round(h)}px`;
-  document.body.style.transform = top ? `translateY(${Math.round(top)}px)` : "";
+  if (Math.abs(h - lastAppliedH) > 4) {
+    document.body.style.height = `${h}px`;
+  }
+  document.body.style.transform = top ? `translateY(${top}px)` : "";
   if (window.scrollY !== 0) window.scrollTo(0, 0);
-  // Adjust font slightly on very compact keyboard height so TUI keeps clean proportions
   const targetFont = isMobile ? (kbOpen ? 11 : 12) : 14;
   if (term.options.fontSize !== targetFont) term.options.fontSize = targetFont;
-  scheduleFit();
+  if (Math.abs(h - lastAppliedH) > 10 || Math.abs(w - lastAppliedW) > 10) {
+    lastAppliedH = h; lastAppliedW = w;
+    scheduleFit();
+  }
 }
 window.addEventListener("resize", syncViewport);
-window.addEventListener("orientationchange", () => { maxViewportH = 0; setTimeout(syncViewport, 150); });
+window.addEventListener("orientationchange", () => { maxViewportH = 0; lastAppliedH = 0; setTimeout(syncViewport, 180); });
 if (window.visualViewport) {
   window.visualViewport.addEventListener("resize", syncViewport);
-  window.visualViewport.addEventListener("scroll", syncViewport);
 }
 if (typeof ResizeObserver !== "undefined") {
   new ResizeObserver(scheduleFit).observe($("term-wrap"));
@@ -858,7 +1007,9 @@ async function sendAudioToOvat(wavBlob) {
 const duplex = window.createDuplexEngine({
   unlockAudio,
   isBusy: () => busy,
-  isAgentSpeaking: () => !audioEl.paused && !audioEl.ended,
+  isAgentSpeaking: () =>
+    playingQueue || audioQueue.length > 0 || (!audioEl.paused && !audioEl.ended)
+    || (performance.now() - lastAudioEndMs < 550),
   onBargeIn: () => stopPlayback(),
   onUtterance: wav => sendAudioToOvat(wav),
   onError: msg => toast(msg),
@@ -866,8 +1017,8 @@ const duplex = window.createDuplexEngine({
     const bars = $("vu").children;
     const weights = [0.55, 0.85, 1.15, 0.9, 0.6];
     for (let i = 0; i < bars.length; i++) {
-      const h = activeVoice ? Math.min(16, 5 + rms * 180 * weights[i]) : 4 + (i === 2 ? 2 : 0);
-      bars[i].style.height = `${h.toFixed(1)}px`;
+      const s = activeVoice ? Math.min(1.15, 0.35 + rms * 11 * weights[i]) : (i === 2 ? 0.42 : 0.28);
+      bars[i].style.transform = `scaleY(${s.toFixed(2)})`;
     }
   },
   onState: st => {

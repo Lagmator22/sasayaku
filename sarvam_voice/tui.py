@@ -217,12 +217,18 @@ class BulbulNarrator:
 
     def _say_web(self, text: str) -> None:
         """Stream spoken reply sentence-by-sentence to the browser audio bridge so
-        playback begins within ~0.4s instead of waiting for the entire reply."""
+        playback begins quickly and subsequent chunks are prefetched in parallel."""
         import base64 as _b64
+        from concurrent.futures import ThreadPoolExecutor
         import re as _re
 
-        # Always re-check server mode so switching back to Sarvam-105B restores Bulbul immediately
-        refresh_mode()
+        # Fast mode sync so switching 105B <-> Private takes effect immediately
+        try:
+            r = client.get("/api/status", timeout=1.5)
+            if r.status_code == 200:
+                _state["offline"] = (r.json().get("mode") == "offline")
+        except httpx.HTTPError:
+            pass
         if _state["offline"]:
             _web_audio_post("/speak_local", json_body={
                 "text": text, "language": _state.get("heard") or "en-IN",
@@ -245,45 +251,55 @@ class BulbulNarrator:
             if buf:
                 chunks.append(buf)
 
-        sent_any = False
-        fallback = False
-        try:
-            for idx, chunk in enumerate(chunks):
-                pcm = bytearray()
+        heard = _state.get("heard")
+
+        def _synth_chunk(chunk_text: str) -> tuple[bytes | None, bool]:
+            pcm = bytearray()
+            try:
                 with client.stream("POST", "/api/speak", json={
-                        "text": chunk, "heard": _state.get("heard")}) as reply:
+                        "text": chunk_text, "heard": heard}) as reply:
                     if reply.status_code == 204 or reply.headers.get("X-Voice-Mode") == "offline":
                         _state["offline"] = True
-                        fallback = True
-                        break
+                        return None, True
                     if reply.status_code == 200:
                         for piece in reply.iter_bytes():
                             pcm.extend(piece)
-                    else:
+                        return bytes(pcm), False
+                    return None, True
+            except httpx.HTTPError:
+                _state["offline"] = True
+                return None, True
+
+        sent_any = False
+        fallback = False
+        try:
+            workers = min(3, len(chunks))
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = [pool.submit(_synth_chunk, c) for c in chunks]
+                for idx, fut in enumerate(futures):
+                    pcm, failed = fut.result()
+                    if failed:
                         fallback = True
                         break
-                if pcm:
-                    out = io.BytesIO()
-                    with wave.open(out, "wb") as wav:
-                        wav.setnchannels(1)
-                        wav.setsampwidth(2)
-                        wav.setframerate(STREAM_RATE)
-                        wav.writeframes(bytes(pcm[:len(pcm) // 2 * 2]))
-                    hdrs = {"Content-Type": "audio/wav"}
-                    if idx == 0:
-                        hdrs["X-Spoken-Text-B64"] = _b64.b64encode(
-                            text.encode("utf-8")
-                        ).decode("ascii")
-                    _web_audio_post("/speak", content=out.getvalue(), extra_headers=hdrs)
-                    sent_any = True
-        except httpx.HTTPError:
-            _state["offline"] = True
-            fallback = True
+                    if pcm:
+                        out = io.BytesIO()
+                        with wave.open(out, "wb") as wav:
+                            wav.setnchannels(1)
+                            wav.setsampwidth(2)
+                            wav.setframerate(STREAM_RATE)
+                            wav.writeframes(pcm[:len(pcm) // 2 * 2])
+                        hdrs = {"Content-Type": "audio/wav"}
+                        if idx == 0:
+                            hdrs["X-Spoken-Text-B64"] = _b64.b64encode(
+                                text.encode("utf-8")
+                            ).decode("ascii")
+                        _web_audio_post("/speak", content=out.getvalue(), extra_headers=hdrs)
+                        sent_any = True
         finally:
             self._set(self._states.IDLE)
         if fallback and not sent_any:
             _web_audio_post("/speak_local", json_body={
-                "text": text, "language": _state.get("heard") or "en-IN",
+                "text": text, "language": heard or "en-IN",
             })
 
     def _say_local(self, text: str) -> None:
