@@ -1,0 +1,13 @@
+.env
+.venv
+.git
+__pycache__
+*.pyc
+*.db
+*.jsonl
+books_data/
+.chrome_profile/
+models/
+work/
+benchmarks/
+tests/

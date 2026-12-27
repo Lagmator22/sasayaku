@@ -17,8 +17,10 @@ from __future__ import annotations
 import asyncio
 import base64
 import codecs
+from collections import defaultdict
 from contextlib import asynccontextmanager
 import fcntl
+import hashlib
 import json
 import os
 import pty
@@ -94,9 +96,17 @@ def _build_runtime_workflow(base_workflow: Path, voice_server: str,
     cfg = yaml.safe_load(base_workflow.read_text(encoding="utf-8"))
     srv = voice_server.rstrip("/")
     cfg.setdefault("model", {})["ovms_url"] = srv + "/v3"
+    passthrough = {
+        k: os.environ[k]
+        for k in ("VOICE_TASKS_DB", "VOICE_BOOKS_DB", "VOICE_BOOKS_DIR",
+                  "CHROME_HEADLESS", "CHROME_NO_SANDBOX", "CHROME_PROFILE_DIR",
+                  "CHROME_CDP_URL")
+        if os.environ.get(k)
+    }
     for tool in cfg.get("tools") or []:
         if isinstance(tool, dict) and tool.get("type") == "mcp_stdio":
             env = dict(tool.get("env") or {})
+            env.update(passthrough)
             env["SARVAM_VOICE_SERVER"] = srv
             tool["env"] = env
     custom = (custom_instructions or "").strip()[:500]
@@ -302,7 +312,8 @@ def _start_embedded_voice_server(port: int, forced_offline: bool = False) -> tup
     key = os.environ.get("SARVAM_API_KEY", "").strip()
     if not key and not forced_offline:
         sys.exit("No SARVAM_API_KEY set in environment.")
-    ledger = Ledger()
+    ledger_path = os.environ.get("SARVAM_LEDGER_PATH", "").strip()
+    ledger = Ledger(Path(ledger_path)) if ledger_path else Ledger()
     mode = ModeState(forced=forced_offline)
     online_speech = SarvamSpeech(key, ledger) if key else None
     speech = OfflineAwareSpeech(online_speech, mode)
@@ -354,6 +365,8 @@ def _start_embedded_voice_server(port: int, forced_offline: bool = False) -> tup
 def create_app(voice_server: str, bridge_base_url: str,
                base_workflow: Path, ledger: Ledger,
                daily_cap_inr: float = DEFAULT_DAILY_CAP,
+               visitor_turns: int = 0,
+               trust_proxy: bool = False,
                local_available: bool = False) -> tuple[Starlette, SessionManager]:
     sessions = SessionManager(voice_server, bridge_base_url, base_workflow)
     http_client = httpx.AsyncClient(
@@ -361,19 +374,35 @@ def create_app(voice_server: str, bridge_base_url: str,
         headers={"X-Voice-Agent": "1"},
         timeout=300.0,
     )
+    salt = secrets.token_hex(12)
+    visitor_counts: dict[tuple[str, str], int] = defaultdict(int)
+
+    def _visitor_id(req: Request) -> str:
+        ip = req.client.host if req.client else "unknown"
+        if trust_proxy:
+            xff = req.headers.get("X-Forwarded-For", "")
+            if xff:
+                ip = xff.split(",")[0].strip()
+        return hashlib.sha256(f"{salt}:{ip}".encode()).hexdigest()[:16]
 
     def _spent_today() -> float:
         prefix = datetime.now(IST).strftime("%Y-%m-%d")
         return sum(e["inr"] for e in ledger.entries()
                    if str(e.get("at", "")).startswith(prefix))
 
-    def _check_daily_cap(reserve: float = 0.5) -> str | None:
+    def _check_daily_cap(reserve: float = 0.5, req: Request | None = None) -> str | None:
         try:
             ledger.check(reserve)
         except Exception as exc:
             return str(exc)
         if daily_cap_inr > 0 and (_spent_today() + reserve > daily_cap_inr):
-            return "Today's demo budget has been reached."
+            return "Today's demo budget has been reached. Please try again tomorrow."
+        if visitor_turns > 0 and req is not None:
+            today = datetime.now(IST).strftime("%Y-%m-%d")
+            key = (today, _visitor_id(req))
+            if visitor_counts[key] >= visitor_turns:
+                return f"Visitor daily limit reached ({visitor_turns} turns/day)."
+            visitor_counts[key] += 1
         return None
 
     def _same_origin(req: Request) -> bool:
@@ -381,14 +410,20 @@ def create_app(voice_server: str, bridge_base_url: str,
             return False
         origin = req.headers.get("Origin")
         host = req.headers.get("Host")
+        xfh = req.headers.get("X-Forwarded-Host", "").split(",")[0].strip()
         if origin and host:
-            if urlparse(origin).netloc != host:
+            if urlparse(origin).netloc not in {host, xfh}:
                 return False
         return True
 
     def _sec_headers(resp: Response) -> Response:
         resp.headers["X-Content-Type-Options"] = "nosniff"
-        resp.headers["X-Frame-Options"] = "DENY"
+        if os.environ.get("HF_SPACE") == "1":
+            resp.headers["Content-Security-Policy"] = (
+                "frame-ancestors 'self' https://huggingface.co https://*.hf.space"
+            )
+        else:
+            resp.headers["X-Frame-Options"] = "DENY"
         resp.headers["Referrer-Policy"] = "no-referrer"
         resp.headers["Cache-Control"] = "no-store"
         return resp
@@ -561,7 +596,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         sess = sessions.get(sid)
         if sess is None:
             return JSONResponse({"message": "Terminal session not connected."}, status_code=400)
-        err = _check_daily_cap(0.5)
+        err = _check_daily_cap(0.5, req=req)
         if err:
             return JSONResponse({"message": err}, status_code=429)
         wav = await req.body()
@@ -716,7 +751,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         if req.method != "GET" and not _same_origin(req):
             return JSONResponse({"message": "Not allowed"}, status_code=403)
         if path in ("/api/bill", "/api/turn", "/api/vision"):
-            err = _check_daily_cap(1.0 if path == "/api/bill" else 0.5)
+            err = _check_daily_cap(1.0 if path == "/api/bill" else 0.5, req=req)
             if err:
                 return JSONResponse({"message": err}, status_code=429)
         fwd_headers = {"X-Voice-Agent": "1"}
@@ -786,17 +821,31 @@ def create_app(voice_server: str, bridge_base_url: str,
 def main() -> None:
     load_dotenv(ROOT / ".env")
     host = os.environ.get("WEB_TUI_HOST", "127.0.0.1")
-    port = int(os.environ.get("WEB_TUI_PORT", os.environ.get("DEMO_PORT", DEFAULT_PORT)))
+    port = int(os.environ.get("WEB_TUI_PORT") or os.environ.get("PORT") or os.environ.get("DEMO_PORT") or DEFAULT_PORT)
     daily_cap = float(os.environ.get("DEMO_DAILY_CAP_INR", DEFAULT_DAILY_CAP))
+    visitor_turns = int(os.environ.get("DEMO_VISITOR_TURNS", "0"))
+    trust_proxy = os.environ.get("DEMO_TRUST_PROXY", "0") == "1"
     external_server = os.environ.get("SARVAM_VOICE_SERVER", "").strip()
     wf_env = os.environ.get("WEB_TUI_WORKFLOW", "").strip()
     base_workflow = Path(wf_env) if wf_env else (ROOT / "workflow-pro.yml")
+
+    # Optional clean data dir (used in Docker / Hugging Face Spaces so no host DB leaks)
+    data_dir = os.environ.get("SASAYAKU_DATA_DIR", "").strip()
+    if data_dir:
+        dp = Path(data_dir)
+        dp.mkdir(parents=True, exist_ok=True)
+        os.environ.setdefault("VOICE_TASKS_DB", str(dp / "tasks.db"))
+        os.environ.setdefault("VOICE_BOOKS_DB", str(dp / "books.db"))
+        os.environ.setdefault("VOICE_BOOKS_DIR", str(dp / "books_data"))
+        os.environ.setdefault("SARVAM_LEDGER_PATH", str(dp / "credits.jsonl"))
+        os.environ.setdefault("CHROME_PROFILE_DIR", str(dp / "chrome_profile"))
 
     embedded_httpd = None
     watcher = None
     if external_server:
         voice_server = external_server
-        ledger = Ledger()
+        ledger_path = os.environ.get("SARVAM_LEDGER_PATH", "").strip()
+        ledger = Ledger(Path(ledger_path)) if ledger_path else Ledger()
         local_available = True
     else:
         voice_port = int(os.environ.get("WEB_TUI_VOICE_PORT", DEFAULT_INTERNAL_VOICE_PORT))
@@ -813,6 +862,8 @@ def main() -> None:
         base_workflow=base_workflow,
         ledger=ledger,
         daily_cap_inr=daily_cap,
+        visitor_turns=visitor_turns,
+        trust_proxy=trust_proxy,
         local_available=local_available,
     )
     cap_label = f"daily cap Rs {daily_cap:.0f}" if daily_cap > 0 else f"ledger cap Rs {ledger.cap:.0f}"

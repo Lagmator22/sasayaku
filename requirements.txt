@@ -1,8 +1,16 @@
 ovat==1.6.0
 httpx
 python-dotenv
+pyyaml
 pytest
 jinja2
 openvino-genai>=2026.5
 pypdfium2
 playwright
+starlette
+uvicorn
+websockets
+pillow
+ddgs
+beautifulsoup4
+lxml

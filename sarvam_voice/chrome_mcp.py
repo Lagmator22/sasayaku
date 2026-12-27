@@ -27,7 +27,7 @@ from fastmcp import FastMCP
 
 from sarvam_voice.ledger import ROOT
 
-PROFILE_DIR = ROOT / ".chrome_profile"
+PROFILE_DIR = Path(os.environ.get("CHROME_PROFILE_DIR") or (ROOT / ".chrome_profile"))
 DEFAULT_CDP = os.environ.get("CHROME_CDP_URL", "http://127.0.0.1:9222")
 
 # Verified working search URLs for popular Indian & global sites so the agent
@@ -242,8 +242,15 @@ class ChromeController:
                 return self._context
             except Exception:
                 pass
-        # 2. Launch Chrome cleanly (uses installed Google Chrome on macOS/Windows)
+        # 2. Launch Chrome cleanly (uses installed Google Chrome on macOS/Windows,
+        #    or bundled Playwright Chromium inside Docker / Hugging Face Spaces)
         self.profile_dir.mkdir(parents=True, exist_ok=True)
+        chrome_args = [
+            "--disable-blink-features=AutomationControlled",
+            "--disable-notifications",
+        ]
+        if os.path.exists("/.dockerenv") or os.environ.get("CHROME_NO_SANDBOX") == "1":
+            chrome_args.extend(["--no-sandbox", "--disable-dev-shm-usage"])
         launch_kw: dict[str, Any] = {
             "user_data_dir": str(self.profile_dir),
             "headless": self.headless,
@@ -253,10 +260,7 @@ class ChromeController:
                 "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
             ),
             "permissions": [],  # Auto-deny geolocation/notifications popups
-            "args": [
-                "--disable-blink-features=AutomationControlled",
-                "--disable-notifications",
-            ],
+            "args": chrome_args,
         }
         try:
             self._context = self._pw.chromium.launch_persistent_context(
