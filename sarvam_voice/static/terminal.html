@@ -120,9 +120,13 @@
   }
   .pill-apply:active { transform: scale(0.96); }
 
-  /* Main terminal canvas — flex child so FitAddon always matches exact visible height above keyboard & dock */
+  /* Main workspace: TUI + side-by-side collapsible right panel on desktop (zero overlap!) */
+  #tui-workspace {
+    flex: 1; min-height: 0; width: 100%; position: relative;
+    display: flex; overflow: hidden;
+  }
   #term-wrap {
-    flex: 1; min-height: 0; position: relative;
+    flex: 1; min-width: 0; min-height: 0; position: relative;
     padding: 6px 10px 4px;
     overflow: hidden;
     touch-action: none;
@@ -130,7 +134,6 @@
   }
   #terminal {
     width: 100%; height: 100%; overflow: hidden; touch-action: none;
-    display: flex; justify-content: center;
   }
   .xterm { width: 100%; height: 100%; }
   /* Hide xterm's redundant native viewport scrollbar so it never fights Textual's TUI scrollbar */
@@ -147,17 +150,18 @@
     overscroll-behavior: contain;
   }
 
-  /* Flush-right sliding drawer */
+  /* Flush-right sliding drawer (docked side-by-side on desktop; slide overlay on mobile) */
   #files-drawer {
-    position: absolute; top: 0; right: 0; bottom: 0;
-    width: min(330px, 90vw); overflow-y: auto; z-index: 35;
+    width: 0; flex-shrink: 0; overflow-y: auto; z-index: 35;
     background: rgba(13, 17, 26, 0.95); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
-    border-left: 1px solid var(--line); padding: 16px 14px 96px;
-    box-shadow: -18px 0 48px rgba(0, 0, 0, 0.65);
-    transform: translateX(100%); opacity: 0; pointer-events: none;
-    transition: transform 0.26s var(--ease), opacity 0.2s var(--ease);
+    border-left: 1px solid transparent; padding: 16px 0 96px;
+    opacity: 0; pointer-events: none;
+    transition: width 0.24s var(--ease), padding 0.22s var(--ease), opacity 0.18s var(--ease), border-color 0.2s;
   }
-  #files-drawer.open { transform: translateX(0); opacity: 1; pointer-events: auto; }
+  #files-drawer.open {
+    width: 330px; padding: 16px 14px 96px; border-left-color: var(--line);
+    opacity: 1; pointer-events: auto;
+  }
   #files-drawer h3 {
     margin: 14px 0 8px; font: 600 10.5px/1 ui-monospace, "SF Mono", monospace;
     text-transform: uppercase; letter-spacing: 0.08em; color: var(--soft);
@@ -308,6 +312,17 @@
   @keyframes popUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   @keyframes slideDown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
   @media (min-width: 760px) { #mobile-keys { display: none; } }
+  @media (max-width: 760px) {
+    #files-drawer {
+      position: absolute; top: 0; right: 0; bottom: 0;
+      width: min(330px, 90vw); padding: 16px 14px 96px;
+      border-left: 1px solid var(--line);
+      box-shadow: -18px 0 48px rgba(0, 0, 0, 0.65);
+      transform: translateX(100%);
+      transition: transform 0.24s var(--ease), opacity 0.18s var(--ease);
+    }
+    #files-drawer.open { transform: translateX(0); width: min(330px, 90vw); }
+  }
   @media (max-width: 640px) {
     #status-pill { display: none; }
     #help-btn { display: none; }
@@ -357,8 +372,10 @@
   <button id="custom-apply" class="pill-apply" type="button">Apply</button>
 </div>
 
-<div id="term-wrap">
-  <div id="terminal"></div>
+<div id="tui-workspace">
+  <div id="term-wrap">
+    <div id="terminal"></div>
+  </div>
   <div id="files-drawer" aria-label="Files and tasks"></div>
 </div>
 
@@ -597,10 +614,9 @@ function connectTerminal({ autoStartVoice = false } = {}) {
   ws = new WebSocket(`${proto}//${location.host}/ws/term?${qs}`);
   ws.onopen = () => {
     setStatus(duplexOn ? "Listening" : "Ready", duplexOn ? "rec" : "go");
-    exactFit();
-    // Re-sync PTY size after Textual finishes mounting its SIGWINCH handler
-    setTimeout(exactFit, 1200);
-    setTimeout(exactFit, 3000);
+    lastSentCols = term.cols;
+    lastSentRows = term.rows;
+    exactFit(false);
   };
   ws.onmessage = ev => {
     let msg; try { msg = JSON.parse(ev.data); } catch { return; }
@@ -618,7 +634,8 @@ function connectTerminal({ autoStartVoice = false } = {}) {
 }
 term.onData(data => sendWs({ type: "in", data }));
 
-function exactFit() {
+let lastSentCols = 0, lastSentRows = 0;
+function exactFit(forceSend = false) {
   try {
     const core = term._core;
     const dims = core?._renderService?.dimensions;
@@ -626,15 +643,17 @@ function exactFit() {
     const cellH = dims?.css?.cell?.height;
     const el = $("terminal");
     if (cellW && cellH && el.clientWidth > 40 && el.clientHeight > 40) {
-      // Because .xterm-viewport scrollbar is hidden, use the FULL container width
-      // instead of FitAddon's default -14px scrollbar subtraction (eliminates right-edge gap!)
       const cols = Math.max(24, Math.floor(el.clientWidth / cellW));
       const rows = Math.max(12, Math.floor(el.clientHeight / cellH));
       if (cols !== term.cols || rows !== term.rows) term.resize(cols, rows);
     } else {
       fitAddon.fit();
     }
-    sendWs({ type: "resize", cols: term.cols, rows: term.rows });
+    if (forceSend || term.cols !== lastSentCols || term.rows !== lastSentRows) {
+      lastSentCols = term.cols;
+      lastSentRows = term.rows;
+      sendWs({ type: "resize", cols: term.cols, rows: term.rows });
+    }
   } catch {}
 }
 
@@ -984,6 +1003,7 @@ $("files-btn").onclick = () => {
   const open = $("files-drawer").classList.toggle("open");
   $("files-btn").classList.toggle("active", open);
   if (open) renderFilesDrawer();
+  setTimeout(exactFit, 260);
 };
 
 if ("EventSource" in window) {

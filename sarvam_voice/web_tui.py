@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import codecs
 from contextlib import asynccontextmanager
 import fcntl
 import json
@@ -131,6 +132,7 @@ class PtySession:
         self.loop: asyncio.AbstractEventLoop | None = None
         self.pid: int | None = None
         self.master_fd: int | None = None
+        self._last_size: tuple[int, int] = (int(cols), int(rows))
         self._closed = False
         self._start_pty(cols=cols, rows=rows)
 
@@ -197,8 +199,12 @@ class PtySession:
 
     def resize(self, cols: int, rows: int) -> None:
         self.last_active = time.monotonic()
+        size = (max(20, min(300, int(cols))), max(10, min(200, int(rows))))
+        if size == self._last_size:
+            return
+        self._last_size = size
         if self.master_fd is not None and not self._closed:
-            _set_winsize(self.master_fd, rows, cols)
+            _set_winsize(self.master_fd, size[1], size[0])
             if self.pid:
                 try:
                     os.killpg(os.getpgid(self.pid), signal.SIGWINCH)
@@ -435,16 +441,42 @@ def create_app(voice_server: str, bridge_base_url: str,
         loop.add_reader(sess.master_fd, _on_pty_readable)
 
         async def _pump_out() -> None:
+            decoder = codecs.getincrementaldecoder("utf-8")("replace")
             try:
                 while True:
                     chunk = await out_queue.get()
                     if chunk is None:
+                        tail = decoder.decode(b"", final=True)
+                        if tail:
+                            await ws.send_json({"type": "out", "data": tail})
                         await ws.send_json({"type": "exit"})
                         break
-                    await ws.send_json({
-                        "type": "out",
-                        "data": chunk.decode("utf-8", errors="replace"),
-                    })
+                    # Coalesce rapid PTY bursts (~12ms) so complete Textual animation /
+                    # synchronized-update frames arrive intact without duplicate ghost lines.
+                    buf = bytearray(chunk)
+                    eof = False
+                    deadline = time.monotonic() + 0.012
+                    while len(buf) < 65536:
+                        rem = deadline - time.monotonic()
+                        if rem <= 0:
+                            break
+                        try:
+                            nxt = await asyncio.wait_for(out_queue.get(), timeout=rem)
+                        except asyncio.TimeoutError:
+                            break
+                        if nxt is None:
+                            eof = True
+                            break
+                        buf.extend(nxt)
+                    text = decoder.decode(bytes(buf))
+                    if text:
+                        await ws.send_json({"type": "out", "data": text})
+                    if eof:
+                        tail = decoder.decode(b"", final=True)
+                        if tail:
+                            await ws.send_json({"type": "out", "data": tail})
+                        await ws.send_json({"type": "exit"})
+                        break
             except Exception:
                 pass
 

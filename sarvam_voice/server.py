@@ -283,7 +283,15 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     voice.reset()
                 return self._json(200, {"ok": True})
             if self.path.startswith("/api/done/") and self._item():
-                return self._json(200, {"ok": voice.store.set_done(self._item())})
+                done = True
+                if size > 0:
+                    try:
+                        body = json.loads(self.rfile.read(size) or b"{}")
+                        if "done" in body:
+                            done = bool(body["done"])
+                    except Exception:
+                        pass
+                return self._json(200, {"ok": voice.store.set_done(self._item(), done=done)})
             if self.path.startswith("/api/remind/") and self._item():
                 given = voice.remind(self._item())
                 return self._json(200 if given else 404, given or {})

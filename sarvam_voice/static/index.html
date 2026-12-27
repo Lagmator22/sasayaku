@@ -886,8 +886,15 @@ async function showTasks() {
     lastTasks = text;
     fill("todos", tasks.todos, t => {
       const row = document.createElement("div"); row.className = "todo-row" + (t.done ? " done" : "");
-      const box = document.createElement("input"); box.type = "checkbox"; box.checked = !!t.done; box.disabled = !!t.done;
-      box.onchange = async () => { await fetch("/api/done/" + t.id, { method: "POST", headers: HEADERS }); showTasks(); };
+      const box = document.createElement("input"); box.type = "checkbox"; box.checked = !!t.done;
+      box.onchange = async () => {
+        await fetch("/api/done/" + t.id, {
+          method: "POST",
+          headers: { ...HEADERS, "Content-Type": "application/json" },
+          body: JSON.stringify({ done: box.checked }),
+        });
+        showTasks();
+      };
       const span = line("span", t.text, "todo-text");
       const edit = line("button", "✎", "icon-btn"); edit.type = "button"; edit.title = "Edit";
       edit.onclick = () => {
