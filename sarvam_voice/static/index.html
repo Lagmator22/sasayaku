@@ -309,17 +309,40 @@ function unlockAudio() {
   audioEl.play().then(() => { audioEl.pause(); audioEl.currentTime = 0; }).catch(() => {});
 }
 
+const audioQueue = [];
+let playingQueue = false;
+
 function stopAllAudio() {
+  audioQueue.length = 0;
+  playingQueue = false;
   try { audioEl.pause(); audioEl.currentTime = 0; } catch {}
   if ("speechSynthesis" in window) speechSynthesis.cancel();
 }
 
-function playWav(b64) {
-  stopAllAudio();
+function drainAudioQueue() {
+  if (playingQueue) return;
+  if (!audioQueue.length) {
+    if (duplexOn) $("talk-label").textContent = "Listening · Tap to stop";
+    return;
+  }
+  playingQueue = true;
+  const b64 = audioQueue.shift();
+  if (duplexOn) $("talk-label").textContent = "Speaking… (talk to interrupt)";
   audioEl.src = "data:audio/wav;base64," + b64;
+  audioEl.onended = audioEl.onerror = () => {
+    playingQueue = false;
+    drainAudioQueue();
+  };
   audioEl.play().catch(e => {
+    playingQueue = false;
     if (e?.name === "NotAllowedError") say("Tap Speak once to allow audio.");
+    else drainAudioQueue();
   });
+}
+
+function playWav(b64) {
+  audioQueue.push(b64);
+  drainAudioQueue();
 }
 
 function speakLocal(text, lang) {
@@ -415,6 +438,7 @@ const EVENTS = {
     const src = e.engine === "whisper" ? "Whisper (offline)" : "Saaras";
     if (e.text) add(e.text, "me", `${src} · ${e.language || "?"} · ${e.seconds}s`);
     say("Thinking…");
+    if (duplexOn) $("talk-label").textContent = "Thinking…";
   },
   tool_start(e) {
     const tr = ensureTrace();
@@ -438,10 +462,14 @@ const EVENTS = {
     const tools = e.tools?.length ? ` · ${e.tools.join(", ").replaceAll("_", " ")}` : "";
     add(e.text, "agent", `${$("model-pill").textContent} · ${e.seconds}s${tools}`);
     say(e.mode === "offline" ? "Speaking locally…" : "Speaking…");
+    if (duplexOn) $("talk-label").textContent = "Speaking… (talk to interrupt)";
     showTasks();
     showBooks();
   },
-  audio(e) { playWav(e.wav); },
+  audio(e) {
+    playWav(e.wav);
+    audioEl.onended = () => { if (duplexOn) $("talk-label").textContent = "Listening · Tap to stop"; };
+  },
   audio_local(e) { speakLocal(e.text, e.language); },
   done(e) {
     finishTrace();
@@ -449,12 +477,14 @@ const EVENTS = {
       ? `${e.seconds}s · Private Local (Rs 0)`
       : `${e.seconds}s · Rs ${e.spent} / ${e.cap}`;
     say(duplexOn ? `Full-Duplex · ${note}` : note);
+    if (duplexOn && audioEl.paused) $("talk-label").textContent = "Listening · Tap to stop";
     refreshMode();
   },
   error(e) {
     finishTrace();
     add(e.message, "error");
     say(duplexOn ? "Full-Duplex · Listening" : "Ready");
+    if (duplexOn) $("talk-label").textContent = "Listening · Tap to stop";
   },
 };
 
@@ -465,6 +495,7 @@ async function sendAudio(blob) {
   queuedImages = [];
   renderAttachBar();
   say("Transcribing…", "rec");
+  if (duplexOn) $("talk-label").textContent = "Transcribing…";
   try {
     const hdrs = { ...HEADERS, "Content-Type": "audio/wav" };
     const custom = ($("custom-input").value || "").trim();
@@ -531,7 +562,7 @@ async function startVoice() {
   analyser.fftSize = 1024;
   src.connect(analyser);
   const buf = new Float32Array(analyser.fftSize);
-  const IDLE_THRESH = 0.020, BARGE_IN_THRESH = 0.065, SILENCE_MS = 1150, MAX_UTT_MS = 25000;
+  const IDLE_THRESH = 0.020, BARGE_IN_THRESH = 0.065, SILENCE_MS = 700, MAX_UTT_MS = 25000;
 
   vadTimer = setInterval(() => {
     if (!duplexOn) return;
@@ -561,6 +592,7 @@ async function startVoice() {
         };
         rec.start();
         say("Hearing you…", "rec");
+        $("talk-label").textContent = "Hearing you…";
       }
     } else if (vadSpeaking) {
       if (!silenceSince) silenceSince = nowMs;
@@ -787,6 +819,17 @@ async function showTasks() {
       return card;
     });
   }
+  // Automatically speak due reminders when not mid-conversation
+  if (tasks.due?.length && !busy && (!audioEl || audioEl.paused)) {
+    const reply = await fetch("/api/remind/" + tasks.due[0], { method: "POST", headers: HEADERS });
+    if (reply.ok) {
+      const r = await reply.json();
+      add(r.text, "agent", "Reminder");
+      if (r.wav) playWav(r.wav);
+      else if (r.offline) speakLocal(r.text);
+      showTasks();
+    }
+  }
 }
 
 $("todo-form").onsubmit = async ev => {
@@ -837,6 +880,22 @@ $("reset").onclick = async () => {
   document.querySelectorAll(".turn, details.trace").forEach(n => n.remove());
   say(duplexOn ? "Full-Duplex · Listening" : "Ready · Hands-free Full-Duplex");
 };
+
+// Proactive SSE stream so due reminders speak aloud immediately
+if ("EventSource" in window) {
+  const es = new EventSource("/api/events");
+  es.onmessage = msg => {
+    try {
+      const ev = JSON.parse(msg.data);
+      if (ev.type === "reminder_due") {
+        add(ev.text, "agent subagent", "Reminder");
+        if (ev.wav) playWav(ev.wav);
+        else if (ev.speak_local) speakLocal(ev.text, ev.language);
+        showTasks();
+      }
+    } catch {}
+  };
+}
 
 showTasks();
 showBooks();

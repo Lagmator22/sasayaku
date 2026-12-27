@@ -41,7 +41,7 @@ import uvicorn
 from dotenv import load_dotenv
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Route, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
@@ -61,7 +61,7 @@ CLASSIC_PAGE = STATIC_DIR / "index.html"
 
 DEFAULT_PORT = 8792
 DEFAULT_INTERNAL_VOICE_PORT = 8793
-DEFAULT_DAILY_CAP = 25.0
+DEFAULT_DAILY_CAP = 0.0         # 0 = no extra daily demo limit (global ledger cap still applies)
 MAX_SESSIONS = 4
 IDLE_TIMEOUT_S = 1800
 MAX_AUDIO_BYTES = 2_000_000
@@ -360,7 +360,7 @@ def create_app(voice_server: str, bridge_base_url: str,
             ledger.check(reserve)
         except Exception as exc:
             return str(exc)
-        if _spent_today() + reserve > daily_cap_inr:
+        if daily_cap_inr > 0 and (_spent_today() + reserve > daily_cap_inr):
             return "Today's demo budget has been reached."
         return None
 
@@ -389,7 +389,7 @@ def create_app(voice_server: str, bridge_base_url: str,
 
     async def vendor_asset(req: Request) -> Response:
         name = req.path_params["name"]
-        if name not in ("xterm.js", "xterm.css", "addon-fit.js"):
+        if name not in ("xterm.js", "xterm.css", "addon-fit.js", "addon-unicode11.js"):
             return JSONResponse({"message": "Not found"}, status_code=404)
         ctype = "text/css; charset=utf-8" if name.endswith(".css") else "application/javascript; charset=utf-8"
         return FileResponse(VENDOR_DIR / name, media_type=ctype)
@@ -470,10 +470,18 @@ def create_app(voice_server: str, bridge_base_url: str,
         if sess is None:
             return JSONResponse({"message": "Forbidden"}, status_code=403)
         wav = await req.body()
+        spoken_text = ""
+        raw_b64 = req.headers.get("X-Spoken-Text-B64", "").strip()
+        if raw_b64:
+            try:
+                spoken_text = base64.b64decode(raw_b64).decode("utf-8", errors="ignore")
+            except Exception:
+                spoken_text = ""
         if wav:
             await sess.send_ws({
                 "type": "audio_wav",
                 "wav": base64.b64encode(wav).decode("ascii"),
+                "text": spoken_text,
             })
         return JSONResponse({"ok": True})
 
@@ -638,11 +646,28 @@ def create_app(voice_server: str, bridge_base_url: str,
             data = r.json()
         except Exception:
             data = {"model": "sarvam-105b", "mode": "online"}
-        data["spent"] = round(_spent_today(), 2)
-        data["cap"] = daily_cap_inr
+        data["spent"] = round(ledger.spent(), 2)
+        data["cap"] = daily_cap_inr if daily_cap_inr > 0 else ledger.cap
         data["local_available"] = local_available
         data["web_tui"] = True
         return _sec_headers(JSONResponse(data))
+
+    async def api_events(req: Request) -> Response:
+        """Proxy SSE stream from internal voice server so proactive reminders speak live."""
+        async def _gen():
+            try:
+                async with httpx.AsyncClient(timeout=None) as stream_client:
+                    async with stream_client.stream(
+                        "GET", f"{voice_server.rstrip('/')}/api/events",
+                        headers={"X-Voice-Agent": "1"},
+                    ) as resp:
+                        async for chunk in resp.aiter_bytes():
+                            yield chunk
+            except Exception:
+                return
+        return StreamingResponse(_gen(), media_type="text/event-stream", headers={
+            "Cache-Control": "no-store",
+        })
 
     async def api_proxy(req: Request) -> Response:
         """Proxy safe endpoints for Scan Bill and the backup /classic UI."""
@@ -681,6 +706,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/api/tui/upload/clear", api_tui_upload_clear, methods=["POST"]),
         Route("/api/tui/inject", api_tui_inject, methods=["POST"]),
         Route("/api/status", api_status, methods=["GET"]),
+        Route("/api/events", api_events, methods=["GET"]),
         Route("/api/mode", api_proxy, methods=["POST"]),
         Route("/api/bill", api_proxy, methods=["POST"]),
         Route("/api/bill/confirm", api_proxy, methods=["POST"]),
@@ -747,9 +773,10 @@ def main() -> None:
         daily_cap_inr=daily_cap,
         local_available=local_available,
     )
+    cap_label = f"daily cap Rs {daily_cap:.0f}" if daily_cap > 0 else f"ledger cap Rs {ledger.cap:.0f}"
     print(
         f"Sasayaku OVAT Browser Terminal ready on http://{host}:{port} "
-        f"(voice server: {voice_server}, daily cap Rs {daily_cap:.0f})",
+        f"(voice server: {voice_server}, {cap_label})",
         flush=True,
     )
     try:

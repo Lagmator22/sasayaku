@@ -38,6 +38,30 @@ def with_clock(prompt: str, custom_instructions: str = "") -> str:
     return base + f"\n\n{CLOCK}{now().strftime('%A %Y-%m-%d %H:%M')}"
 
 
+def _split_speech_chunks(text: str) -> list[str]:
+    """Split a multi-sentence reply into short chunks so sentence 1 plays
+    immediately while the rest synthesize, keeping short 1-sentence replies intact."""
+    import re
+    clean_text = text.strip()
+    if len(clean_text) <= 130:
+        return [clean_text] if clean_text else []
+    parts = [p.strip() for p in re.split(r"(?<=[.!?।])\s+", clean_text) if p.strip()]
+    if len(parts) <= 1:
+        return [clean_text]
+    # First chunk = first sentence (fast TTFA!); group remaining short sentences
+    chunks: list[str] = [parts[0]]
+    buf = ""
+    for p in parts[1:]:
+        if buf and len(buf) + len(p) + 1 > 260:
+            chunks.append(buf)
+            buf = p
+        else:
+            buf = f"{buf} {p}".strip() if buf else p
+    if buf:
+        chunks.append(buf)
+    return chunks
+
+
 class VoiceAgent:
     def __init__(self, speech: SarvamSpeech, ledger: Ledger,
                  workflow: Path = ROOT / "workflow.yml",
@@ -219,13 +243,16 @@ class VoiceAgent:
                "mode": mode_name}
 
         mark = time.monotonic()
+        chunks = _split_speech_chunks(answer) if stream_steps else [answer]
         try:
-            spoken = self.speech.speak(answer, heard["language"])
-            yield {"type": "audio", "wav": base64.b64encode(spoken["audio"]).decode(),
-                   "language": spoken["language"],
-                   "seconds": round(time.monotonic() - mark, 2)}
+            for idx, piece in enumerate(chunks):
+                spoken = self.speech.speak(piece, heard["language"])
+                yield {"type": "audio", "wav": base64.b64encode(spoken["audio"]).decode(),
+                       "language": spoken["language"],
+                       "chunk": idx,
+                       "seconds": round(time.monotonic() - mark, 2)}
         except OfflineTTSRequired as local_tts:
-            yield {"type": "audio_local", "text": local_tts.text,
+            yield {"type": "audio_local", "text": answer,
                    "language": local_tts.language,
                    "seconds": round(time.monotonic() - mark, 2)}
         mode_name = "offline" if (self.mode and self.mode.offline) else "online"

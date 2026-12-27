@@ -336,6 +336,36 @@ class BookLibrary:
         from ovat import pdf
         return pdf.draw(src, [int(page_num)], long_side=long_side)[0]
 
+    def find_toc(self, book: str) -> list[dict]:
+        """Fast chapter / Table of Contents lookup for large (1,000+ page) books."""
+        meta = self._find_book(book)
+        if not meta:
+            return []
+        with closing(self._open()) as db:
+            # 1. Check first 20 pages for a Contents / Table of Contents section
+            front = db.execute(
+                "SELECT page_num, text FROM pages WHERE book_id = ? AND page_num <= 20 ORDER BY page_num",
+                (meta["id"],),
+            ).fetchall()
+            toc_pages = [
+                {"book": meta["title"], "page": r["page_num"], "text": r["text"][:2000]}
+                for r in front
+                if re.search(r"\b(contents|table of contents|chapter\s+1)\b", r["text"], re.I)
+            ]
+            if toc_pages:
+                return toc_pages[:4]
+            # 2. Fallback: find pages whose opening lines match Chapter / Unit headings
+            rows = db.execute(
+                "SELECT page_num, substr(text, 1, 220) AS head FROM pages "
+                "WHERE book_id = ? AND (text LIKE '%Chapter %' OR text LIKE '%CHAPTER %' OR text LIKE '%Unit %') "
+                "ORDER BY page_num LIMIT 30",
+                (meta["id"],),
+            ).fetchall()
+            return [
+                {"book": meta["title"], "page": r["page_num"], "text": r["head"]}
+                for r in rows
+            ]
+
     def search(self, query: str, book: str = "", top_k: int = 5) -> list[dict]:
         """BM25 FTS5 search returning excerpts with exact page numbers."""
         tokens = re.findall(r"[\w\u0900-\u0D7F]{2,}", query)
@@ -506,6 +536,16 @@ def add_book(file_path: str, title: str = "") -> str:
         f"Indexed '{info['title']}': {info['pages_total']} pages "
         f"({info['text_pages']} with searchable text, {info['scanned_pages']} image/scanned)."
     )
+
+
+@mcp.tool
+def book_toc(book: str) -> str:
+    """Quickly retrieve the Table of Contents or chapter list with page numbers
+    for a loaded book (essential for 1,000+ page textbooks before calling read_book_page)."""
+    hits = BookLibrary().find_toc(book)
+    if not hits:
+        return f"No Table of Contents found for '{book}'. Try search_books with a specific keyword."
+    return "\n\n".join(f"[{h['book']} — Page {h['page']}]\n{h['text']}" for h in hits)
 
 
 @mcp.tool

@@ -191,6 +191,19 @@
     width: 100%;
     height: 100%;
   }
+  #caption {
+    display: none;
+    padding: 8px 14px;
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+    color: var(--ink);
+    font: 15px/1.5 system-ui, -apple-system, "Kohinoor Devanagari", "Noto Sans Devanagari", sans-serif;
+    max-height: 92px;
+    overflow-y: auto;
+    flex-shrink: 0;
+  }
+  #caption.show { display: block; }
+  #caption b { color: var(--go); margin-right: 6px; font-size: 12px; text-transform: uppercase; }
   #banner {
     display: none;
     align-items: center;
@@ -333,6 +346,7 @@
   <div id="files-drawer" aria-label="Uploaded files and tasks"></div>
 </div>
 
+<div id="caption" aria-live="polite"></div>
 <div id="banner" aria-live="polite"></div>
 
 <div id="mobile-keys" aria-label="Terminal quick keys">
@@ -357,6 +371,7 @@
 
 <script src="/static/vendor/xterm.js"></script>
 <script src="/static/vendor/addon-fit.js"></script>
+<script src="/static/vendor/addon-unicode11.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const HEADERS = { "X-Voice-Agent": "1" };
@@ -378,22 +393,57 @@ function unlockAudio() {
   audioEl.play().then(() => { audioEl.pause(); audioEl.currentTime = 0; }).catch(() => {});
 }
 
+const audioQueue = [];
+let playingQueue = false;
+
 function stopPlayback() {
+  audioQueue.length = 0;
+  playingQueue = false;
   try { audioEl.pause(); audioEl.currentTime = 0; } catch {}
   if ("speechSynthesis" in window) speechSynthesis.cancel();
 }
 
-function playWavBase64(b64) {
-  stopPlayback();
+function showCaption(role, text) {
+  if (!text || !text.trim()) return;
+  const el = $("caption");
+  el.replaceChildren();
+  const b = document.createElement("b");
+  b.textContent = role;
+  el.append(b, text.trim());
+  el.classList.add("show");
+  el.scrollTop = el.scrollHeight;
+}
+
+function drainAudioQueue() {
+  if (playingQueue) return;
+  if (!audioQueue.length) {
+    setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
+    if (duplexOn) $("speak-label").textContent = "Listening · Tap to stop";
+    return;
+  }
+  playingQueue = true;
+  const b64 = audioQueue.shift();
   setStatus("Speaking…", "go");
+  if (duplexOn) $("speak-label").textContent = "Speaking… (talk to interrupt)";
   audioEl.src = "data:audio/wav;base64," + b64;
-  audioEl.onended = () => setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
-  audioEl.onerror = () => setStatus("OVAT Ready");
+  audioEl.onended = audioEl.onerror = () => {
+    playingQueue = false;
+    drainAudioQueue();
+  };
   audioEl.play().catch(err => {
+    playingQueue = false;
     if (err?.name === "NotAllowedError") {
       showBanner("Tap Speak once to enable audio playback on this device.");
+    } else {
+      drainAudioQueue();
     }
   });
+}
+
+function playWavBase64(b64, spokenText = "") {
+  if (spokenText) showCaption("Sasayaku", spokenText);
+  audioQueue.push(b64);
+  drainAudioQueue();
 }
 
 function speakLocal(text, lang) {
@@ -479,8 +529,9 @@ function showUploadedFileBanner(label, promptText, isImage = false) {
 const isMobile = window.matchMedia("(max-width: 760px)").matches;
 const term = new Terminal({
   cursorBlink: true,
+  allowProposedApi: true,
   fontSize: isMobile ? 12 : 14,
-  fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Devanagari", monospace',
+  fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "Kohinoor Devanagari", "Noto Sans Devanagari", monospace',
   scrollback: 2000,
   theme: {
     background: "#0c100f",
@@ -497,6 +548,11 @@ const term = new Terminal({
 });
 const fitAddon = new FitAddon.FitAddon();
 term.loadAddon(fitAddon);
+if (window.Unicode11Addon?.Unicode11Addon) {
+  const u11 = new Unicode11Addon.Unicode11Addon();
+  term.loadAddon(u11);
+  term.unicode.activeVersion = "11";
+}
 term.open($("terminal"));
 fitAddon.fit();
 
@@ -546,8 +602,9 @@ function connectTerminal() {
     } else if (msg.type === "out") {
       term.write(msg.data);
     } else if (msg.type === "audio_wav") {
-      playWavBase64(msg.wav);
+      playWavBase64(msg.wav, msg.text || "");
     } else if (msg.type === "audio_local") {
+      showCaption("Sasayaku", msg.text || "");
       speakLocal(msg.text, msg.language);
     } else if (msg.type === "audio_stop") {
       stopPlayback();
@@ -632,6 +689,7 @@ async function sendAudioToOvat(blob) {
   if (!sessionId || busy) return;
   busy = true;
   setStatus("Transcribing…", "rec");
+  if (duplexOn) $("speak-label").textContent = "Transcribing…";
   try {
     const wav = await toWav(blob);
     const res = await fetch("/api/tui/listen", {
@@ -646,14 +704,17 @@ async function sendAudioToOvat(blob) {
         attachedImage = null;
         $("banner").classList.remove("show");
       }
-      showBanner(`Heard (${data.language || "auto"}): "${data.text}"`);
+      showCaption("You", data.text);
       setStatus("OVAT thinking…", "go");
+      if (duplexOn) $("speak-label").textContent = "Thinking…";
     } else {
       setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
+      if (duplexOn) $("speak-label").textContent = "Listening · Tap to stop";
     }
   } catch (err) {
     showBanner("Error: " + (err.message || "Voice request failed."));
     setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
+    if (duplexOn) $("speak-label").textContent = "Listening · Tap to stop";
   }
   busy = false;
 }
@@ -696,7 +757,7 @@ async function startVoice() {
   analyser.fftSize = 1024;
   src.connect(analyser);
   const buf = new Float32Array(analyser.fftSize);
-  const IDLE_THRESH = 0.020, BARGE_IN_THRESH = 0.065, SILENCE_MS = 1150, MAX_UTT_MS = 25000;
+  const IDLE_THRESH = 0.020, BARGE_IN_THRESH = 0.065, SILENCE_MS = 700, MAX_UTT_MS = 25000;
 
   vadTimer = setInterval(() => {
     if (!duplexOn) return;
@@ -728,6 +789,7 @@ async function startVoice() {
         };
         rec.start();
         setStatus("Hearing you…", "rec");
+        $("speak-label").textContent = "Hearing you…";
       }
     } else if (vadSpeaking) {
       if (!silenceSince) silenceSince = nowMs;
@@ -911,6 +973,21 @@ $("files-btn").onclick = () => {
   $("files-btn").classList.toggle("active", open);
   if (open) renderFilesDrawer();
 };
+
+// Proactive SSE stream so due reminders speak aloud automatically!
+if ("EventSource" in window) {
+  const es = new EventSource("/api/events");
+  es.onmessage = msg => {
+    try {
+      const ev = JSON.parse(msg.data);
+      if (ev.type === "reminder_due") {
+        showCaption("Reminder", ev.text);
+        if (ev.wav) playWavBase64(ev.wav, ev.text);
+        else if (ev.speak_local) speakLocal(ev.text, ev.language);
+      }
+    } catch {}
+  };
+}
 
 refreshStatus();
 connectTerminal();

@@ -217,44 +217,70 @@ class BulbulNarrator:
                              daemon=True).start()
 
     def _say_web(self, text: str) -> None:
-        """Stream spoken reply to the browser audio bridge instead of local speakers."""
+        """Stream spoken reply sentence-by-sentence to the browser audio bridge so
+        playback begins within ~0.4s instead of waiting for the entire reply."""
+        import base64 as _b64
+        import re as _re
+
         if _state["offline"]:
             _web_audio_post("/speak_local", json_body={
                 "text": text, "language": _state.get("heard") or "en-IN",
             })
             return
         self._set(self._states.SPEAKING)
-        pcm = bytearray()
+        # Split into fast first sentence + remaining chunks for instant TTFA
+        parts = [p.strip() for p in _re.split(r"(?<=[.!?।])\s+", text.strip()) if p.strip()]
+        if len(parts) <= 1 or len(text) <= 130:
+            chunks = [text.strip()]
+        else:
+            chunks = [parts[0]]
+            buf = ""
+            for p in parts[1:]:
+                if buf and len(buf) + len(p) + 1 > 260:
+                    chunks.append(buf)
+                    buf = p
+                else:
+                    buf = f"{buf} {p}".strip() if buf else p
+            if buf:
+                chunks.append(buf)
+
+        sent_any = False
         fallback = False
         try:
-            with client.stream("POST", "/api/speak", json={
-                    "text": text, "heard": _state.get("heard")}) as reply:
-                if reply.status_code == 204 or reply.headers.get("X-Voice-Mode") == "offline":
-                    _state["offline"] = True
-                    fallback = True
-                elif reply.status_code == 200:
-                    for piece in reply.iter_bytes():
-                        pcm.extend(piece)
-                else:
-                    fallback = True
+            for idx, chunk in enumerate(chunks):
+                pcm = bytearray()
+                with client.stream("POST", "/api/speak", json={
+                        "text": chunk, "heard": _state.get("heard")}) as reply:
+                    if reply.status_code == 204 or reply.headers.get("X-Voice-Mode") == "offline":
+                        _state["offline"] = True
+                        fallback = True
+                        break
+                    if reply.status_code == 200:
+                        for piece in reply.iter_bytes():
+                            pcm.extend(piece)
+                    else:
+                        fallback = True
+                        break
+                if pcm:
+                    out = io.BytesIO()
+                    with wave.open(out, "wb") as wav:
+                        wav.setnchannels(1)
+                        wav.setsampwidth(2)
+                        wav.setframerate(STREAM_RATE)
+                        wav.writeframes(bytes(pcm[:len(pcm) // 2 * 2]))
+                    hdrs = {"Content-Type": "audio/wav"}
+                    if idx == 0:
+                        hdrs["X-Spoken-Text-B64"] = _b64.b64encode(
+                            text.encode("utf-8")
+                        ).decode("ascii")
+                    _web_audio_post("/speak", content=out.getvalue(), extra_headers=hdrs)
+                    sent_any = True
         except httpx.HTTPError:
             _state["offline"] = True
             fallback = True
         finally:
             self._set(self._states.IDLE)
-        if pcm:
-            out = io.BytesIO()
-            with wave.open(out, "wb") as wav:
-                wav.setnchannels(1)
-                wav.setsampwidth(2)
-                wav.setframerate(STREAM_RATE)
-                wav.writeframes(bytes(pcm[:len(pcm) // 2 * 2]))
-            _web_audio_post(
-                "/speak",
-                content=out.getvalue(),
-                extra_headers={"Content-Type": "audio/wav"},
-            )
-        elif fallback:
+        if fallback and not sent_any:
             _web_audio_post("/speak_local", json_body={
                 "text": text, "language": _state.get("heard") or "en-IN",
             })
