@@ -128,7 +128,11 @@
     touch-action: none;
     overscroll-behavior: contain;
   }
-  #terminal { width: 100%; height: 100%; overflow: hidden; touch-action: none; }
+  #terminal {
+    width: 100%; height: 100%; overflow: hidden; touch-action: none;
+    display: flex; justify-content: center;
+  }
+  .xterm { width: 100%; height: 100%; }
   /* Hide xterm's redundant native viewport scrollbar so it never fights Textual's TUI scrollbar */
   .xterm-viewport {
     scrollbar-width: none !important;
@@ -136,7 +140,7 @@
     touch-action: none !important;
   }
   .xterm-viewport::-webkit-scrollbar { display: none !important; width: 0 !important; }
-  .xterm-screen { width: 100% !important; touch-action: none !important; }
+  .xterm-screen { margin: 0 auto !important; touch-action: none !important; }
   #files-drawer, #caption, #banner {
     scrollbar-width: thin;
     scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
@@ -584,7 +588,7 @@ function connectTerminal({ autoStartVoice = false } = {}) {
   term.reset();
   sessionId = null; tuiExited = false; startVoiceOnSession = autoStartVoice;
   setStatus("Starting…");
-  fitAddon.fit();
+  exactFit();
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const qs = new URLSearchParams({
     cols: String(term.cols || 80), rows: String(term.rows || 28),
@@ -593,7 +597,10 @@ function connectTerminal({ autoStartVoice = false } = {}) {
   ws = new WebSocket(`${proto}//${location.host}/ws/term?${qs}`);
   ws.onopen = () => {
     setStatus(duplexOn ? "Listening" : "Ready", duplexOn ? "rec" : "go");
-    sendWs({ type: "resize", cols: term.cols, rows: term.rows });
+    exactFit();
+    // Re-sync PTY size after Textual finishes mounting its SIGWINCH handler
+    setTimeout(exactFit, 1200);
+    setTimeout(exactFit, 3000);
   };
   ws.onmessage = ev => {
     let msg; try { msg = JSON.parse(ev.data); } catch { return; }
@@ -611,16 +618,32 @@ function connectTerminal({ autoStartVoice = false } = {}) {
 }
 term.onData(data => sendWs({ type: "in", data }));
 
+function exactFit() {
+  try {
+    const core = term._core;
+    const dims = core?._renderService?.dimensions;
+    const cellW = dims?.css?.cell?.width;
+    const cellH = dims?.css?.cell?.height;
+    const el = $("terminal");
+    if (cellW && cellH && el.clientWidth > 40 && el.clientHeight > 40) {
+      // Because .xterm-viewport scrollbar is hidden, use the FULL container width
+      // instead of FitAddon's default -14px scrollbar subtraction (eliminates right-edge gap!)
+      const cols = Math.max(24, Math.floor(el.clientWidth / cellW));
+      const rows = Math.max(12, Math.floor(el.clientHeight / cellH));
+      if (cols !== term.cols || rows !== term.rows) term.resize(cols, rows);
+    } else {
+      fitAddon.fit();
+    }
+    sendWs({ type: "resize", cols: term.cols, rows: term.rows });
+  } catch {}
+}
+
 let resizeTimer = null;
 function scheduleFit() {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => {
-    try {
-      fitAddon.fit();
-      sendWs({ type: "resize", cols: term.cols, rows: term.rows });
-    } catch {}
-  }, 80);
+  resizeTimer = setTimeout(exactFit, 70);
 }
+if (document.fonts?.ready) document.fonts.ready.then(scheduleFit);
 
 // --- iOS Safari / Android Virtual Keyboard VisualViewport Sync ---
 // Keeps header, OVAT TUI, and bottom dock 100% visible with proper aspect ratio

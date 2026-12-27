@@ -396,6 +396,14 @@ def main() -> None:
     say_where_the_model_runs()
     from ovat.tui import agent_app
     agent_app._noop_narrator_manager = BulbulNarrator
+    if WEB_AUDIO_URL:
+        # In browser-hosted xterm.js mode, hide Textual's character-cell scrollbar
+        # (whose glyphs zig-zag on Indic/wide Unicode lines); wheel + touch scrolling
+        # still scroll the transcript smoothly edge-to-edge.
+        agent_app.OvatAgentApp.CSS = (
+            (agent_app.OvatAgentApp.CSS or "")
+            + "\n* { scrollbar-size: 0 0; }\n"
+        )
     from ovat.cli.main import app
     default_wf = "workflow-offline.yml" if _state["offline"] else "workflow-terminal.yml"
     app(["agent", *(args or [default_wf])])

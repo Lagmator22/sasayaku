@@ -147,6 +147,8 @@ class PtySession:
         env.update({
             "TERM": "xterm-256color",
             "COLORTERM": "truecolor",
+            "COLUMNS": str(max(20, min(300, int(cols)))),
+            "LINES": str(max(10, min(200, int(rows)))),
             "LANG": "en_US.UTF-8",
             "LC_ALL": "en_US.UTF-8",
             "PYTHONUTF8": "1",
@@ -158,6 +160,8 @@ class PtySession:
         pid, master_fd = pty.fork()
         if pid == 0:
             try:
+                # Set slave PTY size BEFORE exec so Textual reads exact dimensions immediately
+                _set_winsize(0, rows, cols)
                 os.chdir(ROOT)
                 os.execvpe(
                     sys.executable,
@@ -197,9 +201,12 @@ class PtySession:
             _set_winsize(self.master_fd, rows, cols)
             if self.pid:
                 try:
-                    os.kill(self.pid, signal.SIGWINCH)
+                    os.killpg(os.getpgid(self.pid), signal.SIGWINCH)
                 except OSError:
-                    pass
+                    try:
+                        os.kill(self.pid, signal.SIGWINCH)
+                    except OSError:
+                        pass
 
     async def send_ws(self, payload: dict) -> None:
         ws = self.ws
