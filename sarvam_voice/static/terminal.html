@@ -9,18 +9,21 @@
 <link rel="stylesheet" href="/static/vendor/xterm.css">
 <style>
   :root {
-    --bg: #0c100f;
-    --panel: #141a18;
-    --surface: #1b2320;
-    --line: #28332f;
-    --ink: #edf3f0;
-    --soft: #8fa098;
-    --go: #2db483;
-    --go-ink: #071912;
-    --rec: #ef5b47;
-    --warn: #e5a93c;
+    --bg: #090b10;
+    --panel: #0f131b;
+    --surface: #161c28;
+    --line: #232c3d;
+    --ink: #eef2f8;
+    --soft: #8592a6;
+    --accent: #38bdf8;
+    --accent-2: #818cf8;
+    --accent-ink: #06131f;
+    --go: #38bdf8;
+    --go-ink: #06131f;
+    --rec: #f43f5e;
+    --warn: #f59e0b;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
     margin: 0;
     padding: 0;
@@ -29,79 +32,82 @@
     overflow: hidden;
     background: var(--bg);
     color: var(--ink);
-    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", "Noto Sans Devanagari", sans-serif;
+    font: 15px/1.45 system-ui, -apple-system, "SF Pro Text", "Segoe UI", "Kohinoor Devanagari", "Noto Sans Devanagari", sans-serif;
   }
-  body {
-    display: flex;
-    flex-direction: column;
-  }
+  body { display: flex; flex-direction: column; }
   header {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     padding: 8px 12px;
     padding-top: max(8px, env(safe-area-inset-top));
     background: var(--panel);
     border-bottom: 1px solid var(--line);
     flex-shrink: 0;
-    flex-wrap: wrap;
+    min-height: 48px;
   }
   h1 {
-    font-size: 16px;
-    font-weight: 700;
+    font: 700 15px/1 ui-monospace, "SF Mono", Menlo, monospace;
     margin: 0;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
+    white-space: nowrap;
+    color: var(--ink);
+  }
+  .chip-logo {
+    color: var(--accent);
+    font-weight: 800;
+    font-size: 13px;
   }
   .dot {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
-    background: var(--go);
+    background: var(--accent);
     display: inline-block;
+    flex-shrink: 0;
   }
-  .dot.rec { background: var(--rec); box-shadow: 0 0 8px var(--rec); }
+  .dot.rec { background: var(--rec); box-shadow: 0 0 10px var(--rec); }
   .dot.off { background: var(--warn); }
   #status-pill {
-    font-size: 12px;
+    font: 500 11px/1.2 ui-monospace, "SF Mono", Menlo, monospace;
     color: var(--soft);
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 999px;
-    padding: 2px 9px;
+    border-radius: 6px;
+    padding: 4px 8px;
     white-space: nowrap;
-    max-width: 45vw;
+    max-width: 34vw;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .spacer { flex: 1; min-width: 4px; }
+  .spacer { flex: 1; min-width: 2px; }
   .hdr-btn {
     background: var(--surface);
     border: 1px solid var(--line);
     color: var(--ink);
-    border-radius: 999px;
-    padding: 5px 11px;
-    font: inherit;
-    font-size: 12px;
-    font-weight: 600;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font: 600 12px/1 system-ui, -apple-system, sans-serif;
     cursor: pointer;
     text-decoration: none;
     touch-action: manipulation;
     white-space: nowrap;
-  }
-  .hdr-btn:hover { border-color: var(--go); }
-  .hdr-btn.active { border-color: var(--warn); color: var(--warn); }
-  #new-btn {
-    width: 30px;
-    height: 30px;
-    padding: 0;
+    min-height: 32px;
     display: inline-flex;
     align-items: center;
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+  .hdr-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .hdr-btn.active { border-color: var(--accent-2); color: var(--accent-2); background: rgba(129, 140, 248, 0.12); }
+  #new-btn {
+    width: 32px;
+    height: 32px;
+    padding: 0;
     justify-content: center;
-    font-size: 18px;
-    line-height: 1;
+    font-size: 17px;
   }
   #custom-bar {
     display: flex;
@@ -119,15 +125,13 @@
     color: var(--ink);
     border: 1px solid var(--line);
     border-radius: 8px;
-    padding: 5px 10px;
+    padding: 6px 10px;
     font: inherit;
     font-size: 13px;
   }
+  #custom-input:focus { outline: none; border-color: var(--accent); }
   #custom-input::placeholder { color: var(--soft); }
-  #custom-apply {
-    padding: 5px 10px;
-    font-size: 12px;
-  }
+  #custom-apply { padding: 6px 11px; font-size: 12px; }
   #term-wrap {
     flex: 1;
     min-height: 0;
@@ -149,15 +153,15 @@
     border: 1px solid var(--line);
     border-radius: 12px;
     padding: 12px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 14px 38px rgba(0, 0, 0, 0.65);
   }
   #files-drawer.open { display: block; }
   #files-drawer h3 {
     margin: 10px 0 6px;
-    font-size: 11px;
+    font: 700 11px/1 ui-monospace, "SF Mono", Menlo, monospace;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--soft);
+    letter-spacing: 0.06em;
+    color: var(--accent);
   }
   #files-drawer h3:first-child { margin-top: 0; }
   .f-row {
@@ -165,51 +169,54 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 5px 8px;
+    padding: 6px 8px;
     margin-bottom: 5px;
-    border-radius: 7px;
+    border-radius: 8px;
     background: var(--surface);
+    border: 1px solid rgba(56, 189, 248, 0.08);
     font-size: 12px;
   }
   .f-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-  .f-meta { color: var(--go); font-weight: 600; flex-shrink: 0; }
+  .f-meta { color: var(--accent); font: 600 11px/1 ui-monospace, monospace; flex-shrink: 0; }
   .f-rm {
     background: var(--panel);
     border: 1px solid var(--line);
     color: var(--soft);
-    width: 22px;
-    height: 22px;
-    border-radius: 5px;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
     padding: 0;
     cursor: pointer;
-    font-size: 15px;
+    font-size: 16px;
     line-height: 1;
     flex-shrink: 0;
   }
   .f-rm:hover { border-color: var(--rec); color: var(--rec); }
-  #terminal {
-    width: 100%;
-    height: 100%;
-  }
+  #terminal { width: 100%; height: 100%; }
   #caption {
     display: none;
-    padding: 8px 14px;
-    background: var(--surface);
+    padding: 9px 14px;
+    background: var(--panel);
     border-top: 1px solid var(--line);
     color: var(--ink);
     font: 15px/1.5 system-ui, -apple-system, "Kohinoor Devanagari", "Noto Sans Devanagari", sans-serif;
-    max-height: 92px;
+    max-height: 96px;
     overflow-y: auto;
     flex-shrink: 0;
   }
   #caption.show { display: block; }
-  #caption b { color: var(--go); margin-right: 6px; font-size: 12px; text-transform: uppercase; }
+  #caption b {
+    color: var(--accent);
+    margin-right: 7px;
+    font: 700 11px/1 ui-monospace, monospace;
+    text-transform: uppercase;
+  }
   #banner {
     display: none;
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-    padding: 6px 12px;
+    padding: 7px 12px;
     background: var(--surface);
     border-top: 1px solid var(--line);
     font-size: 13px;
@@ -219,12 +226,12 @@
   .pill-tag {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
     background: var(--panel);
-    border: 1px solid var(--go);
+    border: 1px solid var(--accent);
     color: var(--ink);
     border-radius: 999px;
-    padding: 3px 10px;
+    padding: 4px 10px;
     font-size: 12px;
   }
   .pill-tag button {
@@ -232,12 +239,12 @@
     border: 0;
     color: var(--soft);
     cursor: pointer;
-    font-size: 14px;
+    font-size: 15px;
     padding: 0 2px;
   }
   .confirm-btn {
-    background: var(--go);
-    color: var(--go-ink);
+    background: var(--accent);
+    color: var(--accent-ink);
     border: 0;
     border-radius: 999px;
     padding: 5px 12px;
@@ -255,53 +262,57 @@
     overflow-x: auto;
     flex-shrink: 0;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
   }
+  #mobile-keys::-webkit-scrollbar { display: none; }
   .mkey {
     background: var(--surface);
     border: 1px solid var(--line);
     color: var(--soft);
     border-radius: 6px;
-    padding: 4px 10px;
-    font: 600 12px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    padding: 6px 11px;
+    font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
     cursor: pointer;
     white-space: nowrap;
     touch-action: manipulation;
   }
-  .mkey:active { background: var(--line); color: var(--ink); }
+  .mkey:active { background: var(--line); color: var(--accent); }
   footer {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    padding-bottom: max(10px, env(safe-area-inset-bottom));
+    gap: 10px;
+    padding: 10px 12px;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
     background: var(--panel);
+    border-top: 1px solid var(--line);
     flex-shrink: 0;
   }
   .act-btn {
-    border-radius: 999px;
-    padding: 11px 16px;
-    font: inherit;
-    font-size: 15px;
-    font-weight: 700;
+    border-radius: 12px;
+    padding: 12px 16px;
+    min-height: 48px;
+    font: 600 14px/1 system-ui, -apple-system, sans-serif;
     cursor: pointer;
     touch-action: manipulation;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    transition: transform 0.08s ease, background 0.15s ease;
+    transition: transform 0.08s ease, border-color 0.15s ease, background 0.15s ease;
   }
-  .act-btn:active { transform: scale(0.97); }
+  .act-btn:active { transform: scale(0.98); }
   .act-btn:disabled { opacity: 0.45; cursor: default; }
   #speak-btn {
     flex: 2;
-    border: 0;
-    background: var(--go);
-    color: var(--go-ink);
+    border: 1px solid var(--accent);
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(129, 140, 248, 0.14));
+    color: var(--ink);
   }
   #speak-btn.live {
-    background: var(--rec);
+    border-color: var(--rec);
+    background: linear-gradient(135deg, rgba(244, 63, 94, 0.22), rgba(129, 140, 248, 0.12));
     color: #fff;
+    box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.25) inset;
   }
   #upload-btn {
     flex: 1;
@@ -309,29 +320,68 @@
     color: var(--ink);
     border: 1px solid var(--line);
   }
-  #upload-btn:hover { border-color: var(--go); }
-  #vu {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: currentColor;
-    opacity: 0.35;
-    transition: transform 0.08s ease, opacity 0.08s ease;
+  #upload-btn:hover { border-color: var(--accent); color: var(--accent); }
+  #vu { display: inline-flex; align-items: center; gap: 2.5px; height: 16px; }
+  #vu i {
+    display: block; width: 2.5px; height: 6px; border-radius: 99px;
+    background: var(--accent); opacity: 0.7;
+    transition: height 0.08s ease, background 0.15s ease, opacity 0.15s ease;
+  }
+  #speak-btn.live #vu i { background: var(--rec); opacity: 0.9; }
+  #speak-btn.speaking #vu i {
+    background: var(--accent);
+    animation: eqWave 0.75s ease-in-out infinite alternate;
+  }
+  #speak-btn.speaking #vu i:nth-child(2) { animation-delay: 0.12s; }
+  #speak-btn.speaking #vu i:nth-child(3) { animation-delay: 0.24s; }
+  #speak-btn.speaking #vu i:nth-child(4) { animation-delay: 0.15s; }
+  #speak-btn.speaking #vu i:nth-child(5) { animation-delay: 0.05s; }
+  @keyframes eqWave { from { height: 4px; } to { height: 15px; } }
+  @keyframes popIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  #files-drawer.open { display: block; animation: popIn 0.16s cubic-bezier(.2,.8,.2,1); backdrop-filter: blur(12px); }
+  #caption.show, #banner.show { animation: popIn 0.16s cubic-bezier(.2,.8,.2,1); }
+  #toast {
+    position: fixed; top: 56px; left: 50%; transform: translateX(-50%) translateY(-8px);
+    background: var(--surface); border: 1px solid var(--accent); color: var(--ink);
+    padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55); opacity: 0; pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease; z-index: 60; max-width: 90vw;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #drop-veil {
+    display: none; position: fixed; inset: 0; z-index: 80;
+    background: rgba(9, 11, 16, 0.82); backdrop-filter: blur(6px);
+    align-items: center; justify-content: center;
+    border: 2px dashed var(--accent); margin: 12px; border-radius: 16px;
+    font: 700 18px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--accent);
+  }
+  #drop-veil.show { display: flex; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+  @media (max-width: 600px) {
+    #status-pill { display: none; }
+    .hdr-btn { padding: 6px 8px; font-size: 11px; }
+    #custom-bar { display: none; }
+    #custom-bar.open { display: flex; }
   }
   @media (min-width: 760px) {
     #mobile-keys { display: none; }
-    footer { max-width: 900px; width: 100%; margin: 0 auto; }
+    #inst-toggle { display: none; }
+    footer { max-width: 860px; width: 100%; margin: 0 auto; border-top: 0; }
   }
 </style>
 </head>
 <body>
 <header>
-  <h1><span id="dot" class="dot"></span>Sasayaku</h1>
+  <h1><span id="dot" class="dot"></span><span class="chip-logo">[::]</span>Sasayaku</h1>
   <span id="status-pill">Connecting to OVAT…</span>
   <span class="spacer"></span>
+  <button id="inst-toggle" class="hdr-btn" type="button" title="Custom instructions">Prompt</button>
   <button id="files-btn" class="hdr-btn" type="button" title="Manage uploaded books, images & tasks">Files</button>
-  <button id="private-btn" class="hdr-btn" type="button" title="Run privately on local AI PC (Sarvam-30B + Whisper)">Private Local</button>
-  <a class="hdr-btn" href="/classic" title="Open classic chat view">Chat UI</a>
+  <button id="private-btn" class="hdr-btn" type="button" title="Switch between Sarvam-105B Cloud and Private Local 30B">105B</button>
+  <a class="hdr-btn" href="/classic" title="Open Chat UI">Chat</a>
   <button id="new-btn" class="hdr-btn" type="button" title="New OVAT session" aria-label="New conversation">+</button>
 </header>
 
@@ -361,11 +411,14 @@
 
 <footer>
   <button id="speak-btn" class="act-btn" type="button">
-    <span id="vu"></span><span id="speak-label">Speak</span>
+    <span id="vu" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    <span id="speak-label">Speak</span>
   </button>
   <button id="upload-btn" class="act-btn" type="button" title="Upload multiple photos, diagrams, bills, notes, or 1,000+ page PDFs">Upload</button>
   <input id="upload-input" type="file" multiple accept="image/*,.pdf,.txt,.md,.csv,.json" hidden>
 </footer>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="drop-veil">Drop PDFs, notes, or images anywhere</div>
 
 <audio id="voice-player" playsinline preload="auto"></audio>
 
@@ -415,15 +468,26 @@ function showCaption(role, text) {
   el.scrollTop = el.scrollHeight;
 }
 
+let toastTimer = null;
+function toast(text) {
+  const el = $("toast");
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+}
+
 function drainAudioQueue() {
   if (playingQueue) return;
   if (!audioQueue.length) {
+    $("speak-btn").classList.remove("speaking");
     setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
-    if (duplexOn) $("speak-label").textContent = "Listening · Tap to stop";
+    if (duplexOn) $("speak-label").textContent = "Full-Duplex · Speak anytime";
     return;
   }
   playingQueue = true;
   const b64 = audioQueue.shift();
+  $("speak-btn").classList.add("speaking");
   setStatus("Speaking…", "go");
   if (duplexOn) $("speak-label").textContent = "Speaking… (talk to interrupt)";
   audioEl.src = "data:audio/wav;base64," + b64;
@@ -433,8 +497,9 @@ function drainAudioQueue() {
   };
   audioEl.play().catch(err => {
     playingQueue = false;
+    $("speak-btn").classList.remove("speaking");
     if (err?.name === "NotAllowedError") {
-      showBanner("Tap Speak once to enable audio playback on this device.");
+      toast("Tap Speak once to enable audio playback");
     } else {
       drainAudioQueue();
     }
@@ -535,16 +600,18 @@ const term = new Terminal({
   fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "Kohinoor Devanagari", "Noto Sans Devanagari", monospace',
   scrollback: 2000,
   theme: {
-    background: "#0c100f",
-    foreground: "#edf3f0",
-    cursor: "#2db483",
-    selectionBackground: "#214637",
-    black: "#18201d",
-    green: "#2db483",
-    brightGreen: "#4ad6a1",
-    cyan: "#4ecdc4",
-    yellow: "#e5a93c",
-    red: "#ef5b47",
+    background: "#090b10",
+    foreground: "#eef2f8",
+    cursor: "#38bdf8",
+    selectionBackground: "#1e3a5f",
+    black: "#161c28",
+    green: "#34d399",
+    brightGreen: "#6ee7b7",
+    cyan: "#38bdf8",
+    brightCyan: "#7dd3fc",
+    magenta: "#818cf8",
+    yellow: "#f59e0b",
+    red: "#f43f5e",
   },
 });
 const fitAddon = new FitAddon.FitAddon();
@@ -569,6 +636,8 @@ term.attachCustomKeyEventHandler(ev => {
 
 let ws = null;
 let sessionId = null;
+let tuiExited = false;
+let startVoiceOnSession = false;
 
 function sendWs(obj) {
   if (ws && ws.readyState === WebSocket.OPEN) {
@@ -576,10 +645,12 @@ function sendWs(obj) {
   }
 }
 
-function connectTerminal() {
+function connectTerminal({ autoStartVoice = false } = {}) {
   if (ws) { try { ws.close(); } catch {} }
   term.reset();
   sessionId = null;
+  tuiExited = false;
+  startVoiceOnSession = autoStartVoice;
   setStatus("Starting OVAT…");
   fitAddon.fit();
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
@@ -600,6 +671,10 @@ function connectTerminal() {
     try { msg = JSON.parse(ev.data); } catch { return; }
     if (msg.type === "session") {
       sessionId = msg.sid;
+      if (startVoiceOnSession) {
+        startVoiceOnSession = false;
+        duplex.start();
+      }
     } else if (msg.type === "out") {
       term.write(msg.data);
     } else if (msg.type === "audio_wav") {
@@ -612,13 +687,23 @@ function connectTerminal() {
     } else if (msg.type === "mic_toggle") {
       toggleVoice();
     } else if (msg.type === "exit") {
-      term.writeln("\r\n\x1b[33m[OVAT session ended. Tap + to start a new session.]\x1b[0m");
-      setStatus("Disconnected", "off");
+      handleTuiExit();
     }
   };
   ws.onclose = () => {
-    setStatus("Disconnected", "off");
+    if (!tuiExited) handleTuiExit();
   };
+}
+
+function handleTuiExit() {
+  tuiExited = true;
+  sessionId = null;
+  stopPlayback();
+  duplex.stop();
+  term.writeln("\r\n\x1b[36m[OVAT exited · Mic paused. Tap 'Start OVAT & Speak' or + to start again.]\x1b[0m");
+  setStatus("Exited · Mic off", "off");
+  $("speak-label").textContent = "Start OVAT & Speak";
+  toast("OVAT exited — mic stopped");
 }
 
 term.onData(data => sendWs({ type: "in", data }));
@@ -642,6 +727,13 @@ document.querySelectorAll(".mkey[data-key]").forEach(btn => {
   };
 });
 $("focus-kb").onclick = () => term.focus();
+
+// Mobile prompt bar toggle
+$("inst-toggle").onclick = () => {
+  const open = $("custom-bar").classList.toggle("open");
+  $("inst-toggle").classList.toggle("active", open);
+  scheduleFit();
+};
 
 // Custom instructions apply
 $("custom-apply").onclick = () => {
@@ -700,9 +792,12 @@ const duplex = window.createDuplexEngine({
   onUtterance: wav => sendAudioToOvat(wav),
   onError: msg => showBanner(msg),
   onLevel: (rms, activeVoice) => {
-    const scale = 1 + Math.min(1.4, rms * 18);
-    $("vu").style.transform = `scale(${scale.toFixed(2)})`;
-    $("vu").style.opacity = activeVoice ? "1" : "0.45";
+    const bars = $("vu").children;
+    const weights = [0.55, 0.85, 1.15, 0.9, 0.6];
+    for (let i = 0; i < bars.length; i++) {
+      const h = activeVoice ? Math.min(16, 5 + rms * 180 * weights[i]) : 4 + (i === 2 ? 2 : 0);
+      bars[i].style.height = `${h.toFixed(1)}px`;
+    }
   },
   onState: st => {
     duplexOn = st !== "idle";
@@ -722,6 +817,11 @@ const duplex = window.createDuplexEngine({
 
 function toggleVoice() {
   unlockAudio();
+  if (tuiExited || !sessionId) {
+    connectTerminal({ autoStartVoice: true });
+    toast("Restarting OVAT & listening…");
+    return;
+  }
   if (!duplex.isActive()) {
     duplex.start();
   } else if (duplex.isSpeaking()) {
@@ -735,10 +835,7 @@ $("speak-btn").onclick = toggleVoice;
 duplex.autoEnable();
 
 // --- Unified Multi-File ChatGPT-style Upload (multiple photos, diagrams, bills, 1,000+ page PDFs & notes at once) ---
-$("upload-btn").onclick = () => { unlockAudio(); $("upload-input").click(); };
-$("upload-input").onchange = async ev => {
-  const files = Array.from(ev.target.files || []);
-  ev.target.value = "";
+async function uploadFiles(files) {
   if (!files.length || !sessionId) return;
   $("upload-btn").disabled = true;
   const books = [];
@@ -786,11 +883,28 @@ $("upload-input").onchange = async ev => {
       prompt,
       images.length > 0,
     );
+    toast(`Uploaded ${parts.join(" + ")}`);
   } else if (errors.length) {
-    showBanner("Upload error: " + errors[0]);
+    toast("Upload error: " + errors[0]);
   }
   setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
+}
+$("upload-btn").onclick = () => { unlockAudio(); $("upload-input").click(); };
+$("upload-input").onchange = ev => {
+  const files = Array.from(ev.target.files || []);
+  ev.target.value = "";
+  uploadFiles(files);
 };
+// Drag-and-drop files anywhere on window
+let dragDepth = 0;
+window.addEventListener("dragenter", e => { e.preventDefault(); dragDepth++; $("drop-veil").classList.add("show"); });
+window.addEventListener("dragover", e => { e.preventDefault(); });
+window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("drop-veil").classList.remove("show"); } });
+window.addEventListener("drop", e => {
+  e.preventDefault(); dragDepth = 0; $("drop-veil").classList.remove("show");
+  const files = Array.from(e.dataTransfer?.files || []);
+  if (files.length) uploadFiles(files);
+});
 
 // --- Private Local / Cloud 105B toggle ---
 let localAvailable = false;
@@ -800,7 +914,7 @@ async function refreshStatus() {
     localAvailable = Boolean(s.local_available);
     const off = s.mode === "offline";
     $("private-btn").classList.toggle("active", off);
-    $("private-btn").textContent = off ? "Local 30B · Switch to 105B" : "Cloud 105B · Private Local";
+    $("private-btn").textContent = off ? "30B → 105B" : "105B";
   } catch {}
 }
 $("private-btn").onclick = async () => {
@@ -813,11 +927,11 @@ $("private-btn").onclick = async () => {
       body: JSON.stringify({ offline: false }),
     });
     await refreshStatus();
-    showBanner("Switched back to Sarvam-105B (Cloud API).");
+    toast("Switched back to Sarvam-105B (Cloud API)");
     return;
   }
   if (!localAvailable) {
-    showBanner("Already using Sarvam-105B (Cloud API). Private Local (Sarvam-30B + Whisper) requires the Intel AI PC.");
+    toast("On Sarvam-105B · Private Local runs on Intel AI PC");
     return;
   }
   await fetch("/api/mode", {
@@ -826,7 +940,7 @@ $("private-btn").onclick = async () => {
     body: JSON.stringify({ offline: true }),
   });
   await refreshStatus();
-  showBanner("Private Local enabled (Sarvam-30B + Whisper offline). Tap again to switch back to 105B.");
+  toast("Private Local enabled (Sarvam-30B + Whisper)");
 };
 
 // --- Quick Files & Tasks Manager overlay (with − remove buttons) ---
