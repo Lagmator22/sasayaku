@@ -17,6 +17,7 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
 
   let active = false;
   let muted = false;
+  let userStopped = false;
   let stream = null;
   let ctx = null;
   let srcNode = null;
@@ -84,6 +85,7 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
   }
 
   async function start() {
+    userStopped = false;
     if (active) { muted = false; opts.onState?.("listening"); return true; }
     opts.unlockAudio?.();
     try {
@@ -196,6 +198,7 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
   }
 
   function stop() {
+    userStopped = true;
     active = false;
     muted = false;
     speaking = false;
@@ -211,16 +214,18 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
   }
 
   // Auto-start hands-free Full-Duplex immediately when permission is already granted,
-  // or automatically on the very first tap/key anywhere on the page!
+  // or on the first tap outside the Speak button (so clicking Speak never double-toggles).
   function autoEnable() {
     if (navigator.permissions?.query) {
       navigator.permissions.query({ name: "microphone" }).then(st => {
-        if (st.state === "granted" && !active) start();
+        if (st.state === "granted" && !active && !userStopped) start();
       }).catch(() => {});
     }
-    const wake = () => {
+    const wake = ev => {
       opts.unlockAudio?.();
-      if (!active) start();
+      if (userStopped || active) return;
+      if (ev?.target?.closest?.("#speak-btn, #talk, button, a, input")) return;
+      start();
     };
     window.addEventListener("pointerdown", wake, { once: true, passive: true });
     window.addEventListener("keydown", wake, { once: true, passive: true });

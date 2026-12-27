@@ -482,7 +482,7 @@ function drainAudioQueue() {
   if (!audioQueue.length) {
     $("speak-btn").classList.remove("speaking");
     setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
-    if (duplexOn) $("speak-label").textContent = "Full-Duplex · Speak anytime";
+    if (duplexOn) $("speak-label").textContent = "Listening · Tap to pause";
     return;
   }
   playingQueue = true;
@@ -804,13 +804,14 @@ const duplex = window.createDuplexEngine({
     $("speak-btn").classList.toggle("live", duplexOn);
     if (st === "listening") {
       setStatus("Full-Duplex · Listening", "rec");
-      $("speak-label").textContent = "Full-Duplex · Speak anytime";
+      $("speak-label").textContent = "Listening · Tap to pause";
     } else if (st === "hearing") {
       setStatus("Hearing you…", "rec");
       $("speak-label").textContent = "Hearing you…";
     } else {
-      setStatus("OVAT Ready");
-      $("speak-label").textContent = "Speak";
+      $("speak-btn").classList.remove("speaking");
+      setStatus(tuiExited ? "Exited · Mic off" : "Paused · Tap Start", "off");
+      $("speak-label").textContent = tuiExited ? "Start OVAT" : "Start";
     }
   },
 });
@@ -819,16 +820,15 @@ function toggleVoice() {
   unlockAudio();
   if (tuiExited || !sessionId) {
     connectTerminal({ autoStartVoice: true });
-    toast("Restarting OVAT & listening…");
+    toast("Starting OVAT & listening…");
     return;
   }
   if (!duplex.isActive()) {
     duplex.start();
-  } else if (duplex.isSpeaking()) {
-    // Tapping mid-sentence immediately flushes & sends without disabling Full-Duplex!
-    duplex.flush();
   } else {
+    if (duplex.isSpeaking()) duplex.flush();
     stopPlayback();
+    duplex.stop();
   }
 }
 $("speak-btn").onclick = toggleVoice;

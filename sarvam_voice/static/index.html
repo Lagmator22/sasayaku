@@ -439,7 +439,7 @@ function drainAudioQueue() {
   if (playingQueue) return;
   if (!audioQueue.length) {
     $("talk").classList.remove("speaking");
-    if (duplexOn) $("talk-label").textContent = "Full-Duplex · Speak anytime";
+    if (duplexOn) $("talk-label").textContent = "Listening · Tap to pause";
     return;
   }
   playingQueue = true;
@@ -596,19 +596,19 @@ const EVENTS = {
       ? `${e.seconds}s · Private Local (Rs 0)`
       : `${e.seconds}s · Rs ${e.spent} / ${e.cap}`;
     say(duplexOn ? `Full-Duplex · ${note}` : note);
-    if (duplexOn && audioEl.paused) $("talk-label").textContent = "Full-Duplex · Speak anytime";
+    if (duplexOn && audioEl.paused) $("talk-label").textContent = "Listening · Tap to pause";
     refreshMode();
   },
   silence() {
     finishTrace();
     say("Full-Duplex · Listening", "rec");
-    if (duplexOn) $("talk-label").textContent = "Full-Duplex · Speak anytime";
+    if (duplexOn) $("talk-label").textContent = "Listening · Tap to pause";
   },
   error(e) {
     finishTrace();
     add(e.message, "error");
     say(duplexOn ? "Full-Duplex · Listening" : "Ready");
-    if (duplexOn) $("talk-label").textContent = "Full-Duplex · Speak anytime";
+    if (duplexOn) $("talk-label").textContent = "Listening · Tap to pause";
   },
 };
 
@@ -667,13 +667,14 @@ const duplex = window.createDuplexEngine({
     $("talk").classList.toggle("live", duplexOn);
     if (st === "listening") {
       say("Full-Duplex · Speak anytime (barge-in active)", "rec");
-      $("talk-label").textContent = "Full-Duplex · Speak anytime";
+      $("talk-label").textContent = "Listening · Tap to pause";
     } else if (st === "hearing") {
       say("Hearing you…", "rec");
       $("talk-label").textContent = "Hearing you…";
     } else {
-      say("Tap anywhere to start hands-free Full-Duplex");
-      $("talk-label").textContent = "Speak";
+      $("talk").classList.remove("speaking");
+      say("Paused · Tap Start to listen", "off");
+      $("talk-label").textContent = "Start";
     }
   },
 });
@@ -682,10 +683,10 @@ $("talk").onclick = () => {
   unlockAudio();
   if (!duplex.isActive()) {
     duplex.start();
-  } else if (duplex.isSpeaking()) {
-    duplex.flush();
   } else {
+    if (duplex.isSpeaking()) duplex.flush();
     stopAllAudio();
+    duplex.stop();
   }
 };
 duplex.autoEnable();
