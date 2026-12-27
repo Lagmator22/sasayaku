@@ -26,9 +26,26 @@ from sarvam_voice.local_speech import (has_mac_say, is_offline_forced,
 from sarvam_voice.speech import STREAM_RATE
 
 SERVER = os.environ.get("SARVAM_VOICE_SERVER", "http://localhost:8791")
+WEB_AUDIO_URL = os.environ.get("OVAT_WEB_AUDIO_URL", "").strip().rstrip("/")
+WEB_AUDIO_TOKEN = os.environ.get("OVAT_WEB_AUDIO_TOKEN", "").strip()
 RATE = 16000
 client = httpx.Client(base_url=SERVER, headers={"X-Voice-Agent": "1"}, timeout=60)
 _state = {"offline": is_offline_forced(), "heard": None}
+
+
+def _web_audio_post(path: str, *, content: bytes | None = None,
+                    json_body: dict | None = None,
+                    extra_headers: dict | None = None) -> None:
+    if not WEB_AUDIO_URL:
+        return
+    headers = {"X-Bridge-Token": WEB_AUDIO_TOKEN}
+    if extra_headers:
+        headers.update(extra_headers)
+    try:
+        httpx.post(f"{WEB_AUDIO_URL}{path}", content=content, json=json_body,
+                   headers=headers, timeout=15)
+    except httpx.HTTPError:
+        pass
 
 
 def refresh_mode() -> bool:
@@ -83,6 +100,17 @@ def use_saaras() -> None:
 
     voice.VoiceManager.__init__ = init
     voice.VoiceManager._decode = decode
+    if WEB_AUDIO_URL:
+        # In browser-hosted mode, Ctrl+R triggers the user's browser microphone
+        # instead of opening the server's local sounddevice input.
+        def _web_start(self, *args, **kwargs):
+            _web_audio_post("/mic_toggle", json_body={"action": "toggle"})
+
+        def _web_stop(self, *args, **kwargs):
+            _web_audio_post("/mic_toggle", json_body={"action": "stop"})
+
+        voice.VoiceManager.start_recording = _web_start
+        voice.VoiceManager.stop_recording = _web_stop
 
 
 def say_where_the_model_runs() -> None:
@@ -149,6 +177,9 @@ class BulbulNarrator:
 
     def on_turn_start(self, user_message: str) -> None:
         self.cancel()
+        if WEB_AUDIO_URL:
+            _web_audio_post("/stop")
+            return
         if not _state["offline"]:
             # Started while the model thinks, so it is ready when the reply is.
             self._player = subprocess.Popen(
@@ -173,6 +204,10 @@ class BulbulNarrator:
         if not text:
             self.cancel()
             return
+        if WEB_AUDIO_URL:
+            threading.Thread(target=self._say_web, args=(text,),
+                             daemon=True).start()
+            return
         if _state["offline"] or self._player is None:
             self.cancel()
             threading.Thread(target=self._say_local, args=(text,),
@@ -180,6 +215,49 @@ class BulbulNarrator:
         else:
             threading.Thread(target=self._say, args=(text, self._player),
                              daemon=True).start()
+
+    def _say_web(self, text: str) -> None:
+        """Stream spoken reply to the browser audio bridge instead of local speakers."""
+        if _state["offline"]:
+            _web_audio_post("/speak_local", json_body={
+                "text": text, "language": _state.get("heard") or "en-IN",
+            })
+            return
+        self._set(self._states.SPEAKING)
+        pcm = bytearray()
+        fallback = False
+        try:
+            with client.stream("POST", "/api/speak", json={
+                    "text": text, "heard": _state.get("heard")}) as reply:
+                if reply.status_code == 204 or reply.headers.get("X-Voice-Mode") == "offline":
+                    _state["offline"] = True
+                    fallback = True
+                elif reply.status_code == 200:
+                    for piece in reply.iter_bytes():
+                        pcm.extend(piece)
+                else:
+                    fallback = True
+        except httpx.HTTPError:
+            _state["offline"] = True
+            fallback = True
+        finally:
+            self._set(self._states.IDLE)
+        if pcm:
+            out = io.BytesIO()
+            with wave.open(out, "wb") as wav:
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(STREAM_RATE)
+                wav.writeframes(bytes(pcm[:len(pcm) // 2 * 2]))
+            _web_audio_post(
+                "/speak",
+                content=out.getvalue(),
+                extra_headers={"Content-Type": "audio/wav"},
+            )
+        elif fallback:
+            _web_audio_post("/speak_local", json_body={
+                "text": text, "language": _state.get("heard") or "en-IN",
+            })
 
     def _say_local(self, text: str) -> None:
         """Speak offline using macOS built-in `say` (Lekha for Hindi, Vani for Tamil)."""
@@ -245,6 +323,8 @@ class BulbulNarrator:
 
     def cancel(self) -> None:
         self._text = ""
+        if WEB_AUDIO_URL:
+            _web_audio_post("/stop")
         player, self._player = self._player, None
         if player is not None:
             player.kill()

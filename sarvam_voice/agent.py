@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import base64
 import os
+import queue
 import sys
+import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
 
-from ovat.agent.events import TOOL_ENDED
+from ovat.agent.events import TOOL_ENDED, TOOL_STARTED
 from ovat.agent.factory import build_agent, close_agent
 from ovat.config.workflow import load_workflow
 
@@ -24,12 +26,16 @@ TURN_RESERVE_INR = 0.50
 REMINDER_INTRO = {"hi-IN": "याद दिला रही हूँ: ", "en-IN": "Reminder: "}
 
 CLOCK = "Current time in India: "
+CUSTOM_MARK = "User custom instructions: "
 
 
-def with_clock(prompt: str) -> str:
-    """The instructions, ending with the time, which reminders depend on."""
-    return (prompt.split(f"\n\n{CLOCK}")[0]
-            + f"\n\n{CLOCK}{now().strftime('%A %Y-%m-%d %H:%M')}")
+def with_clock(prompt: str, custom_instructions: str = "") -> str:
+    """The instructions, ending with optional custom instructions and the clock."""
+    base = prompt.split(f"\n\n{CUSTOM_MARK}")[0].split(f"\n\n{CLOCK}")[0]
+    custom = (custom_instructions or "").strip()
+    if custom:
+        base += f"\n\n{CUSTOM_MARK}{custom[:500]}"
+    return base + f"\n\n{CLOCK}{now().strftime('%A %Y-%m-%d %H:%M')}"
 
 
 class VoiceAgent:
@@ -58,11 +64,27 @@ class VoiceAgent:
         self.agent = build_agent(self.config)
         self._cloud_llm = self.agent.llm
         self._used: list[str] = []
+        self._step_q: queue.Queue | None = None
         self.agent.events.subscribe(self._note_tool)
 
     def _note_tool(self, event) -> None:
-        if event.type == TOOL_ENDED and event.data.get("status") == "ok":
-            self._used.append(event.data["name"])
+        if event.type == TOOL_STARTED and self._step_q is not None:
+            args = event.data.get("arguments") or {}
+            self._step_q.put({
+                "type": "tool_start",
+                "name": event.data.get("name", "tool"),
+                "args": args,
+            })
+        elif event.type == TOOL_ENDED:
+            if event.data.get("status") == "ok":
+                self._used.append(event.data["name"])
+            if self._step_q is not None:
+                self._step_q.put({
+                    "type": "tool_end",
+                    "name": event.data.get("name", "tool"),
+                    "status": event.data.get("status", "ok"),
+                    "duration_s": round(float(event.data.get("duration_s") or 0.0), 2),
+                })
 
     def close(self) -> None:
         close_agent(self.agent)
@@ -79,14 +101,14 @@ class VoiceAgent:
         self.agent.llm = self._get_local_llm() if offline else self._cloud_llm
         return self.agent.run(text)
 
-    def _answer(self, text: str) -> str:
+    def _answer(self, text: str, custom_instructions: str = "") -> str:
         offline = self._use_offline_llm()
         if not offline:
             self.ledger.check(TURN_RESERVE_INR)
         before = len(self.agent.session.snapshot())
         self._used.clear()
         first = self.agent.session.messages[0]
-        first["content"] = with_clock(first["content"])
+        first["content"] = with_clock(first["content"], custom_instructions)
         used_offline = offline
         try:
             answer = self._run_llm(text, offline)
@@ -122,7 +144,11 @@ class VoiceAgent:
                 or "connect" in text or "name or service not known" in text
                 or "getaddrinfo" in text or "network" in text)
 
-    def turn(self, audio: bytes) -> Iterator[dict]:
+    def turn(self, audio: bytes, *, custom_instructions: str = "",
+             stream_steps: bool = False,
+             image_bytes: bytes | None = None,
+             image_mime: str = "image/png",
+             vision=None) -> Iterator[dict]:
         """Events for the page, each sent as soon as it is ready."""
         started = time.monotonic()
         heard = self.speech.transcribe(audio)
@@ -137,7 +163,48 @@ class VoiceAgent:
             return
 
         mark = time.monotonic()
-        answer = self._answer(heard["text"])
+        if image_bytes and vision is not None:
+            if stream_steps:
+                yield {"type": "tool_start", "name": "gemma4_vision",
+                       "args": {"question": heard["text"][:120]}}
+            question = heard["text"]
+            if custom_instructions.strip():
+                question = f"{question}\n(Instructions: {custom_instructions.strip()[:300]})"
+            answer = vision.explain(image_bytes, question=question, mime=image_mime)
+            self._used = ["gemma4_vision"]
+            if stream_steps:
+                yield {"type": "tool_end", "name": "gemma4_vision", "status": "ok",
+                       "duration_s": round(time.monotonic() - mark, 2)}
+        elif stream_steps:
+            step_q: queue.Queue = queue.Queue()
+            box: dict = {}
+
+            def _run() -> None:
+                try:
+                    box["answer"] = self._answer(heard["text"], custom_instructions)
+                except BaseException as exc:
+                    box["error"] = exc
+                finally:
+                    step_q.put(None)
+
+            self._step_q = step_q
+            worker = threading.Thread(target=_run, daemon=True)
+            worker.start()
+            try:
+                while True:
+                    ev = step_q.get()
+                    if ev is None:
+                        break
+                    yield ev
+                worker.join()
+            finally:
+                self._step_q = None
+            if "error" in box:
+                raise box["error"]
+            answer = box["answer"]
+        else:
+            answer = self._answer(heard["text"], custom_instructions)
+
         mode_name = "offline" if (self.mode and self.mode.offline) else "online"
         yield {"type": "answer", "text": answer, "tools": list(self._used),
                "seconds": round(time.monotonic() - mark, 2),

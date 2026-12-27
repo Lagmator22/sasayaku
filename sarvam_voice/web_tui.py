@@ -1,0 +1,717 @@
+"""Browser-hosted OVAT Terminal (xterm.js + Unix PTY + Browser Audio Bridge).
+
+Runs the real OVAT Textual TUI (`python -m sarvam_voice.tui`) inside a real
+pseudo-terminal and streams it over WebSocket to xterm.js in any desktop or
+mobile browser — WITH a full-duplex browser microphone & speaker bridge:
+
+- Browser Mic -> POST /api/tui/listen -> Saaras STT (or Whisper offline) ->
+  injects the spoken text directly into the live OVAT PTY and submits it.
+- OVAT BulbulNarrator -> POST /_bridge/<sid>/speak -> WebSocket -> plays on
+  the remote user's own phone/laptop speaker (never on the host's speakers).
+- SARVAM_API_KEY stays strictly inside the local voice server process and is
+  stripped from every PTY child environment.
+- Backup Classic UI stays available at `/classic`.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+from contextlib import asynccontextmanager
+import fcntl
+import json
+import os
+import pty
+import re
+import secrets
+import shutil
+import signal
+import struct
+import sys
+import tempfile
+import termios
+import threading
+import time
+from datetime import datetime
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+
+import httpx
+import uvicorn
+from dotenv import load_dotenv
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.routing import Route, WebSocketRoute
+from starlette.websockets import WebSocket, WebSocketDisconnect
+
+from sarvam_voice import server as server_mod
+from sarvam_voice.books import BookLibrary, VisionExplainer
+from sarvam_voice.doc_ai import BillExtractor
+from sarvam_voice.ledger import IST, ROOT, Ledger
+from sarvam_voice.local_speech import ModeState, OfflineAwareSpeech, is_offline_forced
+from sarvam_voice.speech import SarvamSpeech, early_voice
+from sarvam_voice.swarm_voice import ReminderWatcher, VoiceEventBus
+from sarvam_voice.translate import Translator
+
+STATIC_DIR = Path(__file__).parent / "static"
+VENDOR_DIR = STATIC_DIR / "vendor"
+TERMINAL_PAGE = STATIC_DIR / "terminal.html"
+CLASSIC_PAGE = STATIC_DIR / "index.html"
+
+DEFAULT_PORT = 8792
+DEFAULT_INTERNAL_VOICE_PORT = 8793
+DEFAULT_DAILY_CAP = 25.0
+MAX_SESSIONS = 4
+IDLE_TIMEOUT_S = 1800
+MAX_AUDIO_BYTES = 2_000_000
+MAX_UPLOAD_BYTES = 50_000_000
+
+
+def _set_winsize(fd: int, rows: int, cols: int) -> None:
+    rows = max(10, min(200, int(rows)))
+    cols = max(20, min(300, int(cols)))
+    winsize = struct.pack("HHHH", rows, cols, 0, 0)
+    try:
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, winsize)
+    except OSError:
+        pass
+
+
+def _safe_filename(name: str) -> str:
+    base = Path(name or "upload").name
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", base).strip("._")
+    return cleaned[:100] or "upload.bin"
+
+
+def _build_runtime_workflow(base_workflow: Path, voice_server: str,
+                            dest_dir: Path, custom_instructions: str = "") -> Path:
+    """Create a session-local workflow YAML pointing ovms_url at voice_server."""
+    raw = base_workflow.read_text(encoding="utf-8")
+    target = voice_server.rstrip("/") + "/v3"
+    updated = re.sub(
+        r"(ovms_url:\s*)(\S+)",
+        lambda m: m.group(1) + target,
+        raw,
+        count=1,
+    )
+    custom = (custom_instructions or "").strip()[:500]
+    if custom:
+        indented = " ".join(custom.splitlines())
+        updated = updated.rstrip() + f"\n    User custom instructions: {indented}\n"
+    out = dest_dir / "workflow-runtime.yml"
+    out.write_text(updated, encoding="utf-8")
+    return out
+
+
+class PtySession:
+    """One isolated OVAT TUI process running inside a Unix PTY."""
+
+    def __init__(self, sid: str, voice_server: str, bridge_base_url: str,
+                 base_workflow: Path, custom_instructions: str = "",
+                 cols: int = 100, rows: int = 32):
+        self.sid = sid
+        self.token = secrets.token_urlsafe(18)
+        self.voice_server = voice_server.rstrip("/")
+        self.bridge_base_url = bridge_base_url.rstrip("/")
+        self.base_workflow = base_workflow
+        self.custom_instructions = custom_instructions
+        self.created_at = time.monotonic()
+        self.last_active = self.created_at
+        self.tempdir = Path(tempfile.mkdtemp(prefix=f"sasayaku-pty-{sid[:8]}-"))
+        self.uploads_dir = self.tempdir / "uploads"
+        self.uploads_dir.mkdir(exist_ok=True)
+        self.pending_image: dict | None = None
+        self.ws: WebSocket | None = None
+        self.loop: asyncio.AbstractEventLoop | None = None
+        self.pid: int | None = None
+        self.master_fd: int | None = None
+        self._closed = False
+        self._start_pty(cols=cols, rows=rows)
+
+    def _start_pty(self, cols: int, rows: int) -> None:
+        wf = _build_runtime_workflow(
+            self.base_workflow, self.voice_server, self.tempdir,
+            self.custom_instructions,
+        )
+        # Strip SARVAM_API_KEY and any sensitive tokens from child environment!
+        env = {
+            k: v for k, v in os.environ.items()
+            if not any(s in k.upper() for s in ("SARVAM_API_KEY", "SECRET", "TOKEN", "PASSWORD"))
+        }
+        env.update({
+            "TERM": "xterm-256color",
+            "COLORTERM": "truecolor",
+            "LANG": "en_US.UTF-8",
+            "LC_ALL": "en_US.UTF-8",
+            "PYTHONUTF8": "1",
+            "SARVAM_VOICE_SERVER": self.voice_server,
+            "OVAT_WEB_AUDIO_URL": f"{self.bridge_base_url}/_bridge/{self.sid}",
+            "OVAT_WEB_AUDIO_TOKEN": self.token,
+            "PATH": f"{Path(sys.executable).parent}{os.pathsep}{env.get('PATH', '')}",
+        })
+        pid, master_fd = pty.fork()
+        if pid == 0:
+            try:
+                os.chdir(ROOT)
+                os.execvpe(
+                    sys.executable,
+                    [sys.executable, "-m", "sarvam_voice.tui", str(wf)],
+                    env,
+                )
+            except Exception as exc:
+                os.write(2, f"Failed to launch OVAT TUI: {exc}\n".encode())
+                os._exit(1)
+        self.pid = pid
+        self.master_fd = master_fd
+        _set_winsize(master_fd, rows, cols)
+        os.set_blocking(master_fd, False)
+
+    def write(self, data: bytes) -> None:
+        self.last_active = time.monotonic()
+        if self.master_fd is not None and not self._closed:
+            try:
+                os.write(self.master_fd, data)
+            except OSError:
+                pass
+
+    async def inject_spoken_line(self, text: str) -> None:
+        """Type transcribed speech into the live OVAT TUI prompt and submit."""
+        cleaned = " ".join(text.splitlines()).strip()
+        if not cleaned:
+            return
+        # Send as UTF-8 text (bracketed paste works cleanly in Textual Input/TextArea
+        # AND handles multi-word Hindi/Tamil/English strings without key-combo misfires).
+        self.write(b"\x1b[200~" + cleaned.encode("utf-8") + b"\x1b[201~")
+        await asyncio.sleep(0.08)
+        self.write(b"\r")
+
+    def resize(self, cols: int, rows: int) -> None:
+        self.last_active = time.monotonic()
+        if self.master_fd is not None and not self._closed:
+            _set_winsize(self.master_fd, rows, cols)
+            if self.pid:
+                try:
+                    os.kill(self.pid, signal.SIGWINCH)
+                except OSError:
+                    pass
+
+    async def send_ws(self, payload: dict) -> None:
+        ws = self.ws
+        if ws is None:
+            return
+        try:
+            await ws.send_json(payload)
+        except Exception:
+            pass
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        if self.loop and self.master_fd is not None:
+            try:
+                self.loop.remove_reader(self.master_fd)
+            except Exception:
+                pass
+        if self.master_fd is not None:
+            try:
+                os.close(self.master_fd)
+            except OSError:
+                pass
+            self.master_fd = None
+        if self.pid is not None:
+            try:
+                os.kill(self.pid, signal.SIGTERM)
+            except OSError:
+                pass
+            try:
+                os.waitpid(self.pid, os.WNOHANG)
+            except OSError:
+                pass
+            self.pid = None
+        shutil.rmtree(self.tempdir, ignore_errors=True)
+
+
+class SessionManager:
+    def __init__(self, voice_server: str, bridge_base_url: str,
+                 base_workflow: Path, max_sessions: int = MAX_SESSIONS):
+        self.voice_server = voice_server
+        self.bridge_base_url = bridge_base_url
+        self.base_workflow = base_workflow
+        self.max_sessions = max_sessions
+        self._sessions: dict[str, PtySession] = {}
+
+    def create(self, custom_instructions: str = "", cols: int = 100,
+               rows: int = 32) -> PtySession:
+        self.prune_idle()
+        while len(self._sessions) >= self.max_sessions:
+            oldest_id = min(self._sessions, key=lambda k: self._sessions[k].last_active)
+            self.remove(oldest_id)
+        sid = secrets.token_hex(12)
+        sess = PtySession(
+            sid, self.voice_server, self.bridge_base_url,
+            self.base_workflow, custom_instructions=custom_instructions,
+            cols=cols, rows=rows,
+        )
+        self._sessions[sid] = sess
+        return sess
+
+    def get(self, sid: str) -> PtySession | None:
+        return self._sessions.get(sid)
+
+    def remove(self, sid: str) -> None:
+        sess = self._sessions.pop(sid, None)
+        if sess is not None:
+            sess.close()
+
+    def prune_idle(self) -> None:
+        now_t = time.monotonic()
+        stale = [sid for sid, s in self._sessions.items()
+                 if s.ws is None and (now_t - s.last_active) > IDLE_TIMEOUT_S]
+        for sid in stale:
+            self.remove(sid)
+
+    def close_all(self) -> None:
+        for sid in list(self._sessions):
+            self.remove(sid)
+
+
+def _start_embedded_voice_server(port: int, forced_offline: bool = False) -> tuple[ThreadingHTTPServer, Ledger, ModeState, ReminderWatcher]:
+    """Start the internal sarvam_voice.server on 127.0.0.1:<port>."""
+    from sarvam_voice.agent import VoiceAgent
+    from sarvam_voice.gateway import Gateway
+
+    key = os.environ.get("SARVAM_API_KEY", "").strip()
+    if not key and not forced_offline:
+        sys.exit("No SARVAM_API_KEY set in environment.")
+    ledger = Ledger()
+    mode = ModeState(forced=forced_offline)
+    online_speech = SarvamSpeech(key, ledger) if key else None
+    speech = OfflineAwareSpeech(online_speech, mode)
+    gate = Gateway(key, ledger, script=speech.script
+                   if (online_speech and early_voice()) else None,
+                   mode=mode)
+
+    def get_local_llm():
+        with gate._lock:
+            if gate._local is None:
+                gate._local = gate._load_local()
+            return gate._local
+
+    bill_extractor = BillExtractor(key, ledger) if key else None
+    translator = Translator(key, ledger) if key else None
+    books = BookLibrary()
+    vision = VisionExplainer(key, ledger) if key else None
+
+    # Allow internal requests targeting this embedded port
+    server_mod.LOCAL_HOSTS.add(f"127.0.0.1:{port}")
+    server_mod.LOCAL_HOSTS.add(f"localhost:{port}")
+
+    os.environ["SARVAM_VOICE_SERVER"] = f"http://127.0.0.1:{port}"
+    wf_path = ROOT / "workflow-pro.yml"
+    runtime_wf = _build_runtime_workflow(
+        wf_path, f"http://127.0.0.1:{port}",
+        Path(tempfile.mkdtemp(prefix="sasayaku-classic-")),
+    )
+    voice = VoiceAgent(
+        speech, ledger, workflow=runtime_wf,
+        mode=mode, get_local_llm=get_local_llm,
+        extra_env={"SARVAM_VOICE_SERVER": f"http://127.0.0.1:{port}"},
+    )
+    bus = VoiceEventBus(speech)
+    swarm = server_mod._build_swarm(voice, books, bus)
+    watcher = ReminderWatcher(voice.store, bus, interval_s=5.0)
+    watcher.start()
+
+    handler = server_mod.make_handler(
+        voice, gate, mode=mode,
+        bill_extractor=bill_extractor, translator=translator,
+        books=books, vision=vision, bus=bus, swarm=swarm,
+    )
+    httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd, ledger, mode, watcher
+
+
+def create_app(voice_server: str, bridge_base_url: str,
+               base_workflow: Path, ledger: Ledger,
+               daily_cap_inr: float = DEFAULT_DAILY_CAP,
+               local_available: bool = False) -> tuple[Starlette, SessionManager]:
+    sessions = SessionManager(voice_server, bridge_base_url, base_workflow)
+    http_client = httpx.AsyncClient(
+        base_url=voice_server.rstrip("/"),
+        headers={"X-Voice-Agent": "1"},
+        timeout=120.0,
+    )
+
+    def _spent_today() -> float:
+        prefix = datetime.now(IST).strftime("%Y-%m-%d")
+        return sum(e["inr"] for e in ledger.entries()
+                   if str(e.get("at", "")).startswith(prefix))
+
+    def _check_daily_cap(reserve: float = 0.5) -> str | None:
+        try:
+            ledger.check(reserve)
+        except Exception as exc:
+            return str(exc)
+        if _spent_today() + reserve > daily_cap_inr:
+            return "Today's demo budget has been reached."
+        return None
+
+    def _same_origin(req: Request) -> bool:
+        if req.headers.get("X-Voice-Agent") != "1":
+            return False
+        origin = req.headers.get("Origin")
+        host = req.headers.get("Host")
+        if origin and host:
+            if urlparse(origin).netloc != host:
+                return False
+        return True
+
+    def _sec_headers(resp: Response) -> Response:
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["X-Frame-Options"] = "DENY"
+        resp.headers["Referrer-Policy"] = "no-referrer"
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+    async def index_page(req: Request) -> Response:
+        return _sec_headers(FileResponse(TERMINAL_PAGE, media_type="text/html; charset=utf-8"))
+
+    async def classic_page(req: Request) -> Response:
+        return _sec_headers(FileResponse(CLASSIC_PAGE, media_type="text/html; charset=utf-8"))
+
+    async def vendor_asset(req: Request) -> Response:
+        name = req.path_params["name"]
+        if name not in ("xterm.js", "xterm.css", "addon-fit.js"):
+            return JSONResponse({"message": "Not found"}, status_code=404)
+        ctype = "text/css; charset=utf-8" if name.endswith(".css") else "application/javascript; charset=utf-8"
+        return FileResponse(VENDOR_DIR / name, media_type=ctype)
+
+    async def ws_terminal(ws: WebSocket) -> None:
+        await ws.accept()
+        cols = int(ws.query_params.get("cols", 100))
+        rows = int(ws.query_params.get("rows", 32))
+        custom = ws.query_params.get("custom", "")[:500]
+        sess = sessions.create(custom_instructions=custom, cols=cols, rows=rows)
+        sess.ws = ws
+        loop = asyncio.get_running_loop()
+        sess.loop = loop
+
+        await ws.send_json({"type": "session", "sid": sess.sid})
+
+        out_queue: asyncio.Queue[bytes | None] = asyncio.Queue()
+
+        def _on_pty_readable() -> None:
+            if sess.master_fd is None:
+                return
+            try:
+                data = os.read(sess.master_fd, 8192)
+                if not data:
+                    out_queue.put_nowait(None)
+                else:
+                    out_queue.put_nowait(data)
+            except BlockingIOError:
+                pass
+            except OSError:
+                out_queue.put_nowait(None)
+
+        loop.add_reader(sess.master_fd, _on_pty_readable)
+
+        async def _pump_out() -> None:
+            try:
+                while True:
+                    chunk = await out_queue.get()
+                    if chunk is None:
+                        await ws.send_json({"type": "exit"})
+                        break
+                    await ws.send_json({
+                        "type": "out",
+                        "data": chunk.decode("utf-8", errors="replace"),
+                    })
+            except Exception:
+                pass
+
+        pump_task = asyncio.create_task(_pump_out())
+        try:
+            while True:
+                msg = await ws.receive_json()
+                kind = msg.get("type")
+                if kind == "in":
+                    sess.write(str(msg.get("data", "")).encode("utf-8"))
+                elif kind == "resize":
+                    sess.resize(msg.get("cols", 100), msg.get("rows", 32))
+                elif kind == "ping":
+                    await ws.send_json({"type": "pong"})
+        except (WebSocketDisconnect, Exception):
+            pass
+        finally:
+            pump_task.cancel()
+            sessions.remove(sess.sid)
+
+    # --- Internal Audio Bridge (called only by localhost sarvam_voice.tui) ---
+    async def _verify_bridge(req: Request) -> PtySession | None:
+        client_host = req.client.host if req.client else ""
+        if client_host not in ("127.0.0.1", "::1", "localhost"):
+            return None
+        sess = sessions.get(req.path_params["sid"])
+        if sess is None or req.headers.get("X-Bridge-Token") != sess.token:
+            return None
+        return sess
+
+    async def bridge_speak(req: Request) -> Response:
+        sess = await _verify_bridge(req)
+        if sess is None:
+            return JSONResponse({"message": "Forbidden"}, status_code=403)
+        wav = await req.body()
+        if wav:
+            await sess.send_ws({
+                "type": "audio_wav",
+                "wav": base64.b64encode(wav).decode("ascii"),
+            })
+        return JSONResponse({"ok": True})
+
+    async def bridge_speak_local(req: Request) -> Response:
+        sess = await _verify_bridge(req)
+        if sess is None:
+            return JSONResponse({"message": "Forbidden"}, status_code=403)
+        body = await req.json()
+        await sess.send_ws({
+            "type": "audio_local",
+            "text": body.get("text", ""),
+            "language": body.get("language", "en-IN"),
+        })
+        return JSONResponse({"ok": True})
+
+    async def bridge_stop(req: Request) -> Response:
+        sess = await _verify_bridge(req)
+        if sess is None:
+            return JSONResponse({"message": "Forbidden"}, status_code=403)
+        await sess.send_ws({"type": "audio_stop"})
+        return JSONResponse({"ok": True})
+
+    async def bridge_mic_toggle(req: Request) -> Response:
+        sess = await _verify_bridge(req)
+        if sess is None:
+            return JSONResponse({"message": "Forbidden"}, status_code=403)
+        body = await req.json()
+        await sess.send_ws({"type": "mic_toggle", "action": body.get("action", "toggle")})
+        return JSONResponse({"ok": True})
+
+    # --- Browser Voice & Upload Endpoints for the OVAT Terminal ---
+    async def api_tui_listen(req: Request) -> Response:
+        if not _same_origin(req):
+            return JSONResponse({"message": "Not allowed"}, status_code=403)
+        sid = req.headers.get("X-Session-Id", "").strip()
+        sess = sessions.get(sid)
+        if sess is None:
+            return JSONResponse({"message": "Terminal session not connected."}, status_code=400)
+        err = _check_daily_cap(0.5)
+        if err:
+            return JSONResponse({"message": err}, status_code=429)
+        wav = await req.body()
+        if not 0 < len(wav) <= MAX_AUDIO_BYTES:
+            return JSONResponse({"message": "Recording too long or empty."}, status_code=413)
+        try:
+            r = await http_client.post("/api/listen", content=wav)
+        except httpx.HTTPError:
+            return JSONResponse({"message": "Voice server unreachable."}, status_code=503)
+        if r.status_code != 200:
+            return JSONResponse(r.json() if r.content else {"message": "STT failed."}, status_code=r.status_code)
+        heard = r.json()
+        text = (heard.get("text") or "").strip()
+        if not text:
+            return JSONResponse({"text": "", "language": heard.get("language"), "injected": False})
+        # If an image was uploaded right before speaking, instruct OVAT to inspect it!
+        prompt = text
+        attached_name = None
+        if sess.pending_image:
+            img = sess.pending_image
+            sess.pending_image = None
+            attached_name = img["name"]
+            prompt = (
+                f"{text} [Attached image file: {img['path']} — call "
+                f"explain_image_file on this path to answer, or read_bill if it is a bill]"
+            )
+        await sess.inject_spoken_line(prompt)
+        return JSONResponse({
+            "text": text,
+            "language": heard.get("language"),
+            "engine": heard.get("engine", "saaras"),
+            "attached": attached_name,
+            "injected": True,
+        })
+
+    async def api_tui_upload(req: Request) -> Response:
+        if not _same_origin(req):
+            return JSONResponse({"message": "Not allowed"}, status_code=403)
+        sid = req.headers.get("X-Session-Id", "").strip()
+        sess = sessions.get(sid)
+        if sess is None:
+            return JSONResponse({"message": "Terminal session not connected."}, status_code=400)
+        data = await req.body()
+        if not 0 < len(data) <= MAX_UPLOAD_BYTES:
+            return JSONResponse({"message": "File must be under 50 MB."}, status_code=413)
+        filename = req.headers.get("X-Upload-Filename", "upload")
+        mime = (req.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        suffix = Path(filename).suffix.lower()
+
+        if suffix in (".pdf", ".txt", ".md", ".markdown", ".rst") or mime == "application/pdf":
+            r = await http_client.post(
+                "/api/books",
+                content=data,
+                headers={"X-Book-Filename": filename},
+            )
+            if r.status_code != 200:
+                return JSONResponse(r.json() if r.content else {"message": "Book upload failed."}, status_code=r.status_code)
+            info = r.json()
+            return JSONResponse({"kind": "book", **info})
+
+        if mime.startswith("image/") or suffix in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".heic", ".bmp"):
+            if len(data) > 10_000_000:
+                return JSONResponse({"message": "Image must be under 10 MB."}, status_code=413)
+            safe = _safe_filename(filename)
+            dest = sess.uploads_dir / safe
+            dest.write_bytes(data)
+            sess.pending_image = {"path": str(dest), "name": filename, "mime": mime or "image/png"}
+            return JSONResponse({"kind": "image", "filename": filename, "size": len(data)})
+
+        return JSONResponse(
+            {"message": f"Unsupported file type: {filename}. Upload a PDF, text book, or image."},
+            status_code=400,
+        )
+
+    async def api_tui_upload_clear(req: Request) -> Response:
+        if not _same_origin(req):
+            return JSONResponse({"message": "Not allowed"}, status_code=403)
+        sess = sessions.get(req.headers.get("X-Session-Id", "").strip())
+        if sess:
+            sess.pending_image = None
+        return JSONResponse({"ok": True})
+
+    async def api_status(req: Request) -> Response:
+        try:
+            r = await http_client.get("/api/status")
+            data = r.json()
+        except Exception:
+            data = {"model": "sarvam-105b", "mode": "online"}
+        data["spent"] = round(_spent_today(), 2)
+        data["cap"] = daily_cap_inr
+        data["local_available"] = local_available
+        data["web_tui"] = True
+        return _sec_headers(JSONResponse(data))
+
+    async def api_proxy(req: Request) -> Response:
+        """Proxy safe endpoints for Scan Bill and the backup /classic UI."""
+        path = req.url.path
+        if req.method != "GET" and not _same_origin(req):
+            return JSONResponse({"message": "Not allowed"}, status_code=403)
+        if path in ("/api/bill", "/api/turn", "/api/vision"):
+            err = _check_daily_cap(1.0 if path == "/api/bill" else 0.5)
+            if err:
+                return JSONResponse({"message": err}, status_code=429)
+        fwd_headers = {"X-Voice-Agent": "1"}
+        for h in ("Content-Type", "X-Bill-Filename", "X-Bill-Language",
+                  "X-Upload-Filename", "X-Book-Filename", "X-Vision-Question",
+                  "X-Custom-Instructions-B64"):
+            if h in req.headers:
+                fwd_headers[h] = req.headers[h]
+        body = await req.body()
+        r = await http_client.request(req.method, path, content=body, headers=fwd_headers)
+        return _sec_headers(Response(
+            content=r.content,
+            status_code=r.status_code,
+            media_type=r.headers.get("content-type", "application/json"),
+        ))
+
+    routes = [
+        Route("/", index_page),
+        Route("/classic", classic_page),
+        Route("/static/vendor/{name:str}", vendor_asset),
+        WebSocketRoute("/ws/term", ws_terminal),
+        Route("/_bridge/{sid:str}/speak", bridge_speak, methods=["POST"]),
+        Route("/_bridge/{sid:str}/speak_local", bridge_speak_local, methods=["POST"]),
+        Route("/_bridge/{sid:str}/stop", bridge_stop, methods=["POST"]),
+        Route("/_bridge/{sid:str}/mic_toggle", bridge_mic_toggle, methods=["POST"]),
+        Route("/api/tui/listen", api_tui_listen, methods=["POST"]),
+        Route("/api/tui/upload", api_tui_upload, methods=["POST"]),
+        Route("/api/tui/upload/clear", api_tui_upload_clear, methods=["POST"]),
+        Route("/api/status", api_status, methods=["GET"]),
+        Route("/api/mode", api_proxy, methods=["POST"]),
+        Route("/api/bill", api_proxy, methods=["POST"]),
+        Route("/api/bill/confirm", api_proxy, methods=["POST"]),
+        Route("/api/tasks", api_proxy, methods=["GET"]),
+        Route("/api/books", api_proxy, methods=["GET", "POST"]),
+        Route("/api/todos", api_proxy, methods=["POST"]),
+        Route("/api/todos/{tid:int}/edit", api_proxy, methods=["POST"]),
+        Route("/api/todos/{tid:int}/delete", api_proxy, methods=["POST"]),
+        Route("/api/done/{tid:int}", api_proxy, methods=["POST"]),
+        Route("/api/remind/{rid:int}", api_proxy, methods=["POST"]),
+        Route("/api/turn", api_proxy, methods=["POST"]),
+        Route("/api/reset", api_proxy, methods=["POST"]),
+        Route("/api/upload", api_proxy, methods=["POST"]),
+        Route("/api/upload/clear", api_proxy, methods=["POST"]),
+    ]
+
+    @asynccontextmanager
+    async def _lifespan(_app):
+        try:
+            yield
+        finally:
+            sessions.close_all()
+            await http_client.aclose()
+
+    app = Starlette(routes=routes, lifespan=_lifespan)
+    return app, sessions
+
+
+def main() -> None:
+    load_dotenv(ROOT / ".env")
+    host = os.environ.get("WEB_TUI_HOST", "127.0.0.1")
+    port = int(os.environ.get("WEB_TUI_PORT", os.environ.get("DEMO_PORT", DEFAULT_PORT)))
+    daily_cap = float(os.environ.get("DEMO_DAILY_CAP_INR", DEFAULT_DAILY_CAP))
+    external_server = os.environ.get("SARVAM_VOICE_SERVER", "").strip()
+    wf_env = os.environ.get("WEB_TUI_WORKFLOW", "").strip()
+    base_workflow = Path(wf_env) if wf_env else (ROOT / "workflow-pro.yml")
+
+    embedded_httpd = None
+    watcher = None
+    if external_server:
+        voice_server = external_server
+        ledger = Ledger()
+        local_available = True
+    else:
+        voice_port = int(os.environ.get("WEB_TUI_VOICE_PORT", DEFAULT_INTERNAL_VOICE_PORT))
+        embedded_httpd, ledger, _, watcher = _start_embedded_voice_server(
+            voice_port, forced_offline=is_offline_forced(sys.argv[1:]),
+        )
+        voice_server = f"http://127.0.0.1:{voice_port}"
+        local_available = False
+
+    bridge_base = f"http://127.0.0.1:{port}"
+    app, sessions = create_app(
+        voice_server=voice_server,
+        bridge_base_url=bridge_base,
+        base_workflow=base_workflow,
+        ledger=ledger,
+        daily_cap_inr=daily_cap,
+        local_available=local_available,
+    )
+    print(
+        f"Sasayaku OVAT Browser Terminal ready on http://{host}:{port} "
+        f"(voice server: {voice_server}, daily cap Rs {daily_cap:.0f})",
+        flush=True,
+    )
+    try:
+        uvicorn.run(app, host=host, port=port, log_level="warning")
+    finally:
+        sessions.close_all()
+        if watcher is not None:
+            watcher.stop()
+        if embedded_httpd is not None:
+            embedded_httpd.shutdown()
+
+
+if __name__ == "__main__":
+    main()

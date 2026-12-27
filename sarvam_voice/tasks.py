@@ -58,6 +58,16 @@ class TaskStore:
         return self._write("UPDATE todos SET done = ? WHERE id = ?",
                            int(done), todo_id).rowcount == 1
 
+    def edit_todo(self, todo_id: int, text: str) -> bool:
+        text = text.strip()
+        if not text:
+            return False
+        return self._write("UPDATE todos SET text = ? WHERE id = ?",
+                           text, todo_id).rowcount == 1
+
+    def delete_todo(self, todo_id: int) -> bool:
+        return self._write("DELETE FROM todos WHERE id = ?", todo_id).rowcount == 1
+
     def todos(self) -> list[dict]:
         return self._all("SELECT * FROM todos ORDER BY done, id")
 

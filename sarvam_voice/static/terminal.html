@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Sasayaku · OVAT Terminal</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/vendor/xterm.css">
+<style>
+  :root {
+    --bg: #0c100f;
+    --panel: #141a18;
+    --surface: #1b2320;
+    --line: #28332f;
+    --ink: #edf3f0;
+    --soft: #8fa098;
+    --go: #2db483;
+    --go-ink: #071912;
+    --rec: #ef5b47;
+    --warn: #e5a93c;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100dvh;
+    width: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", "Noto Sans Devanagari", sans-serif;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    padding-top: max(8px, env(safe-area-inset-top));
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  h1 {
+    font-size: 16px;
+    font-weight: 700;
+    margin: 0;
+    letter-spacing: -0.01em;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--go);
+    display: inline-block;
+  }
+  .dot.rec { background: var(--rec); box-shadow: 0 0 8px var(--rec); }
+  .dot.off { background: var(--warn); }
+  #status-pill {
+    font-size: 12px;
+    color: var(--soft);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 2px 9px;
+    white-space: nowrap;
+    max-width: 45vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .spacer { flex: 1; min-width: 4px; }
+  .hdr-btn {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    border-radius: 999px;
+    padding: 5px 11px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    touch-action: manipulation;
+    white-space: nowrap;
+  }
+  .hdr-btn:hover { border-color: var(--go); }
+  .hdr-btn.active { border-color: var(--warn); color: var(--warn); }
+  #new-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    line-height: 1;
+  }
+  #custom-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    flex-shrink: 0;
+  }
+  #custom-input {
+    flex: 1;
+    min-width: 0;
+    background: var(--bg);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 5px 10px;
+    font: inherit;
+    font-size: 13px;
+  }
+  #custom-input::placeholder { color: var(--soft); }
+  #custom-apply {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+  #term-wrap {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    background: var(--bg);
+    padding: 4px 6px;
+    overflow: hidden;
+  }
+  #terminal {
+    width: 100%;
+    height: 100%;
+  }
+  #banner {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 6px 12px;
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+  #banner.show { display: flex; }
+  .pill-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--panel);
+    border: 1px solid var(--go);
+    color: var(--ink);
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 12px;
+  }
+  .pill-tag button {
+    background: none;
+    border: 0;
+    color: var(--soft);
+    cursor: pointer;
+    font-size: 14px;
+    padding: 0 2px;
+  }
+  .confirm-btn {
+    background: var(--go);
+    color: var(--go-ink);
+    border: 0;
+    border-radius: 999px;
+    padding: 5px 12px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  #mobile-keys {
+    display: flex;
+    gap: 6px;
+    padding: 6px 10px 2px;
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+    overflow-x: auto;
+    flex-shrink: 0;
+    -webkit-overflow-scrolling: touch;
+  }
+  .mkey {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--soft);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font: 600 12px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+    cursor: pointer;
+    white-space: nowrap;
+    touch-action: manipulation;
+  }
+  .mkey:active { background: var(--line); color: var(--ink); }
+  footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+    background: var(--panel);
+    flex-shrink: 0;
+  }
+  .act-btn {
+    border-radius: 999px;
+    padding: 11px 16px;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: transform 0.08s ease, background 0.15s ease;
+  }
+  .act-btn:active { transform: scale(0.97); }
+  .act-btn:disabled { opacity: 0.45; cursor: default; }
+  #speak-btn {
+    flex: 2;
+    border: 0;
+    background: var(--go);
+    color: var(--go-ink);
+  }
+  #speak-btn.live {
+    background: var(--rec);
+    color: #fff;
+  }
+  #upload-btn, #scan-btn {
+    flex: 1;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line);
+  }
+  #upload-btn:hover, #scan-btn:hover { border-color: var(--go); }
+  #vu {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.35;
+    transition: transform 0.08s ease, opacity 0.08s ease;
+  }
+  @media (min-width: 760px) {
+    #mobile-keys { display: none; }
+    footer { max-width: 900px; width: 100%; margin: 0 auto; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1><span id="dot" class="dot"></span>Sasayaku</h1>
+  <span id="status-pill">Connecting to OVAT…</span>
+  <span class="spacer"></span>
+  <button id="private-btn" class="hdr-btn" type="button" title="Run privately on local AI PC (Sarvam-30B + Whisper)">Private Local</button>
+  <a class="hdr-btn" href="/classic" title="Open classic chat view">Classic</a>
+  <button id="new-btn" class="hdr-btn" type="button" title="New OVAT session" aria-label="New conversation">+</button>
+</header>
+
+<div id="custom-bar">
+  <input id="custom-input" type="text" maxlength="500"
+         placeholder="Custom instructions (e.g. Answer like an MBBS tutor in Hinglish with page numbers)…">
+  <button id="custom-apply" class="hdr-btn" type="button">Apply</button>
+</div>
+
+<div id="term-wrap">
+  <div id="terminal"></div>
+</div>
+
+<div id="banner" aria-live="polite"></div>
+
+<div id="mobile-keys" aria-label="Terminal quick keys">
+  <button class="mkey" data-key="&#13;">Enter</button>
+  <button class="mkey" data-key="&#27;">Esc</button>
+  <button class="mkey" data-key="&#27;[A">↑</button>
+  <button class="mkey" data-key="&#27;[B">↓</button>
+  <button class="mkey" data-key="&#9;">Tab</button>
+  <button class="mkey" data-key="&#3;">Ctrl+C</button>
+  <button class="mkey" id="focus-kb">Keyboard</button>
+</div>
+
+<footer>
+  <button id="speak-btn" class="act-btn" type="button">
+    <span id="vu"></span><span id="speak-label">Speak</span>
+  </button>
+  <button id="upload-btn" class="act-btn" type="button">Upload</button>
+  <input id="upload-input" type="file" accept=".pdf,.txt,.md,image/*" hidden>
+  <button id="scan-btn" class="act-btn" type="button">Scan</button>
+  <input id="scan-input" type="file" accept="image/*,.pdf" hidden>
+</footer>
+
+<audio id="voice-player" playsinline preload="auto"></audio>
+
+<script src="/static/vendor/xterm.js"></script>
+<script src="/static/vendor/addon-fit.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const HEADERS = { "X-Voice-Agent": "1" };
+const RATE = 16000;
+const CUSTOM_KEY = "sasayaku_custom_instructions";
+
+// Restore persisted custom instructions
+$("custom-input").value = localStorage.getItem(CUSTOM_KEY) || "";
+
+// --- Single primed <audio> element for reliable mobile Safari/Chrome playback ---
+const audioEl = $("voice-player");
+let audioUnlocked = false;
+const SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+
+function unlockAudio() {
+  if (audioUnlocked) return;
+  audioUnlocked = true;
+  audioEl.src = SILENT_WAV;
+  audioEl.play().then(() => { audioEl.pause(); audioEl.currentTime = 0; }).catch(() => {});
+}
+
+function stopPlayback() {
+  try { audioEl.pause(); audioEl.currentTime = 0; } catch {}
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
+function playWavBase64(b64) {
+  stopPlayback();
+  setStatus("Speaking…", "go");
+  audioEl.src = "data:audio/wav;base64," + b64;
+  audioEl.onended = () => setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
+  audioEl.onerror = () => setStatus("OVAT Ready");
+  audioEl.play().catch(err => {
+    if (err?.name === "NotAllowedError") {
+      showBanner("Tap Speak once to enable audio playback on this device.");
+    }
+  });
+}
+
+function speakLocal(text, lang) {
+  stopPlayback();
+  if (!("speechSynthesis" in window) || !text) return;
+  setStatus("Speaking locally…", "off");
+  const u = new SpeechSynthesisUtterance(text);
+  if (lang) u.lang = lang;
+  u.onend = () => setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
+  speechSynthesis.speak(u);
+}
+
+// --- Status & Banner helpers ---
+function setStatus(text, state = "go") {
+  $("status-pill").textContent = text;
+  const dot = $("dot");
+  dot.className = "dot" + (state === "rec" ? " rec" : state === "off" ? " off" : "");
+}
+
+let bannerTimer = null;
+function showBanner(content, { persist = false } = {}) {
+  clearTimeout(bannerTimer);
+  const el = $("banner");
+  el.replaceChildren();
+  if (typeof content === "string") el.textContent = content;
+  else el.append(content);
+  el.classList.add("show");
+  if (!persist) {
+    bannerTimer = setTimeout(() => {
+      if (!attachedImage) el.classList.remove("show");
+    }, 6500);
+  }
+}
+
+let attachedImage = null;
+function showAttachedImage(filename) {
+  attachedImage = filename;
+  const wrap = document.createElement("span");
+  wrap.className = "pill-tag";
+  wrap.append(`Image ready: ${filename} — speak your question `);
+  const x = document.createElement("button");
+  x.type = "button";
+  x.textContent = "×";
+  x.title = "Remove attached image";
+  x.onclick = async () => {
+    attachedImage = null;
+    $("banner").classList.remove("show");
+    if (sessionId) {
+      await fetch("/api/tui/upload/clear", {
+        method: "POST",
+        headers: { ...HEADERS, "X-Session-Id": sessionId },
+      }).catch(() => {});
+    }
+  };
+  wrap.append(x);
+  showBanner(wrap, { persist: true });
+}
+
+// --- xterm.js Terminal + WebSocket PTY ---
+const isMobile = window.matchMedia("(max-width: 760px)").matches;
+const term = new Terminal({
+  cursorBlink: true,
+  fontSize: isMobile ? 12 : 14,
+  fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Devanagari", monospace',
+  scrollback: 2000,
+  theme: {
+    background: "#0c100f",
+    foreground: "#edf3f0",
+    cursor: "#2db483",
+    selectionBackground: "#214637",
+    black: "#18201d",
+    green: "#2db483",
+    brightGreen: "#4ad6a1",
+    cyan: "#4ecdc4",
+    yellow: "#e5a93c",
+    red: "#ef5b47",
+  },
+});
+const fitAddon = new FitAddon.FitAddon();
+term.loadAddon(fitAddon);
+term.open($("terminal"));
+fitAddon.fit();
+
+// Intercept Ctrl+R inside terminal so it triggers the browser mic instead of reloading the page
+term.attachCustomKeyEventHandler(ev => {
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "r" && ev.type === "keydown") {
+    ev.preventDefault();
+    toggleVoice();
+    return false;
+  }
+  return true;
+});
+
+let ws = null;
+let sessionId = null;
+
+function sendWs(obj) {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(obj));
+  }
+}
+
+function connectTerminal() {
+  if (ws) { try { ws.close(); } catch {} }
+  term.reset();
+  sessionId = null;
+  setStatus("Starting OVAT…");
+  fitAddon.fit();
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const custom = ($("custom-input").value || "").trim();
+  const qs = new URLSearchParams({
+    cols: String(term.cols || 80),
+    rows: String(term.rows || 28),
+    custom,
+  });
+  ws = new WebSocket(`${proto}//${location.host}/ws/term?${qs}`);
+
+  ws.onopen = () => {
+    setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
+    sendWs({ type: "resize", cols: term.cols, rows: term.rows });
+  };
+  ws.onmessage = ev => {
+    let msg;
+    try { msg = JSON.parse(ev.data); } catch { return; }
+    if (msg.type === "session") {
+      sessionId = msg.sid;
+    } else if (msg.type === "out") {
+      term.write(msg.data);
+    } else if (msg.type === "audio_wav") {
+      playWavBase64(msg.wav);
+    } else if (msg.type === "audio_local") {
+      speakLocal(msg.text, msg.language);
+    } else if (msg.type === "audio_stop") {
+      stopPlayback();
+    } else if (msg.type === "mic_toggle") {
+      toggleVoice();
+    } else if (msg.type === "exit") {
+      term.writeln("\r\n\x1b[33m[OVAT session ended. Tap + to start a new session.]\x1b[0m");
+      setStatus("Disconnected", "off");
+    }
+  };
+  ws.onclose = () => {
+    setStatus("Disconnected", "off");
+  };
+}
+
+term.onData(data => sendWs({ type: "in", data }));
+
+let resizeTimer = null;
+function scheduleFit() {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    fitAddon.fit();
+    sendWs({ type: "resize", cols: term.cols, rows: term.rows });
+  }, 120);
+}
+window.addEventListener("resize", scheduleFit);
+if (window.visualViewport) window.visualViewport.addEventListener("resize", scheduleFit);
+
+// Mobile quick keys
+document.querySelectorAll(".mkey[data-key]").forEach(btn => {
+  btn.onclick = () => {
+    sendWs({ type: "in", data: btn.dataset.key });
+    term.focus();
+  };
+});
+$("focus-kb").onclick = () => term.focus();
+
+// Custom instructions apply
+$("custom-apply").onclick = () => {
+  localStorage.setItem(CUSTOM_KEY, $("custom-input").value.trim());
+  connectTerminal();
+  showBanner("Applied custom instructions to a fresh OVAT session.");
+};
+$("new-btn").onclick = () => {
+  stopPlayback();
+  attachedImage = null;
+  $("banner").classList.remove("show");
+  connectTerminal();
+};
+
+// --- WAV encoder (handles iOS audio/mp4 and Chrome audio/webm -> 16 kHz mono WAV) ---
+async function toWav(blob) {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx();
+  const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+  await ctx.close();
+  const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * RATE)), RATE);
+  const src = offline.createBufferSource();
+  src.buffer = decoded;
+  src.connect(offline.destination);
+  src.start();
+  const samples = (await offline.startRendering()).getChannelData(0);
+  const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
+  const put = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  put(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); put(8, "WAVEfmt ");
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, RATE, true); view.setUint32(28, RATE * 2, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  put(36, "data"); view.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) {
+    view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, samples[i])) * 32767, true);
+  }
+  return new Blob([view], { type: "audio/wav" });
+}
+
+// --- Always-on Full-Duplex Voice (VAD + Instant Barge-In) ---
+let duplexOn = false, busy = false;
+let micStream = null, vadCtx = null, vadTimer = null;
+let rec = null, recChunks = [], vadSpeaking = false, silenceSince = 0, speechStart = 0;
+
+async function sendAudioToOvat(blob) {
+  if (!sessionId || busy) return;
+  busy = true;
+  setStatus("Transcribing…", "rec");
+  try {
+    const wav = await toWav(blob);
+    const res = await fetch("/api/tui/listen", {
+      method: "POST",
+      headers: { ...HEADERS, "X-Session-Id": sessionId, "Content-Type": "audio/wav" },
+      body: wav,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || "Could not transcribe speech.");
+    if (data.text) {
+      if (data.attached) {
+        attachedImage = null;
+        $("banner").classList.remove("show");
+      }
+      showBanner(`Heard (${data.language || "auto"}): "${data.text}"`);
+      setStatus("OVAT thinking…", "go");
+    } else {
+      setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
+    }
+  } catch (err) {
+    showBanner("Error: " + (err.message || "Voice request failed."));
+    setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
+  }
+  busy = false;
+}
+
+function stopVoice() {
+  duplexOn = false;
+  vadSpeaking = false;
+  clearInterval(vadTimer);
+  if (rec?.state === "recording") { try { rec.stop(); } catch {} }
+  micStream?.getTracks().forEach(t => t.stop());
+  vadCtx?.close().catch(() => {});
+  micStream = vadCtx = rec = null;
+  $("speak-btn").classList.remove("live");
+  $("speak-label").textContent = "Speak";
+  $("vu").style.transform = "scale(1)";
+  $("vu").style.opacity = "0.35";
+  setStatus("OVAT Ready");
+}
+
+async function startVoice() {
+  unlockAudio();
+  stopPlayback();
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+  } catch {
+    showBanner("Microphone permission is needed. Allow microphone access and tap Speak again.");
+    return;
+  }
+  duplexOn = true;
+  $("speak-btn").classList.add("live");
+  $("speak-label").textContent = "Listening · Tap to stop";
+  setStatus("Full-Duplex · Listening", "rec");
+
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  vadCtx = new Ctx();
+  const src = vadCtx.createMediaStreamSource(micStream);
+  const analyser = vadCtx.createAnalyser();
+  analyser.fftSize = 1024;
+  src.connect(analyser);
+  const buf = new Float32Array(analyser.fftSize);
+  const IDLE_THRESH = 0.020, BARGE_IN_THRESH = 0.065, SILENCE_MS = 1150, MAX_UTT_MS = 25000;
+
+  vadTimer = setInterval(() => {
+    if (!duplexOn) return;
+    analyser.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+    const rms = Math.sqrt(sum / buf.length);
+    const agentSpeaking = !audioEl.paused && !audioEl.ended;
+    const thresh = agentSpeaking ? BARGE_IN_THRESH : IDLE_THRESH;
+    const scale = 1 + Math.min(1.4, rms * 18);
+    $("vu").style.transform = `scale(${scale.toFixed(2)})`;
+    $("vu").style.opacity = rms > thresh ? "1" : "0.45";
+
+    const nowMs = performance.now();
+    if (rms > thresh) {
+      silenceSince = 0;
+      if (!vadSpeaking && !busy) {
+        // Instant barge-in: stop OVAT speech the moment the user talks
+        stopPlayback();
+        vadSpeaking = true;
+        speechStart = nowMs;
+        recChunks = [];
+        rec = new MediaRecorder(micStream);
+        rec.ondataavailable = ev => { if (ev.data.size) recChunks.push(ev.data); };
+        rec.onstop = () => {
+          const blob = new Blob(recChunks, { type: rec.mimeType || "audio/webm" });
+          recChunks = [];
+          if (blob.size > 1400 && !busy) sendAudioToOvat(blob);
+        };
+        rec.start();
+        setStatus("Hearing you…", "rec");
+      }
+    } else if (vadSpeaking) {
+      if (!silenceSince) silenceSince = nowMs;
+      else if (nowMs - silenceSince >= SILENCE_MS || nowMs - speechStart >= MAX_UTT_MS) {
+        vadSpeaking = false;
+        silenceSince = 0;
+        if (rec?.state === "recording") rec.stop();
+      }
+    }
+  }, 75);
+}
+
+function toggleVoice() {
+  if (duplexOn) {
+    // If mid-sentence, flush immediately instead of discarding!
+    if (vadSpeaking && rec?.state === "recording") {
+      vadSpeaking = false;
+      rec.stop();
+    }
+    stopVoice();
+  } else {
+    startVoice();
+  }
+}
+$("speak-btn").onclick = toggleVoice;
+
+// --- Unified Upload (PDF/text book OR image/photo/diagram) ---
+$("upload-btn").onclick = () => { unlockAudio(); $("upload-input").click(); };
+$("upload-input").onchange = async ev => {
+  const file = ev.target.files?.[0];
+  ev.target.value = "";
+  if (!file || !sessionId) return;
+  setStatus(`Uploading ${file.name}…`);
+  try {
+    const res = await fetch("/api/tui/upload", {
+      method: "POST",
+      headers: {
+        ...HEADERS,
+        "X-Session-Id": sessionId,
+        "X-Upload-Filename": file.name,
+        "Content-Type": file.type || "application/octet-stream",
+      },
+      body: await file.arrayBuffer(),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || "Upload failed.");
+    if (data.kind === "book") {
+      showBanner(`Indexed "${data.title}" (${data.pages_total} pages). Ask OVAT any question by voice!`);
+    } else {
+      showAttachedImage(data.filename || file.name);
+    }
+  } catch (err) {
+    showBanner("Upload error: " + (err.message || "Failed."));
+  }
+  setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
+};
+
+// --- Scan Bill (Sarvam Document AI) ---
+$("scan-btn").onclick = () => { unlockAudio(); $("scan-input").click(); };
+$("scan-input").onchange = async ev => {
+  const file = ev.target.files?.[0];
+  ev.target.value = "";
+  if (!file) return;
+  setStatus("Scanning bill…");
+  try {
+    const res = await fetch("/api/bill", {
+      method: "POST",
+      headers: { ...HEADERS, "X-Bill-Filename": file.name, "X-Bill-Language": "en-IN" },
+      body: await file.arrayBuffer(),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || "Could not scan bill.");
+    if (data.wav) playWavBase64(data.wav);
+    const box = document.createElement("span");
+    box.style.display = "inline-flex";
+    box.style.alignItems = "center";
+    box.style.gap = "8px";
+    box.style.flexWrap = "wrap";
+    box.append(data.confirmation || "Bill scanned.");
+    if (data.suggested_reminder) {
+      const btn = document.createElement("button");
+      btn.className = "confirm-btn";
+      btn.textContent = `Save reminder (${data.suggested_reminder.when})`;
+      btn.onclick = async () => {
+        btn.disabled = true;
+        const c = await fetch("/api/bill/confirm", {
+          method: "POST",
+          headers: { ...HEADERS, "Content-Type": "application/json" },
+          body: JSON.stringify(data.suggested_reminder),
+        });
+        btn.textContent = c.ok ? "Reminder saved ✓" : "Failed";
+      };
+      box.append(btn);
+    }
+    showBanner(box, { persist: true });
+  } catch (err) {
+    showBanner("Scan error: " + (err.message || "Failed."));
+  }
+  setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
+};
+
+// --- Private Local toggle ---
+let localAvailable = false;
+async function refreshStatus() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    localAvailable = Boolean(s.local_available);
+    const off = s.mode === "offline";
+    $("private-btn").classList.toggle("active", off);
+    $("private-btn").textContent = off ? "Private Local: ON" : "Private Local";
+  } catch {}
+}
+$("private-btn").onclick = async () => {
+  if (!localAvailable) {
+    showBanner("Private Local runs Sarvam-30B + Whisper 100% offline on the Intel AI PC (this public tunnel uses Sarvam cloud).");
+    return;
+  }
+  const next = !$("private-btn").classList.contains("active");
+  await fetch("/api/mode", {
+    method: "POST",
+    headers: { ...HEADERS, "Content-Type": "application/json" },
+    body: JSON.stringify({ offline: next }),
+  });
+  await refreshStatus();
+  showBanner(next ? "Private Local enabled (Sarvam-30B + Whisper offline)." : "Switched back to Sarvam cloud.");
+};
+
+refreshStatus();
+connectTerminal();
+</script>
+</body>
+</html>

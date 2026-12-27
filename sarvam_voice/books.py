@@ -404,5 +404,37 @@ def explain_book_diagram(book: str, page: int, question: str) -> str:
     return f"[{book} — Page {page}]\n{r.json().get('answer', '')}"
 
 
+@mcp.tool
+def explain_image_file(image_path: str, question: str = "Explain this diagram or photo clearly.") -> str:
+    """Inspect and explain an uploaded image, medical diagram, ECG, X-ray, or textbook photo
+    from a local file path using Gemma 4 Vision."""
+    path = Path(image_path).expanduser()
+    if not path.is_file():
+        return f"Error: image file not found: {image_path}"
+    ext = path.suffix.lower()
+    mime = {
+        ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+        ".webp": "image/webp", ".gif": "image/gif",
+    }.get(ext, "image/png")
+    server = os.environ.get("SARVAM_VOICE_SERVER", "http://127.0.0.1:8791")
+    try:
+        r = httpx.post(
+            f"{server}/api/vision",
+            content=path.read_bytes(),
+            headers={
+                "X-Voice-Agent": "1",
+                "X-Vision-Question": question,
+                "X-Vision-Citation": path.name,
+                "Content-Type": mime,
+            },
+            timeout=90,
+        )
+    except httpx.HTTPError as exc:
+        return f"Error: could not reach vision endpoint ({type(exc).__name__})."
+    if r.status_code != 200:
+        return f"Error: vision failed ({r.status_code}): {r.text[:200]}"
+    return f"[{path.name}]\n{r.json().get('answer', '')}"
+
+
 if __name__ == "__main__":
     mcp.run(show_banner=False)
