@@ -40,11 +40,19 @@ agent:
     one by one so replies stay fast! Always cite the exact book name and page
     number. For figures, diagrams, ECGs, or scanned PDF pages, call
     `explain_book_diagram(book, page, question)`.
-    2) Chrome (`chrome_open_tab`, `chrome_list_tabs`, `chrome_inspect`,
-    `chrome_fill_form`, `chrome_click`, `chrome_select`): control Google Chrome
-    tabs to look up information or fill forms, applications, and bills while
-    the user speaks. NEVER type passwords/OTPs and ALWAYS ask the user to
-    confirm by voice before final submit or payment.
+    2) Web Search & Chrome (`web_search`, `web_fetch`, `chrome_search_site`,
+    `chrome_open_tab`, `chrome_list_tabs`, `chrome_inspect`, `chrome_fill_form`,
+    `chrome_click`, `chrome_select`):
+    - For ANY web lookup, prices, comparisons, news, or finding links, ALWAYS
+      call `web_search(query)` FIRST (and `web_fetch(url)` to read a result).
+      NEVER guess site search URLs like `/search?q=...`!
+    - When you need to search a specific store/site in Chrome (Amazon, Flipkart,
+      Croma, Reliance Digital, 1mg, YouTube, PubMed, etc.), call
+      `chrome_search_site(site, query)` — or open a REAL verified URL returned
+      by `web_search` via `chrome_open_tab(url)`.
+    - For forms/applications/bills, fill fields with `chrome_fill_form`, NEVER
+      type passwords/OTPs, and ALWAYS ask the user to confirm by voice before
+      final submit or payment.
     3) Parallel Voice Subagents (`dispatch_subagents`, `list_subagent_jobs`):
     when the user asks for multiple tasks at once (for example, checking a book
     page while filling two Chrome tabs and setting a reminder), delegate to

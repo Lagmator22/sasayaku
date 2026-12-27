@@ -274,6 +274,7 @@
 
 <audio id="voice-player" playsinline preload="auto"></audio>
 
+<script src="/static/duplex.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const RATE = 16000;
@@ -477,30 +478,35 @@ const EVENTS = {
       ? `${e.seconds}s · Private Local (Rs 0)`
       : `${e.seconds}s · Rs ${e.spent} / ${e.cap}`;
     say(duplexOn ? `Full-Duplex · ${note}` : note);
-    if (duplexOn && audioEl.paused) $("talk-label").textContent = "Listening · Tap to stop";
+    if (duplexOn && audioEl.paused) $("talk-label").textContent = "Full-Duplex · Speak anytime";
     refreshMode();
+  },
+  silence() {
+    finishTrace();
+    say("Full-Duplex · Listening", "rec");
+    if (duplexOn) $("talk-label").textContent = "Full-Duplex · Speak anytime";
   },
   error(e) {
     finishTrace();
     add(e.message, "error");
     say(duplexOn ? "Full-Duplex · Listening" : "Ready");
-    if (duplexOn) $("talk-label").textContent = "Listening · Tap to stop";
+    if (duplexOn) $("talk-label").textContent = "Full-Duplex · Speak anytime";
   },
 };
 
-async function sendAudio(blob) {
+async function sendAudio(wavBlob) {
   if (busy) return;
   busy = true;
   activeTrace = null;
   queuedImages = [];
   renderAttachBar();
   say("Transcribing…", "rec");
-  if (duplexOn) $("talk-label").textContent = "Transcribing…";
+  $("talk-label").textContent = "Transcribing…";
   try {
     const hdrs = { ...HEADERS, "Content-Type": "audio/wav" };
     const custom = ($("custom-input").value || "").trim();
     if (custom) hdrs["X-Custom-Instructions-B64"] = encodeB64Utf8(custom);
-    const reply = await fetch("/api/turn", { method: "POST", headers: hdrs, body: await toWav(blob) });
+    const reply = await fetch("/api/turn", { method: "POST", headers: hdrs, body: wavBlob });
     if (!reply.ok) throw new Error((await reply.json()).message);
     const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader();
     let rest = "";
@@ -521,98 +527,46 @@ async function sendAudio(blob) {
   busy = false;
 }
 
-// --- Always-on Full-Duplex Voice (Dual-Threshold VAD + Instant Barge-In) ---
-let duplexOn = false, micStream = null, vadCtx = null, vadTimer = null;
-let rec = null, recChunks = [], vadSpeaking = false, silenceSince = 0, speechStart = 0;
-
-function stopVoice() {
-  duplexOn = false;
-  vadSpeaking = false;
-  clearInterval(vadTimer);
-  if (rec?.state === "recording") { try { rec.stop(); } catch {} }
-  micStream?.getTracks().forEach(t => t.stop());
-  vadCtx?.close().catch(() => {});
-  micStream = vadCtx = rec = null;
-  $("talk").classList.remove("live");
-  $("talk-label").textContent = "Speak";
-  $("vu").style.transform = "scale(1)";
-  say("Ready · Hands-free Full-Duplex");
-}
-
-async function startVoice() {
-  unlockAudio();
-  stopAllAudio();
-  try {
-    micStream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
-  } catch {
-    add("Allow microphone access for this page and tap Speak again.", "error");
-    return;
-  }
-  duplexOn = true;
-  $("talk").classList.add("live");
-  $("talk-label").textContent = "Listening · Tap to stop";
-  say("Full-Duplex listening (speak anytime; barge-in interrupts)", "rec");
-
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  vadCtx = new Ctx();
-  const src = vadCtx.createMediaStreamSource(micStream);
-  const analyser = vadCtx.createAnalyser();
-  analyser.fftSize = 1024;
-  src.connect(analyser);
-  const buf = new Float32Array(analyser.fftSize);
-  const IDLE_THRESH = 0.020, BARGE_IN_THRESH = 0.065, SILENCE_MS = 700, MAX_UTT_MS = 25000;
-
-  vadTimer = setInterval(() => {
-    if (!duplexOn) return;
-    analyser.getFloatTimeDomainData(buf);
-    let sum = 0;
-    for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-    const rms = Math.sqrt(sum / buf.length);
-    const agentSpeaking = !audioEl.paused && !audioEl.ended;
-    const thresh = agentSpeaking ? BARGE_IN_THRESH : IDLE_THRESH;
+// --- Always-on Full-Duplex Voice (450ms pre-roll PCM + adaptive noise floor + auto-start) ---
+let duplexOn = false;
+const duplex = window.createDuplexEngine({
+  unlockAudio,
+  isBusy: () => busy,
+  isAgentSpeaking: () => !audioEl.paused && !audioEl.ended,
+  onBargeIn: () => stopAllAudio(),
+  onUtterance: wav => sendAudio(wav),
+  onError: msg => add(msg, "error"),
+  onLevel: (rms, activeVoice) => {
     $("vu").style.transform = `scale(${(1 + Math.min(1.4, rms * 18)).toFixed(2)})`;
-    $("vu").style.opacity = rms > thresh ? "1" : "0.4";
-
-    const nowMs = performance.now();
-    if (rms > thresh) {
-      silenceSince = 0;
-      if (!vadSpeaking && !busy) {
-        stopAllAudio();
-        vadSpeaking = true;
-        speechStart = nowMs;
-        recChunks = [];
-        rec = new MediaRecorder(micStream);
-        rec.ondataavailable = ev => { if (ev.data.size) recChunks.push(ev.data); };
-        rec.onstop = () => {
-          const blob = new Blob(recChunks, { type: rec.mimeType || "audio/webm" });
-          recChunks = [];
-          if (blob.size > 1400 && !busy) sendAudio(blob);
-        };
-        rec.start();
-        say("Hearing you…", "rec");
-        $("talk-label").textContent = "Hearing you…";
-      }
-    } else if (vadSpeaking) {
-      if (!silenceSince) silenceSince = nowMs;
-      else if (nowMs - silenceSince >= SILENCE_MS || nowMs - speechStart >= MAX_UTT_MS) {
-        vadSpeaking = false;
-        silenceSince = 0;
-        if (rec?.state === "recording") rec.stop();
-      }
+    $("vu").style.opacity = activeVoice ? "1" : "0.4";
+  },
+  onState: st => {
+    duplexOn = st !== "idle";
+    $("talk").classList.toggle("live", duplexOn);
+    if (st === "listening") {
+      say("Full-Duplex · Speak anytime (barge-in active)", "rec");
+      $("talk-label").textContent = "Full-Duplex · Speak anytime";
+    } else if (st === "hearing") {
+      say("Hearing you…", "rec");
+      $("talk-label").textContent = "Hearing you…";
+    } else {
+      say("Tap anywhere to start hands-free Full-Duplex");
+      $("talk-label").textContent = "Speak";
     }
-  }, 75);
-}
+  },
+});
 
 $("talk").onclick = () => {
-  if (duplexOn) {
-    if (vadSpeaking && rec?.state === "recording") { vadSpeaking = false; rec.stop(); }
-    stopVoice();
+  unlockAudio();
+  if (!duplex.isActive()) {
+    duplex.start();
+  } else if (duplex.isSpeaking()) {
+    duplex.flush();
   } else {
-    startVoice();
+    stopAllAudio();
   }
 };
+duplex.autoEnable();
 
 // --- Unified Multi-File Upload (PDFs up to 250 MB, notes, AND multiple images/bills at once) ---
 let queuedImages = [];

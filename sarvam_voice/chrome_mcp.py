@@ -21,6 +21,7 @@ import threading
 from concurrent.futures import Future
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote_plus, urlparse
 
 from fastmcp import FastMCP
 
@@ -28,6 +29,89 @@ from sarvam_voice.ledger import ROOT
 
 PROFILE_DIR = ROOT / ".chrome_profile"
 DEFAULT_CDP = os.environ.get("CHROME_CDP_URL", "http://127.0.0.1:9222")
+
+# Verified working search URLs for popular Indian & global sites so the agent
+# never guesses broken `/search?q=...` paths (like Reliance Digital 404 or Croma 'Search null').
+SITE_SEARCH_URLS: dict[str, str] = {
+    "amazon": "https://www.amazon.in/s?k={q}",
+    "amazon.in": "https://www.amazon.in/s?k={q}",
+    "amazon.com": "https://www.amazon.com/s?k={q}",
+    "flipkart": "https://www.flipkart.com/search?q={q}",
+    "flipkart.com": "https://www.flipkart.com/search?q={q}",
+    "croma": "https://www.croma.com/searchB?q={q}%3Arelevance&text={q}",
+    "croma.com": "https://www.croma.com/searchB?q={q}%3Arelevance&text={q}",
+    "reliancedigital": "https://www.reliancedigital.in/products?q={q}",
+    "reliancedigital.in": "https://www.reliancedigital.in/products?q={q}",
+    "reliance digital": "https://www.reliancedigital.in/products?q={q}",
+    "vijaysales": "https://www.vijaysales.com/search-listing?q={q}",
+    "vijaysales.com": "https://www.vijaysales.com/search-listing?q={q}",
+    "1mg": "https://www.1mg.com/search/all?name={q}",
+    "tata1mg": "https://www.1mg.com/search/all?name={q}",
+    "pharmeasy": "https://pharmeasy.in/search/all?name={q}",
+    "youtube": "https://www.youtube.com/results?search_query={q}",
+    "youtube.com": "https://www.youtube.com/results?search_query={q}",
+    "wikipedia": "https://en.wikipedia.org/w/index.php?search={q}",
+    "wikipedia.org": "https://en.wikipedia.org/w/index.php?search={q}",
+    "pubmed": "https://pubmed.ncbi.nlm.nih.gov/?term={q}",
+    "scholar": "https://scholar.google.com/scholar?q={q}",
+    "google": "https://www.google.com/search?q={q}",
+}
+
+ERROR_PAGE_RE = re.compile(
+    r"(page (was )?not found|404\s*(error|not found)|search null|something went wrong|"
+    r"we couldn'?t find that page|this page isn'?t available)",
+    re.I,
+)
+
+# Dismisses common location/cookie/login modals that block Indian e-commerce sites (Croma, Flipkart, etc.)
+DISMISS_POPUPS_JS = """
+() => {
+  const closeSelectors = [
+    '[role="dialog"] button[aria-label*="close" i]',
+    '[role="dialog"] button[aria-label*="dismiss" i]',
+    '[class*="modal" i] button[class*="close" i]',
+    '[class*="popup" i] button[class*="close" i]',
+    'button[aria-label="Close"]',
+    'button._2KpZ6l._2doB4z',
+  ];
+  for (const sel of closeSelectors) {
+    const el = document.querySelector(sel);
+    if (el && el.offsetParent !== null) {
+      try { el.click(); return true; } catch {}
+    }
+  }
+  const btns = Array.from(document.querySelectorAll('button, [role="button"]'));
+  for (const b of btns) {
+    if (!b.offsetParent) continue;
+    const t = (b.innerText || b.getAttribute('aria-label') || '').trim();
+    if (/^(×|✕|x|not now|no thanks|skip|accept all|accept cookies|got it|continue)$/i.test(t)) {
+      const inOverlay = b.closest('[role="dialog"], [class*="modal" i], [class*="popup" i], [class*="cookie" i], [class*="location" i]');
+      if (inOverlay) {
+        try { b.click(); return true; } catch {}
+      }
+    }
+  }
+  return false;
+}
+"""
+
+FIND_SEARCH_BOX_JS = """
+() => {
+  const candidates = Array.from(document.querySelectorAll(
+    'input[type="search"], input[name*="search" i], input[name="q"], input[name="k"], ' +
+    'input[placeholder*="search" i], input[aria-label*="search" i], input[role="searchbox"]'
+  ));
+  for (const el of candidates) {
+    const r = el.getBoundingClientRect();
+    const s = window.getComputedStyle(el);
+    if (r.width > 60 && r.height > 14 && s.visibility !== 'hidden' && s.display !== 'none' && !el.disabled) {
+      el.setAttribute('data-sasayaku-search', '1');
+      return true;
+    }
+  }
+  return false;
+}
+"""
 
 SENSITIVE_FIELD = re.compile(
     r"password|passcode|otp|cvv|cvc|card.?num|pin|aadhaar|pan.?num|secret", re.I
@@ -164,6 +248,15 @@ class ChromeController:
             "user_data_dir": str(self.profile_dir),
             "headless": self.headless,
             "viewport": {"width": 1280, "height": 840},
+            "user_agent": (
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            ),
+            "permissions": [],  # Auto-deny geolocation/notifications popups
+            "args": [
+                "--disable-blink-features=AutomationControlled",
+                "--disable-notifications",
+            ],
         }
         try:
             self._context = self._pw.chromium.launch_persistent_context(
@@ -217,25 +310,91 @@ class ChromeController:
             return out
         return self._call(_do)
 
+    def _settle_and_inspect(self, page, tid: str, response=None) -> dict:
+        try:
+            page.wait_for_load_state("networkidle", timeout=3500)
+        except Exception:
+            page.wait_for_timeout(1200)
+        try:
+            if page.evaluate(DISMISS_POPUPS_JS):
+                page.wait_for_timeout(400)
+        except Exception:
+            pass
+        info = page.evaluate(INSPECT_JS)
+        status = response.status if response is not None else 200
+        looks_broken = (
+            status >= 400
+            or bool(ERROR_PAGE_RE.search(info["title"]))
+            or bool(ERROR_PAGE_RE.search(info["text"][:500]))
+        )
+        return {
+            "tab_id": tid,
+            "title": info["title"],
+            "url": info["url"],
+            "status": status,
+            "broken": looks_broken,
+            "elements_count": len(info["elements"]),
+            "preview": info["text"][:600],
+        }
+
     def open_tab(self, url: str) -> dict:
         def _do():
             ctx = self._ensure_context()
-            page = ctx.new_page()
-            tid = self._register_page(page)
-            page.goto(url, wait_until="domcontentloaded", timeout=30000)
-            info = page.evaluate(INSPECT_JS)
-            return {"tab_id": tid, "title": info["title"], "url": info["url"],
-                    "elements_count": len(info["elements"]),
-                    "preview": info["text"][:400]}
+            # Reuse an existing blank tab instead of piling up empty tabs
+            page = None
+            tid = None
+            for existing_tid, existing_p in list(self._tabs.items()):
+                try:
+                    if not existing_p.is_closed() and existing_p.url in ("about:blank", "chrome://newtab/"):
+                        page, tid = existing_p, existing_tid
+                        break
+                except Exception:
+                    pass
+            if page is None:
+                page = ctx.new_page()
+                tid = self._register_page(page)
+            resp = page.goto(url, wait_until="domcontentloaded", timeout=30000)
+            return self._settle_and_inspect(page, tid, resp)
         return self._call(_do)
 
     def navigate(self, tab_id: str, url: str) -> dict:
         def _do():
             page = self._get_page(tab_id)
-            page.goto(url, wait_until="domcontentloaded", timeout=30000)
-            info = page.evaluate(INSPECT_JS)
-            return {"tab_id": tab_id, "title": info["title"], "url": info["url"],
-                    "elements_count": len(info["elements"])}
+            resp = page.goto(url, wait_until="domcontentloaded", timeout=30000)
+            return self._settle_and_inspect(page, tab_id, resp)
+        return self._call(_do)
+
+    def search_site(self, site: str, query: str) -> dict:
+        """Open a site and search it using either a verified search URL or the
+        site's real search input box (never guessing broken /search?q= URLs)."""
+        key = re.sub(r"^https?://(www\.)?", "", site.strip().lower()).strip("/")
+        tpl = SITE_SEARCH_URLS.get(key)
+        if not tpl:
+            host = key.split("/")[0]
+            tpl = SITE_SEARCH_URLS.get(host) or SITE_SEARCH_URLS.get(host.split(".")[0])
+        if tpl:
+            url = tpl.format(q=quote_plus(query.strip()))
+            return self.open_tab(url)
+
+        # Unknown site: open homepage, dismiss popups, find real search box, type + Enter
+        home = site.strip()
+        if not home.startswith(("http://", "https://")):
+            home = "https://" + (home if "." in home else f"www.{home}.com")
+
+        def _do():
+            ctx = self._ensure_context()
+            page = ctx.new_page()
+            tid = self._register_page(page)
+            resp = page.goto(home, wait_until="domcontentloaded", timeout=30000)
+            self._settle_and_inspect(page, tid, resp)
+            if page.evaluate(FIND_SEARCH_BOX_JS):
+                box = page.locator('[data-sasayaku-search="1"]').first
+                box.click(timeout=5000)
+                box.fill(query.strip())
+                box.press("Enter")
+                return self._settle_and_inspect(page, tid)
+            return self._settle_and_inspect(page, tid, resp)
+
         return self._call(_do)
 
     def inspect(self, tab_id: str) -> dict:
@@ -385,22 +544,216 @@ def format_inspect(snap: dict) -> str:
     return "\n".join(lines)
 
 
+def _search_bing_rss(query: str, max_results: int = 6, site: str = "") -> list[dict]:
+    import httpx
+    import xml.etree.ElementTree as ET
+
+    r = httpx.get(
+        f"https://www.bing.com/search?q={quote_plus(query)}&format=rss&cc=IN",
+        headers={
+            "User-Agent": (
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            )
+        },
+        timeout=8,
+    )
+    if r.status_code != 200 or "<item>" not in r.text:
+        return []
+    root = ET.fromstring(r.text)
+    out: list[dict] = []
+    dom = re.sub(r"^https?://(www\.)?", "", site.strip().lower()).strip("/") if site else ""
+    q_clean = re.sub(r"site:\S+", "", query, flags=re.I)
+    keywords = [w.lower() for w in re.findall(r"[A-Za-z0-9]{3,}", q_clean)
+                if w.lower() not in ("the", "and", "for", "with", "from", "price", "india", "what", "how")]
+    for it in root.findall(".//item"):
+        title = (it.findtext("title") or "").strip()
+        href = (it.findtext("link") or "").strip()
+        body = (it.findtext("description") or "").strip()
+        if not href.startswith(("http://", "https://")):
+            continue
+        hay = f"{title} {body} {href}".lower()
+        if "bingquiz" in hay or "bing homepage quiz" in hay:
+            continue
+        if dom and dom not in href.lower():
+            continue
+        # Reject unrelated Bing default fallback items (e.g. Poki games)
+        if keywords and not any(k in hay for k in keywords):
+            continue
+        out.append({"title": title, "href": href, "body": body})
+        if len(out) >= max_results:
+            break
+    return out
+
+
+def _search_wikipedia(query: str, max_results: int = 3) -> list[dict]:
+    import httpx
+
+    r = httpx.get(
+        "https://en.wikipedia.org/w/api.php",
+        params={"action": "query", "list": "search", "srsearch": query, "format": "json", "srlimit": max_results},
+        headers={"User-Agent": "SasayakuVoiceAgent/1.0"},
+        timeout=6,
+    )
+    if r.status_code != 200:
+        return []
+    hits = (r.json().get("query") or {}).get("search") or []
+    out = []
+    for h in hits:
+        title = h.get("title", "")
+        snippet = re.sub(r"<[^>]+>", "", h.get("snippet", ""))
+        out.append({
+            "title": f"{title} - Wikipedia",
+            "href": f"https://en.wikipedia.org/wiki/{quote_plus(title.replace(' ', '_'))}",
+            "body": snippet,
+        })
+    return out
+
+
+def _run_ddgs(query: str, max_results: int = 6, site: str = "") -> list[dict]:
+    # Tier 1: Fast Bing RSS (0.4s, direct https URLs, zero CAPTCHA)
+    try:
+        rows = _search_bing_rss(query, max_results=max_results, site=site)
+        if rows:
+            return rows
+    except Exception:
+        pass
+    # Tier 2: Open-source DDGS metasearch (direct https URLs only)
+    try:
+        from ddgs import DDGS
+        raw = DDGS(timeout=6).text(query, region="in-en", max_results=max_results + 4, backend="auto")
+        clean = [
+            r for r in (raw or [])
+            if str(r.get("href") or r.get("url") or "").startswith(("http://", "https://"))
+        ]
+        if clean:
+            return clean[:max_results]
+    except Exception:
+        pass
+    # Tier 3: Wikipedia REST API (great for medical, science, MBBS concepts)
+    if not site:
+        try:
+            wiki = _search_wikipedia(query, max_results=min(4, max_results))
+            if wiki:
+                return wiki
+        except Exception:
+            pass
+    # Tier 4: Unfiltered Bing RSS without strict site filter
+    if site:
+        try:
+            return _search_bing_rss(query, max_results=max_results, site="")
+        except Exception:
+            pass
+    return []
+
+
+@mcp.tool
+def web_search(query: str, site: str = "", max_results: int = 6) -> str:
+    """Fast, reliable live web search (Bing RSS + open-source DDGS + Wikipedia API).
+    ALWAYS call this FIRST before opening URLs in Chrome so you get REAL verified links,
+    current prices, news, and facts instead of guessing broken URLs.
+    Optional `site` restricts search to a domain (e.g. 'croma.com', 'flipkart.com', 'pubmed.ncbi.nlm.nih.gov')."""
+    q = query.strip()
+    if not q:
+        return "Error: search query is empty."
+    if site.strip():
+        dom = re.sub(r"^https?://(www\.)?", "", site.strip()).strip("/")
+        q = f"site:{dom} {q}"
+    try:
+        rows = _run_ddgs(q, max_results=max(1, min(int(max_results), 10)), site=site)
+    except Exception as exc:
+        return f"Web search error ({type(exc).__name__}: {exc}). Try chrome_search_site instead."
+    if not rows:
+        return f"No web results found for '{q}'. Try broader keywords or chrome_search_site."
+    lines = []
+    for i, r in enumerate(rows, 1):
+        title = (r.get("title") or "").strip()
+        href = (r.get("href") or r.get("url") or "").strip()
+        body = (r.get("body") or r.get("snippet") or "").strip()
+        lines.append(f"{i}. {title}\n   URL: {href}\n   {body[:280]}")
+    return "\n\n".join(lines)
+
+
+@mcp.tool
+def web_fetch(url: str) -> str:
+    """Fast lightweight reader for any web page URL (articles, specs, Wikipedia, PubMed)
+    without opening a Chrome tab. Returns clean readable text; if a site blocks direct fetch
+    or needs JavaScript, tells you to use chrome_open_tab."""
+    import httpx
+    from bs4 import BeautifulSoup
+
+    parsed = urlparse(url.strip())
+    if parsed.scheme not in ("http", "https"):
+        return "Error: URL must start with http:// or https://."
+    try:
+        r = httpx.get(
+            url.strip(),
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                ),
+                "Accept-Language": "en-IN,en;q=0.9",
+            },
+            follow_redirects=True,
+            timeout=15,
+        )
+    except httpx.HTTPError as exc:
+        return f"Could not fetch {url} ({type(exc).__name__}). Use chrome_open_tab('{url}') instead."
+    if r.status_code >= 400:
+        return (
+            f"HTTP {r.status_code} for {url} (page missing or blocked). "
+            f"Do NOT guess URLs — call web_search to get the real link."
+        )
+    soup = BeautifulSoup(r.text, "lxml")
+    title = (soup.title.string or "").strip() if soup.title and soup.title.string else ""
+    for bad in soup(["script", "style", "noscript", "svg", "nav", "footer", "header"]):
+        bad.decompose()
+    text = re.sub(r"\s+", " ", soup.get_text(" ", strip=True)).strip()
+    if len(text) < 120:
+        return (
+            f"{title} ({r.url}) appears JS-rendered or empty ({len(text)} chars). "
+            f"Call chrome_open_tab('{r.url}') to view it in Chrome."
+        )
+    return f"Title: {title}\nURL: {r.url}\n\n{text[:3500]}"
+
+
+@mcp.tool
+def chrome_search_site(site: str, query: str) -> str:
+    """Search a specific website reliably in Chrome (knows verified search URLs for
+    Amazon.in, Flipkart, Croma, Reliance Digital, Vijay Sales, 1mg, PharmEasy, YouTube,
+    Wikipedia, PubMed, Google — and for any other site uses its real search input box)."""
+    info = _controller.search_site(site, query)
+    warn = (
+        " WARNING: page looks like a 404/error page — call web_search instead!"
+        if info.get("broken") else ""
+    )
+    return (
+        f"Tab {info['tab_id']}: {info['title']} ({info['url']}) [HTTP {info.get('status', 200)}].{warn}\n"
+        f"{info['elements_count']} interactive elements.\nPreview: {info['preview'][:450]}"
+    )
+
+
 @mcp.tool
 def chrome_list_tabs() -> str:
     """List all open Chrome tabs with their tab_id, title, and URL."""
     tabs = _controller.list_tabs()
     if not tabs:
-        return "No tabs open yet. Call chrome_open_tab(url)."
+        return "No tabs open yet. Call web_search first or chrome_search_site / chrome_open_tab."
     return "\n".join(f"[{t['tab_id']}] {t['title']} — {t['url']}" for t in tabs)
 
 
 @mcp.tool
 def chrome_open_tab(url: str) -> str:
-    """Open a URL in a new Chrome tab and return its tab_id and summary."""
+    """Open a verified URL in Chrome (reuses blank tabs, auto-dismisses popups) and return its tab_id and preview."""
     info = _controller.open_tab(url)
+    warn = (
+        " WARNING: page returned a 404/error page — do NOT guess URLs; call web_search or chrome_search_site!"
+        if info.get("broken") else ""
+    )
     return (
-        f"Opened tab {info['tab_id']}: {info['title']} ({info['url']}). "
-        f"{info['elements_count']} interactive elements. Call chrome_inspect('{info['tab_id']}') to see fields."
+        f"Opened tab {info['tab_id']}: {info['title']} ({info['url']}) [HTTP {info.get('status', 200)}].{warn}\n"
+        f"{info['elements_count']} interactive elements.\nPreview: {info['preview'][:450]}"
     )
 
 
@@ -408,7 +761,8 @@ def chrome_open_tab(url: str) -> str:
 def chrome_navigate(tab_id: str, url: str) -> str:
     """Navigate an existing Chrome tab to a new URL."""
     info = _controller.navigate(tab_id, url)
-    return f"Tab {info['tab_id']} navigated to {info['title']} ({info['url']})."
+    warn = " WARNING: looks like a 404/error page — call web_search instead!" if info.get("broken") else ""
+    return f"Tab {info['tab_id']} navigated to {info['title']} ({info['url']}) [HTTP {info.get('status', 200)}].{warn}"
 
 
 @mcp.tool

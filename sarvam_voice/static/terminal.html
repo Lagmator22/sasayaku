@@ -372,6 +372,7 @@
 <script src="/static/vendor/xterm.js"></script>
 <script src="/static/vendor/addon-fit.js"></script>
 <script src="/static/vendor/addon-unicode11.js"></script>
+<script src="/static/duplex.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const HEADERS = { "X-Voice-Agent": "1" };
@@ -655,47 +656,19 @@ $("new-btn").onclick = () => {
   connectTerminal();
 };
 
-// --- WAV encoder (handles iOS audio/mp4 and Chrome audio/webm -> 16 kHz mono WAV) ---
-async function toWav(blob) {
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  const ctx = new Ctx();
-  const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
-  await ctx.close();
-  const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * RATE)), RATE);
-  const src = offline.createBufferSource();
-  src.buffer = decoded;
-  src.connect(offline.destination);
-  src.start();
-  const samples = (await offline.startRendering()).getChannelData(0);
-  const view = new DataView(new ArrayBuffer(44 + samples.length * 2));
-  const put = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
-  put(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); put(8, "WAVEfmt ");
-  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-  view.setUint32(24, RATE, true); view.setUint32(28, RATE * 2, true);
-  view.setUint16(32, 2, true); view.setUint16(34, 16, true);
-  put(36, "data"); view.setUint32(40, samples.length * 2, true);
-  for (let i = 0; i < samples.length; i++) {
-    view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, samples[i])) * 32767, true);
-  }
-  return new Blob([view], { type: "audio/wav" });
-}
-
-// --- Always-on Full-Duplex Voice (VAD + Instant Barge-In) ---
+// --- Always-on Full-Duplex Voice (450ms pre-roll PCM + adaptive noise floor + auto-start) ---
 let duplexOn = false, busy = false;
-let micStream = null, vadCtx = null, vadTimer = null;
-let rec = null, recChunks = [], vadSpeaking = false, silenceSince = 0, speechStart = 0;
 
-async function sendAudioToOvat(blob) {
+async function sendAudioToOvat(wavBlob) {
   if (!sessionId || busy) return;
   busy = true;
   setStatus("Transcribing…", "rec");
-  if (duplexOn) $("speak-label").textContent = "Transcribing…";
+  $("speak-label").textContent = "Transcribing…";
   try {
-    const wav = await toWav(blob);
     const res = await fetch("/api/tui/listen", {
       method: "POST",
       headers: { ...HEADERS, "X-Session-Id": sessionId, "Content-Type": "audio/wav" },
-      body: wav,
+      body: wavBlob,
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || "Could not transcribe speech.");
@@ -706,115 +679,60 @@ async function sendAudioToOvat(blob) {
       }
       showCaption("You", data.text);
       setStatus("OVAT thinking…", "go");
-      if (duplexOn) $("speak-label").textContent = "Thinking…";
+      $("speak-label").textContent = "Thinking…";
     } else {
-      setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
-      if (duplexOn) $("speak-label").textContent = "Listening · Tap to stop";
+      setStatus("Full-Duplex · Listening", "rec");
+      $("speak-label").textContent = "Full-Duplex · Speak anytime";
     }
   } catch (err) {
     showBanner("Error: " + (err.message || "Voice request failed."));
-    setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
-    if (duplexOn) $("speak-label").textContent = "Listening · Tap to stop";
+    setStatus("Full-Duplex · Listening", "rec");
+    $("speak-label").textContent = "Full-Duplex · Speak anytime";
   }
   busy = false;
 }
 
-function stopVoice() {
-  duplexOn = false;
-  vadSpeaking = false;
-  clearInterval(vadTimer);
-  if (rec?.state === "recording") { try { rec.stop(); } catch {} }
-  micStream?.getTracks().forEach(t => t.stop());
-  vadCtx?.close().catch(() => {});
-  micStream = vadCtx = rec = null;
-  $("speak-btn").classList.remove("live");
-  $("speak-label").textContent = "Speak";
-  $("vu").style.transform = "scale(1)";
-  $("vu").style.opacity = "0.35";
-  setStatus("OVAT Ready");
-}
-
-async function startVoice() {
-  unlockAudio();
-  stopPlayback();
-  try {
-    micStream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
-  } catch {
-    showBanner("Microphone permission is needed. Allow microphone access and tap Speak again.");
-    return;
-  }
-  duplexOn = true;
-  $("speak-btn").classList.add("live");
-  $("speak-label").textContent = "Listening · Tap to stop";
-  setStatus("Full-Duplex · Listening", "rec");
-
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  vadCtx = new Ctx();
-  const src = vadCtx.createMediaStreamSource(micStream);
-  const analyser = vadCtx.createAnalyser();
-  analyser.fftSize = 1024;
-  src.connect(analyser);
-  const buf = new Float32Array(analyser.fftSize);
-  const IDLE_THRESH = 0.020, BARGE_IN_THRESH = 0.065, SILENCE_MS = 700, MAX_UTT_MS = 25000;
-
-  vadTimer = setInterval(() => {
-    if (!duplexOn) return;
-    analyser.getFloatTimeDomainData(buf);
-    let sum = 0;
-    for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-    const rms = Math.sqrt(sum / buf.length);
-    const agentSpeaking = !audioEl.paused && !audioEl.ended;
-    const thresh = agentSpeaking ? BARGE_IN_THRESH : IDLE_THRESH;
+const duplex = window.createDuplexEngine({
+  unlockAudio,
+  isBusy: () => busy,
+  isAgentSpeaking: () => !audioEl.paused && !audioEl.ended,
+  onBargeIn: () => stopPlayback(),
+  onUtterance: wav => sendAudioToOvat(wav),
+  onError: msg => showBanner(msg),
+  onLevel: (rms, activeVoice) => {
     const scale = 1 + Math.min(1.4, rms * 18);
     $("vu").style.transform = `scale(${scale.toFixed(2)})`;
-    $("vu").style.opacity = rms > thresh ? "1" : "0.45";
-
-    const nowMs = performance.now();
-    if (rms > thresh) {
-      silenceSince = 0;
-      if (!vadSpeaking && !busy) {
-        // Instant barge-in: stop OVAT speech the moment the user talks
-        stopPlayback();
-        vadSpeaking = true;
-        speechStart = nowMs;
-        recChunks = [];
-        rec = new MediaRecorder(micStream);
-        rec.ondataavailable = ev => { if (ev.data.size) recChunks.push(ev.data); };
-        rec.onstop = () => {
-          const blob = new Blob(recChunks, { type: rec.mimeType || "audio/webm" });
-          recChunks = [];
-          if (blob.size > 1400 && !busy) sendAudioToOvat(blob);
-        };
-        rec.start();
-        setStatus("Hearing you…", "rec");
-        $("speak-label").textContent = "Hearing you…";
-      }
-    } else if (vadSpeaking) {
-      if (!silenceSince) silenceSince = nowMs;
-      else if (nowMs - silenceSince >= SILENCE_MS || nowMs - speechStart >= MAX_UTT_MS) {
-        vadSpeaking = false;
-        silenceSince = 0;
-        if (rec?.state === "recording") rec.stop();
-      }
+    $("vu").style.opacity = activeVoice ? "1" : "0.45";
+  },
+  onState: st => {
+    duplexOn = st !== "idle";
+    $("speak-btn").classList.toggle("live", duplexOn);
+    if (st === "listening") {
+      setStatus("Full-Duplex · Listening", "rec");
+      $("speak-label").textContent = "Full-Duplex · Speak anytime";
+    } else if (st === "hearing") {
+      setStatus("Hearing you…", "rec");
+      $("speak-label").textContent = "Hearing you…";
+    } else {
+      setStatus("OVAT Ready");
+      $("speak-label").textContent = "Speak";
     }
-  }, 75);
-}
+  },
+});
 
 function toggleVoice() {
-  if (duplexOn) {
-    // If mid-sentence, flush immediately instead of discarding!
-    if (vadSpeaking && rec?.state === "recording") {
-      vadSpeaking = false;
-      rec.stop();
-    }
-    stopVoice();
+  unlockAudio();
+  if (!duplex.isActive()) {
+    duplex.start();
+  } else if (duplex.isSpeaking()) {
+    // Tapping mid-sentence immediately flushes & sends without disabling Full-Duplex!
+    duplex.flush();
   } else {
-    startVoice();
+    stopPlayback();
   }
 }
 $("speak-btn").onclick = toggleVoice;
+duplex.autoEnable();
 
 // --- Unified Multi-File ChatGPT-style Upload (multiple photos, diagrams, bills, 1,000+ page PDFs & notes at once) ---
 $("upload-btn").onclick = () => { unlockAudio(); $("upload-input").click(); };

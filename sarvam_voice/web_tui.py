@@ -387,6 +387,9 @@ def create_app(voice_server: str, bridge_base_url: str,
     async def classic_page(req: Request) -> Response:
         return _sec_headers(FileResponse(CLASSIC_PAGE, media_type="text/html; charset=utf-8"))
 
+    async def duplex_asset(req: Request) -> Response:
+        return FileResponse(STATIC_DIR / "duplex.js", media_type="application/javascript; charset=utf-8")
+
     async def vendor_asset(req: Request) -> Response:
         name = req.path_params["name"]
         if name not in ("xterm.js", "xterm.css", "addon-fit.js", "addon-unicode11.js"):
@@ -695,6 +698,7 @@ def create_app(voice_server: str, bridge_base_url: str,
     routes = [
         Route("/", index_page),
         Route("/classic", classic_page),
+        Route("/static/duplex.js", duplex_asset),
         Route("/static/vendor/{name:str}", vendor_asset),
         WebSocketRoute("/ws/term", ws_terminal),
         Route("/_bridge/{sid:str}/speak", bridge_speak, methods=["POST"]),

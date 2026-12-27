@@ -184,7 +184,10 @@ class VoiceAgent:
                "cached": heard["cached"],
                "engine": heard.get("engine", "saaras"), "mode": mode_name}
         if not heard["text"]:
-            yield {"type": "error", "message": "I did not hear any words."}
+            if stream_steps:
+                yield {"type": "silence"}
+            else:
+                yield {"type": "error", "message": "I did not hear any words."}
             return
 
         mark = time.monotonic()
