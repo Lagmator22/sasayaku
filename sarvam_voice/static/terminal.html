@@ -424,7 +424,7 @@
 <script src="/static/vendor/xterm.js"></script>
 <script src="/static/vendor/addon-fit.js"></script>
 <script src="/static/vendor/addon-unicode11.js"></script>
-<script src="/static/duplex.js"></script>
+<script src="/static/duplex.js?v=20261227b"></script>
 <script>
 const $ = id => document.getElementById(id);
 const HEADERS = { "X-Voice-Agent": "1" };
@@ -976,11 +976,14 @@ async function sendAudioToOvat(wavBlob) {
   busy = true;
   setStatus("Transcribing", "rec");
   $("speak-label").textContent = "Transcribing…";
+  const ac = new AbortController();
+  const abortTimer = setTimeout(() => ac.abort(), 25000);
   try {
     const res = await fetch("/api/tui/listen", {
       method: "POST",
       headers: { ...HEADERS, "X-Session-Id": sessionId, "Content-Type": "audio/wav" },
       body: wavBlob,
+      signal: ac.signal,
     });
     const rawText = await res.text();
     let data = {};
@@ -998,13 +1001,15 @@ async function sendAudioToOvat(wavBlob) {
       $("speak-label").textContent = "Listening";
     }
   } catch (err) {
-    toast(err.message || "Voice request failed");
+    toast(err?.name === "AbortError" ? "Voice upload timed out — speak again" : (err.message || "Voice request failed"));
     if (duplexOn) {
       setStatus("Listening", "rec");
       $("speak-label").textContent = "Listening";
     }
+  } finally {
+    clearTimeout(abortTimer);
+    busy = false;
   }
-  busy = false;
 }
 
 const duplex = window.createDuplexEngine({

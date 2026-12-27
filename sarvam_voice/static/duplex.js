@@ -1,30 +1,68 @@
 /* Always-on Full-Duplex Voice Engine for Sasayaku.
  *
- * Uses raw Web Audio PCM + a 450 ms pre-roll ring buffer + adaptive room noise
- * floor calibration so:
- *  - First syllables are NEVER clipped (unlike MediaRecorder startup lag).
- *  - Background fan/AC hum NEVER triggers phantom empty clips.
- *  - Works identically on iOS Safari, Android Chrome, and desktop Chrome/Edge.
+ * Production Web Audio architecture modeled on LiveKit / Pipecat:
+ *  - Dedicated real-time AudioWorklet thread (with ScriptProcessor fallback).
+ *  - Sets iOS/iPadOS `navigator.audioSession.type = "play-and-record"` so
+ *    Safari never zeros out the mic when <audio> replies play.
+ *  - Creates & resumes AudioContext synchronously inside the tap gesture
+ *    BEFORE awaiting getUserMedia() so iPadOS permission popups don't suspend it.
+ *  - 450 ms pre-roll PCM ring buffer + adaptive noise floor (0.006 min threshold
+ *    so iPads on a desk pick up normal voices immediately).
+ *  - Automatic silent-mic (all-zeros) & dead-track recovery: if iPadOS AEC
+ *    outputs exact zeros for 1.6s, automatically retries plain `{ audio: true }`.
  *  - Dual-threshold echo-safe barge-in interrupts agent speech immediately.
- *  - Auto-starts hands-free on page load (if mic already granted) or first tap.
  */
 window.createDuplexEngine = function createDuplexEngine(opts) {
   const TARGET_RATE = 16000;
   const PRE_ROLL_MS = 450;
   const SILENCE_MS = 700;
-  const MIN_SPEECH_MS = 240;
+  const MIN_SPEECH_MS = 220;
   const MAX_UTT_MS = 25000;
+
+  const isAppleTouch = /iPad|iPhone|iPod/.test(navigator.userAgent)
+    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+  const WORKLET_CODE = `
+    class SasayakuMicProcessor extends AudioWorkletProcessor {
+      constructor() {
+        super();
+        this._buf = new Float32Array(2048);
+        this._off = 0;
+      }
+      process(inputs) {
+        const ch = inputs && inputs[0] && inputs[0][0];
+        if (!ch || !ch.length) return true;
+        let i = 0;
+        while (i < ch.length) {
+          const take = Math.min(ch.length - i, this._buf.length - this._off);
+          this._buf.set(ch.subarray(i, i + take), this._off);
+          this._off += take;
+          i += take;
+          if (this._off >= this._buf.length) {
+            const copy = new Float32Array(this._buf);
+            this.port.postMessage(copy, [copy.buffer]);
+            this._off = 0;
+          }
+        }
+        return true;
+      }
+    }
+    registerProcessor("sasayaku-mic", SasayakuMicProcessor);
+  `;
 
   let active = false;
   let muted = false;
   let userStopped = false;
+  let starting = false;
   let stream = null;
   let ctx = null;
   let srcNode = null;
-  let procNode = null;
+  let captureNode = null;
   let silentGain = null;
+  let workletUrl = null;
 
   let sampleRate = 48000;
+  let maxPreRoll = Math.floor(48000 * (PRE_ROLL_MS / 1000));
   let preRoll = [];
   let preRollSamples = 0;
   let recorded = [];
@@ -34,8 +72,18 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
   let silenceMs = 0;
   let uttMs = 0;
   let bargeStreakMs = 0;
-  let noiseFloor = 0.008;
+  let noiseFloor = 0.004;
   let lastLevelAt = 0;
+  let lastFrameAt = 0;
+  let gotNonZero = false;
+  let watchdogTimer = null;
+  let zeroCheckTimer = null;
+
+  function setAppleAudioSession(mode) {
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = mode;
+    } catch {}
+  }
 
   function downsampleToWav(chunks, totalSamples, inRate) {
     const merged = new Float32Array(totalSamples);
@@ -71,14 +119,14 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
     if (!speaking) return;
     const chunks = recorded;
     const total = recordedSamples;
-    const hadVoice = voicedMs >= MIN_SPEECH_MS || (force && voicedMs >= 120);
+    const hadVoice = voicedMs >= MIN_SPEECH_MS || (force && voicedMs >= 100);
     speaking = false;
     recorded = [];
     recordedSamples = 0;
     voicedMs = 0;
     silenceMs = 0;
     uttMs = 0;
-    if (hadVoice && total > sampleRate * 0.25 && !opts.isBusy()) {
+    if (hadVoice && total > sampleRate * 0.22 && !opts.isBusy()) {
       const wav = downsampleToWav(chunks, total, sampleRate);
       opts.onUtterance(wav);
     } else {
@@ -86,38 +134,138 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
     }
   }
 
-  const isAppleTouch = /iPad|iPhone|iPod/.test(navigator.userAgent)
-    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  function handleAudioFrame(copy) {
+    if (!active || muted || !copy || !copy.length) return;
+    lastFrameAt = performance.now();
+    const frameMs = (copy.length / sampleRate) * 1000;
 
-  let lastFrameAt = 0;
-  let watchdogTimer = null;
-  let starting = false;
+    let sum = 0;
+    let peak = 0;
+    for (let i = 0; i < copy.length; i++) {
+      const v = copy[i];
+      const av = v < 0 ? -v : v;
+      if (av > peak) peak = av;
+      sum += v * v;
+    }
+    if (peak > 1e-6) gotNonZero = true;
+    const rms = Math.sqrt(sum / copy.length);
+
+    const agentSpeaking = Boolean(opts.isAgentSpeaking?.());
+    // Lower desk-friendly floor (0.006) so iPads & laptops pick up normal voices,
+    // while keeping high echo-proof barge-in threshold during playback.
+    const thresh = agentSpeaking
+      ? Math.max(0.11, noiseFloor * 8.0)
+      : Math.max(0.006, noiseFloor * 2.3);
+
+    const nowMs = lastFrameAt;
+    if (nowMs - lastLevelAt >= 90) {
+      lastLevelAt = nowMs;
+      opts.onLevel?.(rms, !agentSpeaking && rms > thresh * 0.65);
+    }
+
+    if (!speaking && !agentSpeaking && rms < thresh) {
+      noiseFloor = noiseFloor * 0.94 + rms * 0.06;
+      noiseFloor = Math.max(0.0015, Math.min(0.02, noiseFloor));
+    }
+
+    if (opts.isBusy()) {
+      bargeStreakMs = 0;
+      preRoll.push(copy);
+      preRollSamples += copy.length;
+      while (preRollSamples > maxPreRoll && preRoll.length > 1) {
+        preRollSamples -= preRoll.shift().length;
+      }
+      return;
+    }
+
+    if (agentSpeaking && !speaking) {
+      if (rms > thresh) {
+        bargeStreakMs += frameMs;
+        if (bargeStreakMs < 280) {
+          preRoll.push(copy);
+          preRollSamples += copy.length;
+          while (preRollSamples > maxPreRoll && preRoll.length > 1) {
+            preRollSamples -= preRoll.shift().length;
+          }
+          return;
+        }
+        bargeStreakMs = 0;
+        opts.onBargeIn?.();
+      } else {
+        bargeStreakMs = 0;
+        preRoll = [];
+        preRollSamples = 0;
+        return;
+      }
+    } else {
+      bargeStreakMs = 0;
+    }
+
+    if (rms > thresh) {
+      silenceMs = 0;
+      if (!speaking) {
+        speaking = true;
+        voicedMs = frameMs;
+        uttMs = frameMs;
+        recorded = preRoll.slice();
+        recordedSamples = preRollSamples;
+        recorded.push(copy);
+        recordedSamples += copy.length;
+        preRoll = [];
+        preRollSamples = 0;
+        opts.onState?.("hearing");
+      } else {
+        voicedMs += frameMs;
+        uttMs += frameMs;
+        recorded.push(copy);
+        recordedSamples += copy.length;
+        if (uttMs >= MAX_UTT_MS) flushUtterance(true);
+      }
+    } else if (speaking) {
+      silenceMs += frameMs;
+      uttMs += frameMs;
+      recorded.push(copy);
+      recordedSamples += copy.length;
+      if (silenceMs >= SILENCE_MS || uttMs >= MAX_UTT_MS) {
+        flushUtterance(false);
+      }
+    } else {
+      preRoll.push(copy);
+      preRollSamples += copy.length;
+      while (preRollSamples > maxPreRoll && preRoll.length > 1) {
+        preRollSamples -= preRoll.shift().length;
+      }
+    }
+  }
 
   function teardownGraph() {
     if (watchdogTimer) { clearTimeout(watchdogTimer); watchdogTimer = null; }
-    try { procNode?.disconnect(); } catch {}
+    if (zeroCheckTimer) { clearTimeout(zeroCheckTimer); zeroCheckTimer = null; }
+    try { captureNode?.port?.close?.(); } catch {}
+    try { captureNode?.disconnect(); } catch {}
     try { srcNode?.disconnect(); } catch {}
     try { silentGain?.disconnect(); } catch {}
     try { stream?.getTracks().forEach(t => t.stop()); } catch {}
     try { ctx?.close(); } catch {}
-    procNode = srcNode = silentGain = stream = ctx = null;
+    if (workletUrl) { try { URL.revokeObjectURL(workletUrl); } catch {} workletUrl = null; }
+    captureNode = srcNode = silentGain = stream = ctx = null;
   }
 
   async function ensureRunning() {
-    if (!active || userStopped) return;
+    if (!active || userStopped || starting) return;
+    setAppleAudioSession("play-and-record");
     if (ctx && ctx.state !== "running") {
       try { await ctx.resume(); } catch {}
     }
     const track = stream?.getAudioTracks?.()[0];
     if (!track || track.readyState === "ended") {
-      // iPadOS AVAudioSession can end the mic track after media playback — re-acquire
       active = false;
       teardownGraph();
-      start({ fromRecovery: true });
+      start({ fromRecovery: true, simpleConstraints: isAppleTouch });
     }
   }
 
-  async function start({ fromRecovery = false } = {}) {
+  async function start({ fromRecovery = false, simpleConstraints = false } = {}) {
     userStopped = false;
     if (starting) return false;
     if (active) {
@@ -127,12 +275,16 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
       return true;
     }
     starting = true;
-    opts.unlockAudio?.();
 
-    // CRITICAL FOR iPadOS / iOS SAFARI:
-    // Create & resume AudioContext SYNCHRONOUSLY inside the user tap gesture
-    // BEFORE awaiting getUserMedia() — otherwise the permission popup expires
-    // the gesture and Safari permanently suspends AudioContext while showing "Listening"!
+    // 1. Tell iPadOS/iOS Safari we want simultaneous mic + speaker BEFORE opening streams
+    setAppleAudioSession("play-and-record");
+
+    // 2. On non-Apple browsers unlock <audio> right away; on iPadOS wait until AFTER
+    //    getUserMedia so playing SILENT_WAV doesn't fight AVAudioSession for the mic!
+    if (!isAppleTouch) opts.unlockAudio?.();
+
+    // 3. Create & resume AudioContext SYNCHRONOUSLY inside the user tap gesture
+    //    BEFORE awaiting getUserMedia() so the permission popup doesn't suspend it.
     const Ctx = window.AudioContext || window.webkitAudioContext;
     let freshCtx = null;
     try {
@@ -140,25 +292,34 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
       if (freshCtx.state !== "running") freshCtx.resume().catch(() => {});
     } catch {}
 
+    const constraints = simpleConstraints
+      ? { audio: true }
+      : {
+          audio: {
+            channelCount: 1,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        };
+
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
     } catch {
-      starting = false;
-      try { freshCtx?.close(); } catch {}
-      opts.onError?.("Allow microphone access for hands-free Full-Duplex voice.");
-      return false;
+      // Fallback to plain `{ audio: true }` if strict constraints rejected
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch {
+        starting = false;
+        try { freshCtx?.close(); } catch {}
+        opts.onError?.("Allow microphone access for hands-free Full-Duplex voice.");
+        return false;
+      }
     }
 
     ctx = freshCtx || new Ctx();
     if (ctx.state !== "running") {
-      try { await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 400))]); } catch {}
+      try { await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 450))]); } catch {}
     }
     ctx.onstatechange = () => {
       if (active && !userStopped && ctx && ctx.state !== "running") {
@@ -167,145 +328,75 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
     };
 
     sampleRate = ctx.sampleRate || 48000;
-    const maxPreRoll = Math.floor(sampleRate * (PRE_ROLL_MS / 1000));
+    maxPreRoll = Math.floor(sampleRate * (PRE_ROLL_MS / 1000));
+    lastFrameAt = 0;
+    gotNonZero = false;
+    noiseFloor = 0.004;
 
     srcNode = ctx.createMediaStreamSource(stream);
-    procNode = ctx.createScriptProcessor(2048, 1, 1);
     silentGain = ctx.createGain();
-    // Non-zero -100 dB gain prevents iPadOS WebKit from pruning ScriptProcessorNode!
-    silentGain.gain.value = 1e-5;
-    lastFrameAt = 0;
+    silentGain.gain.value = 1e-5; // non-zero -100 dB so WebKit never prunes audio graph
 
-    procNode.onaudioprocess = ev => {
-      if (!active || muted) return;
-      lastFrameAt = performance.now();
-      const input = ev.inputBuffer.getChannelData(0);
-      const copy = new Float32Array(input.length);
-      copy.set(input);
-      const frameMs = (copy.length / sampleRate) * 1000;
-
-      let sum = 0;
-      for (let i = 0; i < copy.length; i++) sum += copy[i] * copy[i];
-      const rms = Math.sqrt(sum / copy.length);
-
-      const agentSpeaking = Boolean(opts.isAgentSpeaking?.());
-      // Echo-proof dual threshold: while Sasayaku is speaking out of speakers,
-      // require loud sustained human speech (>= 280 ms above high threshold)
-      // so speaker playback NEVER self-triggers barge-in and cuts off replies!
-      const thresh = agentSpeaking
-        ? Math.max(0.12, noiseFloor * 8.0)
-        : Math.max(0.016, noiseFloor * 2.6);
-
-      const nowMs = performance.now();
-      if (nowMs - lastLevelAt >= 90) {
-        lastLevelAt = nowMs;
-        opts.onLevel?.(rms, !agentSpeaking && rms > thresh);
+    // Prefer dedicated-thread AudioWorklet (much more reliable on iPadOS Safari 17/18!)
+    let wiredWorklet = false;
+    if (ctx.audioWorklet && typeof AudioWorkletNode !== "undefined") {
+      try {
+        workletUrl = URL.createObjectURL(new Blob([WORKLET_CODE], { type: "application/javascript" }));
+        await ctx.audioWorklet.addModule(workletUrl);
+        const node = new AudioWorkletNode(ctx, "sasayaku-mic");
+        node.port.onmessage = ev => handleAudioFrame(ev.data);
+        srcNode.connect(node);
+        node.connect(silentGain);
+        silentGain.connect(ctx.destination);
+        captureNode = node;
+        wiredWorklet = true;
+      } catch {
+        if (workletUrl) { try { URL.revokeObjectURL(workletUrl); } catch {} workletUrl = null; }
       }
+    }
 
-      // Update adaptive room noise floor only when quiet & agent not speaking
-      if (!speaking && !agentSpeaking && rms < thresh) {
-        noiseFloor = noiseFloor * 0.94 + rms * 0.06;
-        noiseFloor = Math.max(0.003, Math.min(0.025, noiseFloor));
-      }
-
-      if (opts.isBusy()) {
-        bargeStreakMs = 0;
-        preRoll.push(copy);
-        preRollSamples += copy.length;
-        while (preRollSamples > maxPreRoll && preRoll.length > 1) {
-          preRollSamples -= preRoll.shift().length;
-        }
-        return;
-      }
-
-      if (agentSpeaking && !speaking) {
-        if (rms > thresh) {
-          bargeStreakMs += frameMs;
-          if (bargeStreakMs < 280) {
-            preRoll.push(copy);
-            preRollSamples += copy.length;
-            while (preRollSamples > maxPreRoll && preRoll.length > 1) {
-              preRollSamples -= preRoll.shift().length;
-            }
-            return;
-          }
-          // Sustained human voice over speaker -> intentional barge-in!
-          bargeStreakMs = 0;
-          opts.onBargeIn?.();
-        } else {
-          bargeStreakMs = 0;
-          // Discard speaker echo from pre-roll so echo isn't sent to STT
-          preRoll = [];
-          preRollSamples = 0;
-          return;
-        }
-      } else {
-        bargeStreakMs = 0;
-      }
-
-      if (rms > thresh) {
-        silenceMs = 0;
-        if (!speaking) {
-          speaking = true;
-          voicedMs = frameMs;
-          uttMs = frameMs;
-          // Prepend 450 ms pre-roll so the opening syllable is NEVER cut off
-          recorded = preRoll.slice();
-          recordedSamples = preRollSamples;
-          recorded.push(copy);
-          recordedSamples += copy.length;
-          preRoll = [];
-          preRollSamples = 0;
-          opts.onState?.("hearing");
-        } else {
-          voicedMs += frameMs;
-          uttMs += frameMs;
-          recorded.push(copy);
-          recordedSamples += copy.length;
-          if (uttMs >= MAX_UTT_MS) flushUtterance(true);
-        }
-      } else if (speaking) {
-        silenceMs += frameMs;
-        uttMs += frameMs;
-        recorded.push(copy);
-        recordedSamples += copy.length;
-        if (silenceMs >= SILENCE_MS || uttMs >= MAX_UTT_MS) {
-          flushUtterance(false);
-        }
-      } else {
-        preRoll.push(copy);
-        preRollSamples += copy.length;
-        while (preRollSamples > maxPreRoll && preRoll.length > 1) {
-          preRollSamples -= preRoll.shift().length;
-        }
-      }
-    };
-
-    srcNode.connect(procNode);
-    procNode.connect(silentGain);
-    silentGain.connect(ctx.destination);
+    if (!wiredWorklet) {
+      const node = ctx.createScriptProcessor(2048, 1, 1);
+      node.onaudioprocess = ev => {
+        const input = ev.inputBuffer.getChannelData(0);
+        const copy = new Float32Array(input.length);
+        copy.set(input);
+        handleAudioFrame(copy);
+      };
+      srcNode.connect(node);
+      node.connect(silentGain);
+      silentGain.connect(ctx.destination);
+      captureNode = node;
+    }
 
     active = true;
     muted = false;
     starting = false;
     opts.onState?.("listening");
 
-    // iPadOS / iOS permission-popup watchdog: if Safari suspended AudioContext
-    // during the "Allow Microphone?" popup so zero audio frames arrive within
-    // 1.4s, try resuming once; if still suspended, reset cleanly instead of
-    // hanging forever on "Listening"!
+    // Watchdog 1: Suspended AudioContext after iPadOS permission popup (zero frames)
     watchdogTimer = setTimeout(async () => {
       if (!active || userStopped || lastFrameAt > 0) return;
-      try { await Promise.race([ctx?.resume(), new Promise(r => setTimeout(r, 350))]); } catch {}
+      try { await Promise.race([ctx?.resume(), new Promise(r => setTimeout(r, 400))]); } catch {}
       setTimeout(() => {
         if (!active || userStopped || lastFrameAt > 0) return;
-        // Still deaf — reset to idle so one tap starts a clean running AudioContext
         active = false;
         teardownGraph();
         opts.onState?.("idle");
         if (!fromRecovery) opts.onError?.("Permission granted — tap Start once to activate mic.");
       }, 450);
     }, 1200);
+
+    // Watchdog 2: iPadOS Safari silent-mic bug (frames arrive, but ALL exact zeros!)
+    // Automatically retries once with plain `{ audio: true }` (no hardware AEC lock).
+    zeroCheckTimer = setTimeout(() => {
+      if (!active || userStopped || gotNonZero) return;
+      if (!simpleConstraints) {
+        active = false;
+        teardownGraph();
+        start({ fromRecovery: true, simpleConstraints: true });
+      }
+    }, 1800);
 
     return true;
   }
@@ -322,13 +413,10 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
     opts.onState?.("idle");
   }
 
-  // Resume suspended AudioContext on any tap (recovers iPadOS interruptions instantly)
   window.addEventListener("pointerdown", () => {
     if (active && ctx && ctx.state !== "running") ctx.resume().catch(() => {});
   }, { passive: true });
 
-  // Auto-start hands-free Full-Duplex when permission is already granted on desktop/Android,
-  // or on the first tap on iPad/iOS (Safari requires a live tap gesture for AudioContext).
   function autoEnable() {
     if (!isAppleTouch && navigator.permissions?.query) {
       navigator.permissions.query({ name: "microphone" }).then(st => {
@@ -336,7 +424,7 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
       }).catch(() => {});
     }
     const wake = ev => {
-      opts.unlockAudio?.();
+      if (!isAppleTouch) opts.unlockAudio?.();
       if (userStopped || active) return;
       if (ev?.target?.closest?.("#speak-btn, #talk, button, a, input")) return;
       start();
