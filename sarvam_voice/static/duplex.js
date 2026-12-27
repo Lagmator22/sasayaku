@@ -33,6 +33,7 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
   let voicedMs = 0;
   let silenceMs = 0;
   let uttMs = 0;
+  let bargeStreakMs = 0;
   let noiseFloor = 0.008;
 
   function downsampleToWav(chunks, totalSamples, inRate) {
@@ -125,11 +126,14 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
       const rms = Math.sqrt(sum / copy.length);
 
       const agentSpeaking = Boolean(opts.isAgentSpeaking?.());
+      // Echo-proof dual threshold: while Sasayaku is speaking out of speakers,
+      // require loud sustained human speech (>= 280 ms above high threshold)
+      // so speaker playback NEVER self-triggers barge-in and cuts off replies!
       const thresh = agentSpeaking
-        ? Math.max(0.055, noiseFloor * 4.5)
-        : Math.max(0.015, noiseFloor * 2.6);
+        ? Math.max(0.12, noiseFloor * 8.0)
+        : Math.max(0.016, noiseFloor * 2.6);
 
-      opts.onLevel?.(rms, rms > thresh);
+      opts.onLevel?.(rms, !agentSpeaking && rms > thresh);
 
       // Update adaptive room noise floor only when quiet & agent not speaking
       if (!speaking && !agentSpeaking && rms < thresh) {
@@ -138,7 +142,7 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
       }
 
       if (opts.isBusy()) {
-        // Keep pre-roll fresh while backend processes previous turn
+        bargeStreakMs = 0;
         preRoll.push(copy);
         preRollSamples += copy.length;
         while (preRollSamples > maxPreRoll && preRoll.length > 1) {
@@ -147,11 +151,34 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
         return;
       }
 
+      if (agentSpeaking && !speaking) {
+        if (rms > thresh) {
+          bargeStreakMs += frameMs;
+          if (bargeStreakMs < 280) {
+            preRoll.push(copy);
+            preRollSamples += copy.length;
+            while (preRollSamples > maxPreRoll && preRoll.length > 1) {
+              preRollSamples -= preRoll.shift().length;
+            }
+            return;
+          }
+          // Sustained human voice over speaker -> intentional barge-in!
+          bargeStreakMs = 0;
+          opts.onBargeIn?.();
+        } else {
+          bargeStreakMs = 0;
+          // Discard speaker echo from pre-roll so echo isn't sent to STT
+          preRoll = [];
+          preRollSamples = 0;
+          return;
+        }
+      } else {
+        bargeStreakMs = 0;
+      }
+
       if (rms > thresh) {
         silenceMs = 0;
         if (!speaking) {
-          // Instant barge-in!
-          if (agentSpeaking) opts.onBargeIn?.();
           speaking = true;
           voicedMs = frameMs;
           uttMs = frameMs;

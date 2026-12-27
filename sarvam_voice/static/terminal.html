@@ -4,425 +4,364 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>Sasayaku · OVAT Terminal</title>
+<title>Sasayaku · OVAT</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/vendor/xterm.css">
 <style>
   :root {
-    --bg: #090b10;
-    --panel: #0f131b;
-    --surface: #161c28;
-    --line: #232c3d;
-    --ink: #eef2f8;
-    --soft: #8592a6;
+    --bg: #07090e;
+    --panel: rgba(13, 17, 26, 0.88);
+    --panel-solid: #0d111a;
+    --surface: rgba(255, 255, 255, 0.05);
+    --surface-hover: rgba(255, 255, 255, 0.09);
+    --line: rgba(255, 255, 255, 0.08);
+    --line-hi: rgba(56, 189, 248, 0.35);
+    --ink: #f1f5f9;
+    --soft: #8492a6;
     --accent: #38bdf8;
     --accent-2: #818cf8;
-    --accent-ink: #06131f;
-    --go: #38bdf8;
-    --go-ink: #06131f;
     --rec: #f43f5e;
     --warn: #f59e0b;
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
-    margin: 0;
-    padding: 0;
-    height: 100dvh;
-    width: 100%;
-    overflow: hidden;
+    margin: 0; padding: 0; height: 100dvh; width: 100%; overflow: hidden;
     background: var(--bg);
+    background-image: radial-gradient(60% 35% at 50% 0%, rgba(56, 189, 248, 0.07), transparent 70%);
     color: var(--ink);
-    font: 15px/1.45 system-ui, -apple-system, "SF Pro Text", "Segoe UI", "Kohinoor Devanagari", "Noto Sans Devanagari", sans-serif;
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "Kohinoor Devanagari", "Noto Sans Devanagari", sans-serif;
+    -webkit-font-smoothing: antialiased;
   }
   body { display: flex; flex-direction: column; }
+
+  /* Sleek translucent glass top bar */
   header {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 12px;
-    padding-top: max(8px, env(safe-area-inset-top));
-    background: var(--panel);
+    display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+    padding: 8px 14px; padding-top: max(8px, env(safe-area-inset-top));
+    background: var(--panel); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
     border-bottom: 1px solid var(--line);
-    flex-shrink: 0;
-    min-height: 48px;
+    min-height: 48px; z-index: 20;
   }
-  h1 {
-    font: 700 15px/1 ui-monospace, "SF Mono", Menlo, monospace;
-    margin: 0;
-    letter-spacing: -0.02em;
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    white-space: nowrap;
-    color: var(--ink);
-  }
-  .chip-logo {
-    color: var(--accent);
-    font-weight: 800;
-    font-size: 13px;
+  .brand {
+    display: flex; align-items: center; gap: 8px;
+    font: 600 14px/1 -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    letter-spacing: -0.02em; color: var(--ink); white-space: nowrap;
   }
   .dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--accent);
-    display: inline-block;
-    flex-shrink: 0;
+    width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.7); transition: background 0.2s, box-shadow 0.2s;
   }
-  .dot.rec { background: var(--rec); box-shadow: 0 0 10px var(--rec); }
-  .dot.off { background: var(--warn); }
+  .dot.rec { background: var(--rec); box-shadow: 0 0 10px rgba(244, 63, 94, 0.85); }
+  .dot.off { background: var(--warn); box-shadow: 0 0 8px rgba(245, 158, 11, 0.6); }
   #status-pill {
-    font: 500 11px/1.2 ui-monospace, "SF Mono", Menlo, monospace;
-    color: var(--soft);
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 4px 8px;
-    white-space: nowrap;
-    max-width: 34vw;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font: 500 11px/1 ui-monospace, "SF Mono", Menlo, monospace;
+    color: var(--soft); white-space: nowrap; max-width: 28vw;
+    overflow: hidden; text-overflow: ellipsis;
   }
-  .spacer { flex: 1; min-width: 2px; }
-  .hdr-btn {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    color: var(--ink);
-    border-radius: 8px;
-    padding: 6px 10px;
-    font: 600 12px/1 system-ui, -apple-system, sans-serif;
-    cursor: pointer;
-    text-decoration: none;
-    touch-action: manipulation;
-    white-space: nowrap;
-    min-height: 32px;
-    display: inline-flex;
-    align-items: center;
-    transition: border-color 0.15s ease, color 0.15s ease;
+  .spacer { flex: 1; min-width: 4px; }
+
+  /* Segmented Apple/Linear-style pill controls */
+  .seg {
+    display: inline-flex; align-items: center; padding: 2px;
+    background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line);
+    border-radius: 999px; gap: 2px;
   }
-  .hdr-btn:hover { border-color: var(--accent); color: var(--accent); }
-  .hdr-btn.active { border-color: var(--accent-2); color: var(--accent-2); background: rgba(129, 140, 248, 0.12); }
-  #new-btn {
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    justify-content: center;
-    font-size: 17px;
+  .seg button, .seg a {
+    border: 0; background: transparent; color: var(--soft);
+    border-radius: 999px; padding: 5px 10px;
+    font: 600 11.5px/1 -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    cursor: pointer; text-decoration: none; white-space: nowrap;
+    transition: background 0.18s var(--ease), color 0.18s var(--ease);
   }
+  .seg button:hover, .seg a:hover { color: var(--ink); }
+  .seg .on {
+    background: rgba(56, 189, 248, 0.16); color: var(--accent);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  }
+  .seg .on.priv { background: rgba(129, 140, 248, 0.22); color: #a5b4fc; }
+
+  /* Borderless ghost icon & command buttons */
+  .gbtn {
+    border: 0; background: transparent; color: var(--soft);
+    border-radius: 8px; height: 30px; padding: 0 9px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    font: 500 12px/1 -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    cursor: pointer; touch-action: manipulation; white-space: nowrap;
+    transition: background 0.15s var(--ease), color 0.15s var(--ease), transform 0.1s var(--ease);
+  }
+  .gbtn:hover { background: var(--surface-hover); color: var(--ink); }
+  .gbtn:active { transform: scale(0.95); }
+  .gbtn.active { background: rgba(56, 189, 248, 0.14); color: var(--accent); }
+  .gbtn.icon { width: 30px; padding: 0; }
+  .gbtn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Collapsible custom prompt bar (hidden by default for pure minimal look) */
   #custom-bar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 12px;
-    background: var(--panel);
-    border-bottom: 1px solid var(--line);
-    flex-shrink: 0;
+    display: none; align-items: center; gap: 8px;
+    padding: 8px 14px; background: rgba(13, 17, 26, 0.92);
+    border-bottom: 1px solid var(--line); flex-shrink: 0;
+    animation: slideDown 0.2s var(--ease);
   }
+  #custom-bar.open { display: flex; }
   #custom-input {
-    flex: 1;
-    min-width: 0;
-    background: var(--bg);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 6px 10px;
-    font: inherit;
-    font-size: 13px;
+    flex: 1; min-width: 0; background: rgba(255, 255, 255, 0.04); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px;
+    font: inherit; font-size: 13px; transition: border-color 0.18s;
   }
-  #custom-input:focus { outline: none; border-color: var(--accent); }
+  #custom-input:focus { outline: none; border-color: var(--line-hi); }
   #custom-input::placeholder { color: var(--soft); }
-  #custom-apply { padding: 6px 11px; font-size: 12px; }
-  #term-wrap {
-    flex: 1;
-    min-height: 0;
-    position: relative;
-    background: var(--bg);
-    padding: 4px 6px;
-    overflow: hidden;
+  .pill-apply {
+    border: 0; background: var(--accent); color: #05131f; border-radius: 999px;
+    padding: 7px 14px; font: 600 12px/1 inherit; cursor: pointer;
+    transition: opacity 0.15s, transform 0.1s;
   }
+  .pill-apply:active { transform: scale(0.96); }
+
+  /* Main terminal canvas */
+  #term-wrap {
+    flex: 1; min-height: 0; position: relative;
+    padding: 8px 12px 86px; overflow: hidden;
+  }
+  #terminal { width: 100%; height: 100%; }
+
+  /* Flush-right sliding drawer */
   #files-drawer {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: min(340px, 92vw);
-    overflow-y: auto;
-    z-index: 30;
-    background: var(--panel);
-    border-left: 1px solid var(--line);
-    padding: 14px;
-    box-shadow: -12px 0 36px rgba(0, 0, 0, 0.65);
-    transform: translateX(100%);
-    opacity: 0;
-    pointer-events: none;
-    transition: transform 0.22s cubic-bezier(.2,.8,.2,1), opacity 0.18s ease;
-    backdrop-filter: blur(12px);
+    position: absolute; top: 0; right: 0; bottom: 0;
+    width: min(330px, 90vw); overflow-y: auto; z-index: 35;
+    background: rgba(13, 17, 26, 0.95); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+    border-left: 1px solid var(--line); padding: 16px 14px 96px;
+    box-shadow: -18px 0 48px rgba(0, 0, 0, 0.65);
+    transform: translateX(100%); opacity: 0; pointer-events: none;
+    transition: transform 0.26s var(--ease), opacity 0.2s var(--ease);
   }
   #files-drawer.open { transform: translateX(0); opacity: 1; pointer-events: auto; }
   #files-drawer h3 {
-    margin: 10px 0 6px;
-    font: 700 11px/1 ui-monospace, "SF Mono", Menlo, monospace;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--accent);
+    margin: 14px 0 8px; font: 600 10.5px/1 ui-monospace, "SF Mono", monospace;
+    text-transform: uppercase; letter-spacing: 0.08em; color: var(--soft);
   }
   #files-drawer h3:first-child { margin-top: 0; }
   .f-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 6px 8px;
-    margin-bottom: 5px;
-    border-radius: 8px;
-    background: var(--surface);
-    border: 1px solid rgba(56, 189, 248, 0.08);
-    font-size: 12px;
+    display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+    margin-bottom: 4px; border-radius: 10px; background: var(--surface);
+    font-size: 12.5px; transition: background 0.15s;
   }
+  .f-row:hover { background: var(--surface-hover); }
   .f-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
   .f-meta { color: var(--accent); font: 600 11px/1 ui-monospace, monospace; flex-shrink: 0; }
   .f-rm {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    color: var(--soft);
-    width: 26px;
-    height: 26px;
-    border-radius: 6px;
-    padding: 0;
-    cursor: pointer;
-    font-size: 16px;
-    line-height: 1;
-    flex-shrink: 0;
+    border: 0; background: transparent; color: var(--soft); width: 24px; height: 24px;
+    border-radius: 6px; cursor: pointer; font-size: 16px; line-height: 1; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    transition: background 0.15s, color 0.15s;
   }
-  .f-rm:hover { border-color: var(--rec); color: var(--rec); }
-  #terminal { width: 100%; height: 100%; }
-  #caption {
-    display: none;
-    padding: 9px 14px;
-    background: var(--panel);
-    border-top: 1px solid var(--line);
-    color: var(--ink);
-    font: 15px/1.5 system-ui, -apple-system, "Kohinoor Devanagari", "Noto Sans Devanagari", sans-serif;
-    max-height: 96px;
-    overflow-y: auto;
-    flex-shrink: 0;
+  .f-rm:hover { background: rgba(244, 63, 94, 0.16); color: var(--rec); }
+
+  /* Floating Live Caption + Upload Banner sitting right above the dock */
+  #floating-stack {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    width: min(560px, calc(100% - 24px));
+    display: flex; flex-direction: column; gap: 6px; z-index: 25;
+    pointer-events: none;
   }
-  #caption.show { display: block; }
-  #caption b {
-    color: var(--accent);
-    margin-right: 7px;
-    font: 700 11px/1 ui-monospace, monospace;
-    text-transform: uppercase;
+  #caption, #banner {
+    display: none; pointer-events: auto;
+    padding: 9px 14px; border-radius: 14px;
+    background: rgba(16, 21, 32, 0.9); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Kohinoor Devanagari", "Noto Sans Devanagari", sans-serif;
+    max-height: 88px; overflow-y: auto;
   }
-  #banner {
-    display: none;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    padding: 7px 12px;
-    background: var(--surface);
-    border-top: 1px solid var(--line);
-    font-size: 13px;
-    flex-shrink: 0;
-  }
-  #banner.show { display: flex; }
-  .pill-tag {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    background: var(--panel);
-    border: 1px solid var(--accent);
-    color: var(--ink);
-    border-radius: 999px;
-    padding: 4px 10px;
-    font-size: 12px;
-  }
-  .pill-tag button {
-    background: none;
-    border: 0;
-    color: var(--soft);
-    cursor: pointer;
-    font-size: 15px;
-    padding: 0 2px;
-  }
+  #caption.show, #banner.show { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; animation: popUp 0.22s var(--ease); }
+  #caption b { color: var(--accent); font: 700 10.5px/1 ui-monospace, monospace; text-transform: uppercase; letter-spacing: 0.06em; }
+  .pill-tag { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; flex: 1; }
+  .pill-tag .xbtn { border: 0; background: none; color: var(--soft); cursor: pointer; font-size: 16px; padding: 0 2px; margin-left: auto; }
   .confirm-btn {
-    background: var(--accent);
-    color: var(--accent-ink);
-    border: 0;
-    border-radius: 999px;
-    padding: 5px 12px;
-    font: inherit;
-    font-size: 12px;
-    font-weight: 700;
-    cursor: pointer;
+    border: 0; background: var(--accent); color: #05131f; border-radius: 999px;
+    padding: 5px 12px; font: 600 11.5px/1 inherit; cursor: pointer;
+    transition: transform 0.1s;
   }
+  .confirm-btn:active { transform: scale(0.96); }
+
+  /* Mobile quick keys tucked cleanly above floating dock */
   #mobile-keys {
-    display: flex;
-    gap: 6px;
-    padding: 6px 10px 2px;
-    background: var(--panel);
-    border-top: 1px solid var(--line);
-    overflow-x: auto;
-    flex-shrink: 0;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
+    position: fixed; left: 12px; right: 12px;
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; z-index: 22;
+    padding-bottom: 2px;
   }
   #mobile-keys::-webkit-scrollbar { display: none; }
   .mkey {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    color: var(--soft);
-    border-radius: 6px;
-    padding: 6px 11px;
-    font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
-    cursor: pointer;
-    white-space: nowrap;
-    touch-action: manipulation;
+    background: rgba(16, 21, 32, 0.86); backdrop-filter: blur(14px);
+    border: 1px solid var(--line); color: var(--soft); border-radius: 999px;
+    padding: 6px 12px; font: 600 11.5px/1 ui-monospace, Menlo, monospace;
+    cursor: pointer; white-space: nowrap; touch-action: manipulation;
   }
-  .mkey:active { background: var(--line); color: var(--accent); }
-  footer {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 12px;
-    padding-bottom: max(12px, env(safe-area-inset-bottom));
-    background: var(--panel);
-    border-top: 1px solid var(--line);
-    flex-shrink: 0;
-  }
-  .act-btn {
-    border-radius: 12px;
-    padding: 12px 16px;
-    min-height: 48px;
-    font: 600 14px/1 system-ui, -apple-system, sans-serif;
-    cursor: pointer;
-    touch-action: manipulation;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    transition: transform 0.08s ease, border-color 0.15s ease, background 0.15s ease;
-  }
-  .act-btn:active { transform: scale(0.98); }
-  .act-btn:disabled { opacity: 0.45; cursor: default; }
-  #speak-btn {
-    flex: 2;
-    border: 1px solid var(--accent);
-    background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(129, 140, 248, 0.14));
-    color: var(--ink);
-  }
-  #speak-btn.live {
-    border-color: var(--rec);
-    background: linear-gradient(135deg, rgba(244, 63, 94, 0.22), rgba(129, 140, 248, 0.12));
-    color: #fff;
-    box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.25) inset;
+  .mkey:active { background: var(--surface-hover); color: var(--accent); }
+
+  /* Floating ChatGPT/Raycast-style Bottom Glass Dock */
+  #dock {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: max(14px, env(safe-area-inset-bottom));
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px; border-radius: 999px;
+    background: rgba(15, 20, 30, 0.86); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 14px 42px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(56, 189, 248, 0.06) inset;
+    z-index: 30;
   }
   #upload-btn {
-    flex: 1;
-    background: var(--surface);
-    color: var(--ink);
-    border: 1px solid var(--line);
+    width: 44px; height: 44px; border-radius: 50%; border: 0;
+    background: rgba(255, 255, 255, 0.06); color: var(--ink);
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; touch-action: manipulation;
+    transition: background 0.18s var(--ease), color 0.18s, transform 0.12s var(--ease);
   }
-  #upload-btn:hover { border-color: var(--accent); color: var(--accent); }
+  #upload-btn:hover { background: rgba(56, 189, 248, 0.16); color: var(--accent); transform: translateY(-1px); }
+  #upload-btn:active { transform: scale(0.93); }
+  #upload-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+  #speak-btn {
+    height: 44px; min-width: 196px; padding: 0 22px; border-radius: 999px; border: 0;
+    background: linear-gradient(135deg, #38bdf8, #818cf8);
+    color: #06101c; font: 600 13.5px/1 -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    letter-spacing: -0.01em; cursor: pointer; touch-action: manipulation;
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    box-shadow: 0 4px 18px rgba(56, 189, 248, 0.28);
+    transition: transform 0.14s var(--ease), box-shadow 0.22s var(--ease), background 0.22s var(--ease), color 0.18s;
+  }
+  #speak-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 24px rgba(56, 189, 248, 0.4); }
+  #speak-btn:active { transform: scale(0.96); }
+  #speak-btn.live {
+    background: linear-gradient(135deg, rgba(244, 63, 94, 0.92), rgba(225, 29, 72, 0.92));
+    color: #fff;
+    box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.22), 0 6px 24px rgba(244, 63, 94, 0.35);
+  }
+  #speak-btn.speaking {
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(129, 140, 248, 0.24));
+    color: var(--ink);
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45) inset, 0 6px 24px rgba(56, 189, 248, 0.25);
+  }
   #vu { display: inline-flex; align-items: center; gap: 2.5px; height: 16px; }
   #vu i {
-    display: block; width: 2.5px; height: 6px; border-radius: 99px;
-    background: var(--accent); opacity: 0.7;
-    transition: height 0.08s ease, background 0.15s ease, opacity 0.15s ease;
+    display: block; width: 2.5px; height: 5px; border-radius: 99px;
+    background: currentColor; opacity: 0.85;
+    transition: height 0.08s ease;
   }
-  #speak-btn.live #vu i { background: var(--rec); opacity: 0.9; }
-  #speak-btn.speaking #vu i {
-    background: var(--accent);
-    animation: eqWave 0.75s ease-in-out infinite alternate;
-  }
+  #speak-btn.speaking #vu i { animation: eqWave 0.7s ease-in-out infinite alternate; }
   #speak-btn.speaking #vu i:nth-child(2) { animation-delay: 0.12s; }
   #speak-btn.speaking #vu i:nth-child(3) { animation-delay: 0.24s; }
   #speak-btn.speaking #vu i:nth-child(4) { animation-delay: 0.15s; }
   #speak-btn.speaking #vu i:nth-child(5) { animation-delay: 0.05s; }
-  @keyframes eqWave { from { height: 4px; } to { height: 15px; } }
-  @keyframes popIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-  #caption.show, #banner.show { animation: popIn 0.16s cubic-bezier(.2,.8,.2,1); }
+
   #toast {
-    position: fixed; top: 56px; left: 50%; transform: translateX(-50%) translateY(-8px);
-    background: var(--surface); border: 1px solid var(--accent); color: var(--ink);
-    padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 600;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55); opacity: 0; pointer-events: none;
-    transition: opacity 0.18s ease, transform 0.18s ease; z-index: 60; max-width: 90vw;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    position: fixed; top: 58px; left: 50%; transform: translateX(-50%) translateY(-10px);
+    background: rgba(18, 24, 38, 0.94); backdrop-filter: blur(16px);
+    border: 1px solid var(--line-hi); color: var(--ink);
+    padding: 8px 16px; border-radius: 999px; font-size: 12.5px; font-weight: 500;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55); opacity: 0; pointer-events: none;
+    transition: opacity 0.2s var(--ease), transform 0.22s var(--ease); z-index: 60;
+    max-width: 92vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   #drop-veil {
-    display: none; position: fixed; inset: 0; z-index: 80;
-    background: rgba(9, 11, 16, 0.82); backdrop-filter: blur(6px);
+    display: none; position: fixed; inset: 14px; z-index: 80;
+    background: rgba(7, 9, 14, 0.82); backdrop-filter: blur(10px);
     align-items: center; justify-content: center;
-    border: 2px dashed var(--accent); margin: 12px; border-radius: 16px;
-    font: 700 18px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--accent);
+    border: 1.5px dashed var(--accent); border-radius: 20px;
+    font: 600 16px/1.4 -apple-system, BlinkMacSystemFont, "Inter", sans-serif; color: var(--accent);
   }
   #drop-veil.show { display: flex; }
+
+  @keyframes eqWave { from { height: 4px; } to { height: 15px; } }
+  @keyframes popUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @keyframes slideDown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+  @media (min-width: 760px) { #mobile-keys { display: none; } }
+  @media (max-width: 640px) {
+    #status-pill { display: none; }
+    #help-btn { display: none; }
+    header { padding: 7px 8px; gap: 4px; }
+    .brand { font-size: 13px; gap: 6px; }
+    .seg button, .seg a { padding: 4px 7px; font-size: 11px; }
+    .gbtn.icon { width: 28px; height: 28px; }
+    #term-wrap { padding: 4px 6px 118px; }
+    #floating-stack { bottom: calc(114px + env(safe-area-inset-bottom)); }
+    #speak-btn { min-width: 176px; }
+  }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
-  }
-  @media (max-width: 600px) {
-    #status-pill { display: none; }
-    .hdr-btn { padding: 6px 8px; font-size: 11px; }
-    #custom-bar { display: none; }
-    #custom-bar.open { display: flex; }
-  }
-  @media (min-width: 760px) {
-    #mobile-keys { display: none; }
-    #inst-toggle { display: none; }
-    footer { max-width: 860px; width: 100%; margin: 0 auto; border-top: 0; }
   }
 </style>
 </head>
 <body>
 <header>
-  <h1><span id="dot" class="dot"></span><span class="chip-logo">[::]</span>Sasayaku</h1>
-  <span id="status-pill">Connecting to OVAT…</span>
+  <div class="brand"><span id="dot" class="dot"></span>Sasayaku</div>
+  <span id="status-pill">Connecting…</span>
   <span class="spacer"></span>
-  <button id="inst-toggle" class="hdr-btn" type="button" title="Custom instructions">Prompt</button>
-  <button id="resume-btn" class="hdr-btn" type="button" title="Resume a previous OVAT TUI session (/resume)">Resume</button>
-  <button id="files-btn" class="hdr-btn" type="button" title="Slide panel open or closed">Panel ◫</button>
-  <button id="private-btn" class="hdr-btn" type="button" title="Switch between Sarvam-105B Cloud and Private Local 30B">105B</button>
-  <a class="hdr-btn" href="/classic" title="Open Chat UI">Chat</a>
-  <button id="new-btn" class="hdr-btn" type="button" title="New OVAT session" aria-label="New conversation">+</button>
+
+  <div class="seg" role="group" aria-label="Model mode">
+    <button id="mode-cloud" class="on" type="button">105B</button>
+    <button id="mode-priv" type="button">Private</button>
+  </div>
+
+  <div class="seg" role="group" aria-label="View mode">
+    <a class="on" href="/">TUI</a>
+    <a href="/classic">Chat</a>
+  </div>
+
+  <button id="help-btn" class="gbtn" type="button" title="Run /help in OVAT">/help</button>
+  <button id="inst-toggle" class="gbtn icon" type="button" title="Custom instructions" aria-label="Custom instructions">
+    <svg viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/></svg>
+  </button>
+  <button id="files-btn" class="gbtn icon" type="button" title="Slide panel" aria-label="Toggle panel">
+    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="15" y1="4" x2="15" y2="20"/></svg>
+  </button>
+  <button id="new-btn" class="gbtn icon" type="button" title="New session" aria-label="New session">
+    <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+  </button>
 </header>
 
 <div id="custom-bar">
   <input id="custom-input" type="text" maxlength="500"
-         placeholder="Custom instructions (e.g. Answer like an MBBS tutor in Hinglish with page numbers)…">
-  <button id="custom-apply" class="hdr-btn" type="button">Apply</button>
+         placeholder="Custom instructions (e.g. MBBS tutor in Hinglish, cite exact page numbers)…">
+  <button id="custom-apply" class="pill-apply" type="button">Apply</button>
 </div>
 
 <div id="term-wrap">
   <div id="terminal"></div>
-  <div id="files-drawer" aria-label="Uploaded files and tasks"></div>
+  <div id="files-drawer" aria-label="Files and tasks"></div>
 </div>
 
-<div id="caption" aria-live="polite"></div>
-<div id="banner" aria-live="polite"></div>
+<div id="floating-stack">
+  <div id="caption" aria-live="polite"></div>
+  <div id="banner" aria-live="polite"></div>
+</div>
 
 <div id="mobile-keys" aria-label="Terminal quick keys">
+  <button class="mkey" data-key="/help&#13;">/help</button>
   <button class="mkey" data-key="&#13;">Enter</button>
   <button class="mkey" data-key="&#27;">Esc</button>
   <button class="mkey" data-key="&#27;[A">↑</button>
   <button class="mkey" data-key="&#27;[B">↓</button>
   <button class="mkey" data-key="&#9;">Tab</button>
   <button class="mkey" data-key="&#3;">Ctrl+C</button>
-  <button class="mkey" id="focus-kb">Keyboard</button>
+  <button class="mkey" id="focus-kb">Keys</button>
 </div>
 
-<footer>
-  <button id="speak-btn" class="act-btn" type="button">
-    <span id="vu" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-    <span id="speak-label">Speak</span>
+<div id="dock">
+  <button id="upload-btn" type="button" title="Upload PDFs (250 MB), notes, photos & bills" aria-label="Upload files">
+    <svg viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
   </button>
-  <button id="upload-btn" class="act-btn" type="button" title="Upload multiple photos, diagrams, bills, notes, or 1,000+ page PDFs">Upload</button>
   <input id="upload-input" type="file" multiple accept="image/*,.pdf,.txt,.md,.csv,.json" hidden>
-</footer>
+  <button id="speak-btn" type="button">
+    <span id="vu" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    <span id="speak-label">Start</span>
+  </button>
+</div>
+
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="drop-veil">Drop PDFs, notes, or images anywhere</div>
-
 <audio id="voice-player" playsinline preload="auto"></audio>
 
 <script src="/static/vendor/xterm.js"></script>
@@ -432,13 +371,9 @@
 <script>
 const $ = id => document.getElementById(id);
 const HEADERS = { "X-Voice-Agent": "1" };
-const RATE = 16000;
 const CUSTOM_KEY = "sasayaku_custom_instructions";
-
-// Restore persisted custom instructions
 $("custom-input").value = localStorage.getItem(CUSTOM_KEY) || "";
 
-// --- Single primed <audio> element for reliable mobile Safari/Chrome playback ---
 const audioEl = $("voice-player");
 let audioUnlocked = false;
 const SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
@@ -450,27 +385,6 @@ function unlockAudio() {
   audioEl.play().then(() => { audioEl.pause(); audioEl.currentTime = 0; }).catch(() => {});
 }
 
-const audioQueue = [];
-let playingQueue = false;
-
-function stopPlayback() {
-  audioQueue.length = 0;
-  playingQueue = false;
-  try { audioEl.pause(); audioEl.currentTime = 0; } catch {}
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
-}
-
-function showCaption(role, text) {
-  if (!text || !text.trim()) return;
-  const el = $("caption");
-  el.replaceChildren();
-  const b = document.createElement("b");
-  b.textContent = role;
-  el.append(b, text.trim());
-  el.classList.add("show");
-  el.scrollTop = el.scrollHeight;
-}
-
 let toastTimer = null;
 function toast(text) {
   const el = $("toast");
@@ -480,56 +394,68 @@ function toast(text) {
   toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
 }
 
+const audioQueue = [];
+let playingQueue = false;
+function stopPlayback() {
+  audioQueue.length = 0;
+  playingQueue = false;
+  $("speak-btn").classList.remove("speaking");
+  try { audioEl.pause(); audioEl.currentTime = 0; } catch {}
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
+let captionTimer = null;
+function showCaption(role, text) {
+  if (!text || !text.trim()) return;
+  const el = $("caption");
+  el.replaceChildren();
+  const b = document.createElement("b");
+  b.textContent = role;
+  el.append(b, text.trim());
+  el.classList.add("show");
+  clearTimeout(captionTimer);
+  captionTimer = setTimeout(() => el.classList.remove("show"), 12000);
+}
+
 function drainAudioQueue() {
   if (playingQueue) return;
   if (!audioQueue.length) {
     $("speak-btn").classList.remove("speaking");
-    setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
-    if (duplexOn) $("speak-label").textContent = "Listening · Tap to pause";
+    setStatus(duplexOn ? "Listening" : "Ready", duplexOn ? "rec" : "go");
+    if (duplexOn) $("speak-label").textContent = "Listening";
     return;
   }
   playingQueue = true;
   const b64 = audioQueue.shift();
   $("speak-btn").classList.add("speaking");
-  setStatus("Speaking…", "go");
-  if (duplexOn) $("speak-label").textContent = "Speaking… (talk to interrupt)";
+  setStatus("Speaking", "go");
+  if (duplexOn) $("speak-label").textContent = "Speaking…";
   audioEl.src = "data:audio/wav;base64," + b64;
-  audioEl.onended = audioEl.onerror = () => {
-    playingQueue = false;
-    drainAudioQueue();
-  };
+  audioEl.onended = audioEl.onerror = () => { playingQueue = false; drainAudioQueue(); };
   audioEl.play().catch(err => {
     playingQueue = false;
     $("speak-btn").classList.remove("speaking");
-    if (err?.name === "NotAllowedError") {
-      toast("Tap Speak once to enable audio playback");
-    } else {
-      drainAudioQueue();
-    }
+    if (err?.name === "NotAllowedError") toast("Tap Start once to allow audio");
+    else drainAudioQueue();
   });
 }
-
 function playWavBase64(b64, spokenText = "") {
   if (spokenText) showCaption("Sasayaku", spokenText);
   audioQueue.push(b64);
   drainAudioQueue();
 }
-
 function speakLocal(text, lang) {
   stopPlayback();
   if (!("speechSynthesis" in window) || !text) return;
-  setStatus("Speaking locally…", "off");
+  showCaption("Sasayaku", text);
   const u = new SpeechSynthesisUtterance(text);
   if (lang) u.lang = lang;
-  u.onend = () => setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
   speechSynthesis.speak(u);
 }
 
-// --- Status & Banner helpers ---
 function setStatus(text, state = "go") {
   $("status-pill").textContent = text;
-  const dot = $("dot");
-  dot.className = "dot" + (state === "rec" ? " rec" : state === "off" ? " off" : "");
+  $("dot").className = "dot" + (state === "rec" ? " rec" : state === "off" ? " off" : "");
 }
 
 let bannerTimer = null;
@@ -541,16 +467,14 @@ function showBanner(content, { persist = false } = {}) {
   else el.append(content);
   el.classList.add("show");
   if (!persist) {
-    bannerTimer = setTimeout(() => {
-      if (!attachedImage) el.classList.remove("show");
-    }, 6500);
+    bannerTimer = setTimeout(() => { if (!attachedImage) el.classList.remove("show"); }, 6000);
   }
 }
 
 let attachedImage = null;
 async function askOvatToDescribe(promptText) {
   if (!sessionId) return;
-  setStatus("OVAT describing…", "go");
+  setStatus("Describing…", "go");
   await fetch("/api/tui/inject", {
     method: "POST",
     headers: { ...HEADERS, "X-Session-Id": sessionId, "Content-Type": "application/json" },
@@ -563,34 +487,23 @@ function showUploadedFileBanner(label, promptText, isImage = false) {
   attachedImage = isImage ? label : null;
   const wrap = document.createElement("span");
   wrap.className = "pill-tag";
-  wrap.append(label + " ");
+  wrap.append(label);
   const descBtn = document.createElement("button");
-  descBtn.type = "button";
-  descBtn.className = "confirm-btn";
-  descBtn.style.padding = "2px 10px";
-  descBtn.textContent = "Describe now";
+  descBtn.type = "button"; descBtn.className = "confirm-btn"; descBtn.textContent = "Describe";
   descBtn.onclick = async () => {
-    descBtn.disabled = true;
-    descBtn.textContent = "Asking OVAT…";
+    descBtn.disabled = true; descBtn.textContent = "Asking…";
     await askOvatToDescribe(promptText);
     $("banner").classList.remove("show");
   };
-  wrap.append(descBtn);
   const x = document.createElement("button");
-  x.type = "button";
-  x.textContent = "×";
-  x.title = "Dismiss";
+  x.type = "button"; x.className = "xbtn"; x.textContent = "×";
   x.onclick = async () => {
-    attachedImage = null;
-    $("banner").classList.remove("show");
+    attachedImage = null; $("banner").classList.remove("show");
     if (sessionId && isImage) {
-      await fetch("/api/tui/upload/clear", {
-        method: "POST",
-        headers: { ...HEADERS, "X-Session-Id": sessionId },
-      }).catch(() => {});
+      await fetch("/api/tui/upload/clear", { method: "POST", headers: { ...HEADERS, "X-Session-Id": sessionId } }).catch(() => {});
     }
   };
-  wrap.append(x);
+  wrap.append(descBtn, x);
   showBanner(wrap, { persist: true });
 }
 
@@ -603,18 +516,10 @@ const term = new Terminal({
   fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "Kohinoor Devanagari", "Noto Sans Devanagari", monospace',
   scrollback: 2000,
   theme: {
-    background: "#090b10",
-    foreground: "#eef2f8",
-    cursor: "#38bdf8",
-    selectionBackground: "#1e3a5f",
-    black: "#161c28",
-    green: "#34d399",
-    brightGreen: "#6ee7b7",
-    cyan: "#38bdf8",
-    brightCyan: "#7dd3fc",
-    magenta: "#818cf8",
-    yellow: "#f59e0b",
-    red: "#f43f5e",
+    background: "#07090e", foreground: "#f1f5f9", cursor: "#38bdf8",
+    selectionBackground: "#1e3a5f", black: "#161c28", green: "#34d399",
+    brightGreen: "#6ee7b7", cyan: "#38bdf8", brightCyan: "#7dd3fc",
+    magenta: "#818cf8", yellow: "#f59e0b", red: "#f43f5e",
   },
 });
 const fitAddon = new FitAddon.FitAddon();
@@ -627,88 +532,55 @@ if (window.Unicode11Addon?.Unicode11Addon) {
 term.open($("terminal"));
 fitAddon.fit();
 
-// Intercept Ctrl+R inside terminal so it triggers the browser mic instead of reloading the page
 term.attachCustomKeyEventHandler(ev => {
   if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "r" && ev.type === "keydown") {
-    ev.preventDefault();
-    toggleVoice();
-    return false;
+    ev.preventDefault(); toggleVoice(); return false;
   }
   return true;
 });
 
-let ws = null;
-let sessionId = null;
-let tuiExited = false;
-let startVoiceOnSession = false;
+let ws = null, sessionId = null, tuiExited = false, startVoiceOnSession = false;
+function sendWs(obj) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); }
 
-function sendWs(obj) {
-  if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify(obj));
-  }
+function handleTuiExit() {
+  tuiExited = true; sessionId = null;
+  stopPlayback(); duplex.stop();
+  term.writeln("\r\n\x1b[36m[OVAT exited · Mic paused. Tap Start to resume.]\x1b[0m");
+  setStatus("Exited", "off");
+  $("speak-label").textContent = "Start";
+  toast("OVAT exited · Mic stopped");
 }
 
 function connectTerminal({ autoStartVoice = false } = {}) {
   if (ws) { try { ws.close(); } catch {} }
   term.reset();
-  sessionId = null;
-  tuiExited = false;
-  startVoiceOnSession = autoStartVoice;
-  setStatus("Starting OVAT…");
+  sessionId = null; tuiExited = false; startVoiceOnSession = autoStartVoice;
+  setStatus("Starting…");
   fitAddon.fit();
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const custom = ($("custom-input").value || "").trim();
   const qs = new URLSearchParams({
-    cols: String(term.cols || 80),
-    rows: String(term.rows || 28),
-    custom,
+    cols: String(term.cols || 80), rows: String(term.rows || 28),
+    custom: ($("custom-input").value || "").trim(),
   });
   ws = new WebSocket(`${proto}//${location.host}/ws/term?${qs}`);
-
   ws.onopen = () => {
-    setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
+    setStatus(duplexOn ? "Listening" : "Ready", duplexOn ? "rec" : "go");
     sendWs({ type: "resize", cols: term.cols, rows: term.rows });
   };
   ws.onmessage = ev => {
-    let msg;
-    try { msg = JSON.parse(ev.data); } catch { return; }
+    let msg; try { msg = JSON.parse(ev.data); } catch { return; }
     if (msg.type === "session") {
       sessionId = msg.sid;
-      if (startVoiceOnSession) {
-        startVoiceOnSession = false;
-        duplex.start();
-      }
-    } else if (msg.type === "out") {
-      term.write(msg.data);
-    } else if (msg.type === "audio_wav") {
-      playWavBase64(msg.wav, msg.text || "");
-    } else if (msg.type === "audio_local") {
-      showCaption("Sasayaku", msg.text || "");
-      speakLocal(msg.text, msg.language);
-    } else if (msg.type === "audio_stop") {
-      stopPlayback();
-    } else if (msg.type === "mic_toggle") {
-      toggleVoice();
-    } else if (msg.type === "exit") {
-      handleTuiExit();
-    }
+      if (startVoiceOnSession) { startVoiceOnSession = false; duplex.start(); }
+    } else if (msg.type === "out") term.write(msg.data);
+    else if (msg.type === "audio_wav") playWavBase64(msg.wav, msg.text || "");
+    else if (msg.type === "audio_local") speakLocal(msg.text, msg.language);
+    else if (msg.type === "audio_stop") stopPlayback();
+    else if (msg.type === "mic_toggle") toggleVoice();
+    else if (msg.type === "exit") handleTuiExit();
   };
-  ws.onclose = () => {
-    if (!tuiExited) handleTuiExit();
-  };
+  ws.onclose = () => { if (!tuiExited) handleTuiExit(); };
 }
-
-function handleTuiExit() {
-  tuiExited = true;
-  sessionId = null;
-  stopPlayback();
-  duplex.stop();
-  term.writeln("\r\n\x1b[36m[OVAT exited · Mic paused. Tap 'Start OVAT & Speak' or + to start again.]\x1b[0m");
-  setStatus("Exited · Mic off", "off");
-  $("speak-label").textContent = "Start OVAT & Speak";
-  toast("OVAT exited — mic stopped");
-}
-
 term.onData(data => sendWs({ type: "in", data }));
 
 let resizeTimer = null;
@@ -722,42 +594,41 @@ function scheduleFit() {
 window.addEventListener("resize", scheduleFit);
 if (window.visualViewport) window.visualViewport.addEventListener("resize", scheduleFit);
 
-// Mobile quick keys
 document.querySelectorAll(".mkey[data-key]").forEach(btn => {
-  btn.onclick = () => {
-    sendWs({ type: "in", data: btn.dataset.key });
-    term.focus();
-  };
+  btn.onclick = () => { sendWs({ type: "in", data: btn.dataset.key }); term.focus(); };
 });
 $("focus-kb").onclick = () => term.focus();
 
-// Mobile prompt bar toggle
 $("inst-toggle").onclick = () => {
   const open = $("custom-bar").classList.toggle("open");
   $("inst-toggle").classList.toggle("active", open);
+  if (open) $("custom-input").focus();
   scheduleFit();
 };
-
-// Custom instructions apply
 $("custom-apply").onclick = () => {
   localStorage.setItem(CUSTOM_KEY, $("custom-input").value.trim());
+  $("custom-bar").classList.remove("open");
+  $("inst-toggle").classList.remove("active");
   connectTerminal();
-  showBanner("Applied custom instructions to a fresh OVAT session.");
+  toast("Custom instructions applied");
 };
 $("new-btn").onclick = () => {
-  stopPlayback();
-  attachedImage = null;
-  $("banner").classList.remove("show");
+  stopPlayback(); attachedImage = null; $("banner").classList.remove("show");
   connectTerminal();
+  toast("Fresh OVAT session");
+};
+$("help-btn").onclick = () => {
+  if (!sessionId || tuiExited) { toast("Tap Start first"); return; }
+  sendWs({ type: "in", data: "/help\r" });
+  term.focus();
 };
 
-// --- Always-on Full-Duplex Voice (450ms pre-roll PCM + adaptive noise floor + auto-start) ---
+// --- Always-on Full-Duplex Voice (450ms pre-roll PCM) ---
 let duplexOn = false, busy = false;
-
 async function sendAudioToOvat(wavBlob) {
   if (!sessionId || busy) return;
   busy = true;
-  setStatus("Transcribing…", "rec");
+  setStatus("Transcribing", "rec");
   $("speak-label").textContent = "Transcribing…";
   try {
     const res = await fetch("/api/tui/listen", {
@@ -768,21 +639,20 @@ async function sendAudioToOvat(wavBlob) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.message || "Could not transcribe speech.");
     if (data.text) {
-      if (data.attached) {
-        attachedImage = null;
-        $("banner").classList.remove("show");
-      }
+      if (data.attached) { attachedImage = null; $("banner").classList.remove("show"); }
       showCaption("You", data.text);
-      setStatus("OVAT thinking…", "go");
-      $("speak-label").textContent = "Thinking…";
-    } else {
-      setStatus("Full-Duplex · Listening", "rec");
-      $("speak-label").textContent = "Full-Duplex · Speak anytime";
+      setStatus("Thinking", "go");
+      if (duplexOn) $("speak-label").textContent = "Thinking…";
+    } else if (duplexOn) {
+      setStatus("Listening", "rec");
+      $("speak-label").textContent = "Listening";
     }
   } catch (err) {
-    showBanner("Error: " + (err.message || "Voice request failed."));
-    setStatus("Full-Duplex · Listening", "rec");
-    $("speak-label").textContent = "Full-Duplex · Speak anytime";
+    toast(err.message || "Voice request failed");
+    if (duplexOn) {
+      setStatus("Listening", "rec");
+      $("speak-label").textContent = "Listening";
+    }
   }
   busy = false;
 }
@@ -793,7 +663,7 @@ const duplex = window.createDuplexEngine({
   isAgentSpeaking: () => !audioEl.paused && !audioEl.ended,
   onBargeIn: () => stopPlayback(),
   onUtterance: wav => sendAudioToOvat(wav),
-  onError: msg => showBanner(msg),
+  onError: msg => toast(msg),
   onLevel: (rms, activeVoice) => {
     const bars = $("vu").children;
     const weights = [0.55, 0.85, 1.15, 0.9, 0.6];
@@ -806,15 +676,15 @@ const duplex = window.createDuplexEngine({
     duplexOn = st !== "idle";
     $("speak-btn").classList.toggle("live", duplexOn);
     if (st === "listening") {
-      setStatus("Full-Duplex · Listening", "rec");
-      $("speak-label").textContent = "Listening · Tap to pause";
+      setStatus("Listening", "rec");
+      $("speak-label").textContent = "Listening";
     } else if (st === "hearing") {
-      setStatus("Hearing you…", "rec");
-      $("speak-label").textContent = "Hearing you…";
+      setStatus("Hearing…", "rec");
+      $("speak-label").textContent = "Hearing…";
     } else {
       $("speak-btn").classList.remove("speaking");
-      setStatus(tuiExited ? "Exited · Mic off" : "Paused · Tap Start", "off");
-      $("speak-label").textContent = tuiExited ? "Start OVAT" : "Start";
+      setStatus(tuiExited ? "Exited" : "Paused", "off");
+      $("speak-label").textContent = "Start";
     }
   },
 });
@@ -823,12 +693,11 @@ function toggleVoice() {
   unlockAudio();
   if (tuiExited || !sessionId) {
     connectTerminal({ autoStartVoice: true });
-    toast("Starting OVAT & listening…");
+    toast("Starting OVAT & listening");
     return;
   }
-  if (!duplex.isActive()) {
-    duplex.start();
-  } else {
+  if (!duplex.isActive()) duplex.start();
+  else {
     if (duplex.isSpeaking()) duplex.flush();
     stopPlayback();
     duplex.stop();
@@ -837,116 +706,94 @@ function toggleVoice() {
 $("speak-btn").onclick = toggleVoice;
 duplex.autoEnable();
 
-// --- Unified Multi-File ChatGPT-style Upload (multiple photos, diagrams, bills, 1,000+ page PDFs & notes at once) ---
+// --- Multi-file Upload + Drag & Drop ---
 async function uploadFiles(files) {
   if (!files.length || !sessionId) return;
   $("upload-btn").disabled = true;
-  const books = [];
-  const images = [];
-  const errors = [];
+  const books = [], images = [], errors = [];
   for (let i = 0; i < files.length; i++) {
     const file = files[i];
-    setStatus(`Uploading ${i + 1}/${files.length}: ${file.name}…`);
+    setStatus(`Uploading ${i + 1}/${files.length}`);
     try {
       const res = await fetch("/api/tui/upload", {
         method: "POST",
         headers: {
-          ...HEADERS,
-          "X-Session-Id": sessionId,
-          "X-Upload-Filename": file.name,
-          "Content-Type": file.type || "application/octet-stream",
+          ...HEADERS, "X-Session-Id": sessionId,
+          "X-Upload-Filename": file.name, "Content-Type": file.type || "application/octet-stream",
         },
         body: await file.arrayBuffer(),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Upload failed.");
+      if (!res.ok) throw new Error(data.message || "Upload failed");
       if (data.kind === "book") books.push(data);
       else images.push(data);
-    } catch (err) {
-      errors.push(`${file.name}: ${err.message || "Failed"}`);
-    }
+    } catch (err) { errors.push(`${file.name}: ${err.message}`); }
   }
   $("upload-btn").disabled = false;
   const parts = [];
   if (books.length === 1) parts.push(`"${books[0].title}" (${books[0].pages_total} pp)`);
-  else if (books.length > 1) {
-    const totalPages = books.reduce((s, b) => s + (b.pages_total || 0), 0);
-    parts.push(`${books.length} books (${totalPages} pp indexed)`);
-  }
+  else if (books.length > 1) parts.push(`${books.length} books (${books.reduce((s, b) => s + (b.pages_total || 0), 0)} pp)`);
   if (images.length === 1) parts.push(images[0].filename || "1 image");
   else if (images.length > 1) parts.push(`${images.length} images`);
   if (parts.length) {
     const prompt = images.length > 1
       ? `Describe and compare the ${images.length} images I just uploaded.`
       : images.length === 1
-        ? `Describe and explain the uploaded image "${images[0].filename || "image"}" clearly. If it is a bill, also read the amount and due date.`
+        ? `Describe and explain "${images[0].filename || "image"}" clearly. If it is a bill, also read the amount and due date.`
         : `Summarize the uploaded files (${books.map(b => b.title).join(", ")}).`;
-    showUploadedFileBanner(
-      `Ready: ${parts.join(" + ")}` + (errors.length ? ` (${errors.length} failed)` : ""),
-      prompt,
-      images.length > 0,
-    );
+    showUploadedFileBanner(parts.join(" + "), prompt, images.length > 0);
     toast(`Uploaded ${parts.join(" + ")}`);
-  } else if (errors.length) {
-    toast("Upload error: " + errors[0]);
-  }
-  setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
+  } else if (errors.length) toast(errors[0]);
+  setStatus(duplexOn ? "Listening" : "Ready", duplexOn ? "rec" : "go");
 }
 $("upload-btn").onclick = () => { unlockAudio(); $("upload-input").click(); };
-$("upload-input").onchange = ev => {
-  const files = Array.from(ev.target.files || []);
-  ev.target.value = "";
-  uploadFiles(files);
-};
-// Drag-and-drop files anywhere on window
+$("upload-input").onchange = ev => { const f = Array.from(ev.target.files || []); ev.target.value = ""; uploadFiles(f); };
+
 let dragDepth = 0;
 window.addEventListener("dragenter", e => { e.preventDefault(); dragDepth++; $("drop-veil").classList.add("show"); });
 window.addEventListener("dragover", e => { e.preventDefault(); });
 window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("drop-veil").classList.remove("show"); } });
 window.addEventListener("drop", e => {
   e.preventDefault(); dragDepth = 0; $("drop-veil").classList.remove("show");
-  const files = Array.from(e.dataTransfer?.files || []);
-  if (files.length) uploadFiles(files);
+  const f = Array.from(e.dataTransfer?.files || []); if (f.length) uploadFiles(f);
 });
 
-// --- Private Local / Cloud 105B toggle ---
+// --- Segmented 105B | Private Switch ---
 let localAvailable = false;
+function paintMode(off) {
+  $("mode-cloud").classList.toggle("on", !off);
+  $("mode-priv").classList.toggle("on", off);
+  $("mode-priv").classList.toggle("priv", off);
+}
 async function refreshStatus() {
   try {
     const s = await (await fetch("/api/status")).json();
     localAvailable = Boolean(s.local_available);
-    const off = s.mode === "offline";
-    $("private-btn").classList.toggle("active", off);
-    $("private-btn").textContent = off ? "30B → 105B" : "105B";
+    paintMode(s.mode === "offline");
   } catch {}
 }
-$("private-btn").onclick = async () => {
-  const isOffline = $("private-btn").classList.contains("active");
-  if (isOffline) {
-    // ALWAYS allow switching straight back to the big Sarvam-105B cloud API!
-    await fetch("/api/mode", {
-      method: "POST",
-      headers: { ...HEADERS, "Content-Type": "application/json" },
-      body: JSON.stringify({ offline: false }),
-    });
-    await refreshStatus();
-    toast("Switched back to Sarvam-105B (Cloud API)");
-    return;
-  }
+$("mode-cloud").onclick = async () => {
+  await fetch("/api/mode", {
+    method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" },
+    body: JSON.stringify({ offline: false }),
+  });
+  await refreshStatus();
+  toast("API · Sarvam-105B active");
+};
+$("mode-priv").onclick = async () => {
   if (!localAvailable) {
-    toast("On Sarvam-105B · Private Local runs on Intel AI PC");
+    toast("Connect Intel AI PC to run Private 30B + Whisper offline");
     return;
   }
   await fetch("/api/mode", {
-    method: "POST",
-    headers: { ...HEADERS, "Content-Type": "application/json" },
+    method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" },
     body: JSON.stringify({ offline: true }),
   });
   await refreshStatus();
-  toast("Private Local enabled (Sarvam-30B + Whisper)");
+  toast("Private Local · Sarvam-30B + Whisper active");
 };
 
-// --- Quick Files & Tasks Manager overlay (with − remove buttons) ---
+// --- Right Slide Panel (Files & Tasks with − remove buttons) ---
 async function renderFilesDrawer() {
   const box = $("files-drawer");
   try {
@@ -959,77 +806,33 @@ async function renderFilesDrawer() {
     const imgs = uRes.ok ? ((await uRes.json()).uploads || []).filter(u => u.kind === "image") : [];
     const tasks = tRes.ok ? (await tRes.json()) : { todos: [], reminders: [], drafts: [] };
     box.replaceChildren();
-
-    const addSection = (title, items, draw) => {
-      const h = document.createElement("h3");
-      h.textContent = title;
-      box.append(h);
-      if (!items.length) {
-        const p = document.createElement("div");
-        p.style.cssText = "font-size:12px;color:var(--soft);margin-bottom:6px;";
-        p.textContent = "None";
-        box.append(p);
-        return;
-      }
+    const sec = (title, items, draw) => {
+      const h = document.createElement("h3"); h.textContent = title; box.append(h);
+      if (!items.length) { const p = document.createElement("div"); p.style.cssText = "font-size:12px;color:var(--soft);margin-bottom:6px;"; p.textContent = "None"; box.append(p); return; }
       items.forEach(item => box.append(draw(item)));
     };
-
     const mkRow = (name, meta, onDel) => {
-      const row = document.createElement("div");
-      row.className = "f-row";
-      const n = document.createElement("span"); n.className = "f-name"; n.textContent = name;
-      row.append(n);
-      if (meta) {
-        const m = document.createElement("span"); m.className = "f-meta"; m.textContent = meta;
-        row.append(m);
-      }
-      const rm = document.createElement("button");
-      rm.type = "button"; rm.className = "f-rm"; rm.textContent = "−"; rm.title = "Remove";
+      const row = document.createElement("div"); row.className = "f-row";
+      const n = document.createElement("span"); n.className = "f-name"; n.textContent = name; row.append(n);
+      if (meta) { const m = document.createElement("span"); m.className = "f-meta"; m.textContent = meta; row.append(m); }
+      const rm = document.createElement("button"); rm.type = "button"; rm.className = "f-rm"; rm.textContent = "−";
       rm.onclick = async () => { await onDel(); renderFilesDrawer(); };
       row.append(rm);
       return row;
     };
-
-    addSection(`Books & PDFs (${books.length})`, books, b =>
-      mkRow(b.title, `${b.pages_total} pp`, () =>
-        fetch(`/api/books/${b.id}/delete`, { method: "POST", headers: HEADERS }))
-    );
-    addSection(`Images (${imgs.length})`, imgs, u =>
-      mkRow(u.filename, "", () =>
-        fetch(`/api/uploads/${u.id}/delete`, { method: "POST", headers: HEADERS }))
-    );
-    addSection(`To-dos (${(tasks.todos || []).length})`, tasks.todos || [], t =>
-      mkRow(t.text, t.done ? "done" : "", () =>
-        fetch(`/api/todos/${t.id}/delete`, { method: "POST", headers: HEADERS }))
-    );
-    addSection(`Reminders (${(tasks.reminders || []).length})`, tasks.reminders || [], r =>
-      mkRow(r.text, (r.due || "").slice(5), () =>
-        fetch(`/api/reminders/${r.id}/delete`, { method: "POST", headers: HEADERS }))
-    );
-    addSection(`Drafts (${(tasks.drafts || []).length})`, tasks.drafts || [], d =>
-      mkRow(`${d.recipient}: ${d.text}`, "", () =>
-        fetch(`/api/drafts/${d.id}/delete`, { method: "POST", headers: HEADERS }))
-    );
-  } catch {
-    box.textContent = "Could not load files.";
-  }
+    sec(`Books (${books.length})`, books, b => mkRow(b.title, `${b.pages_total}p`, () => fetch(`/api/books/${b.id}/delete`, { method: "POST", headers: HEADERS })));
+    sec(`Images (${imgs.length})`, imgs, u => mkRow(u.filename, "", () => fetch(`/api/uploads/${u.id}/delete`, { method: "POST", headers: HEADERS })));
+    sec(`To-dos (${(tasks.todos || []).length})`, tasks.todos || [], t => mkRow(t.text, t.done ? "✓" : "", () => fetch(`/api/todos/${t.id}/delete`, { method: "POST", headers: HEADERS })));
+    sec(`Reminders (${(tasks.reminders || []).length})`, tasks.reminders || [], r => mkRow(r.text, (r.due || "").slice(5), () => fetch(`/api/reminders/${r.id}/delete`, { method: "POST", headers: HEADERS })));
+    sec(`Drafts (${(tasks.drafts || []).length})`, tasks.drafts || [], d => mkRow(`${d.recipient}: ${d.text}`, "", () => fetch(`/api/drafts/${d.id}/delete`, { method: "POST", headers: HEADERS })));
+  } catch { box.textContent = "Could not load panel."; }
 }
-$("resume-btn").onclick = () => {
-  if (!sessionId || tuiExited) {
-    toast("Start OVAT first, then tap Resume");
-    return;
-  }
-  sendWs({ type: "in", data: "/resume\r" });
-  term.focus();
-};
 $("files-btn").onclick = () => {
   const open = $("files-drawer").classList.toggle("open");
   $("files-btn").classList.toggle("active", open);
-  $("files-btn").textContent = open ? "Hide ◫" : "Panel ◫";
   if (open) renderFilesDrawer();
 };
 
-// Proactive SSE stream so due reminders speak aloud automatically!
 if ("EventSource" in window) {
   const es = new EventSource("/api/events");
   es.onmessage = msg => {
