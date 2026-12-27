@@ -144,13 +144,12 @@ class PtySession:
         # Strip SARVAM_API_KEY and any sensitive tokens from child environment!
         env = {
             k: v for k, v in os.environ.items()
-            if not any(s in k.upper() for s in ("SARVAM_API_KEY", "SECRET", "TOKEN", "PASSWORD"))
+            if k not in ("COLUMNS", "LINES")
+            and not any(s in k.upper() for s in ("SARVAM_API_KEY", "SECRET", "TOKEN", "PASSWORD"))
         }
         env.update({
             "TERM": "xterm-256color",
             "COLORTERM": "truecolor",
-            "COLUMNS": str(max(20, min(300, int(cols)))),
-            "LINES": str(max(10, min(200, int(rows)))),
             "LANG": "en_US.UTF-8",
             "LC_ALL": "en_US.UTF-8",
             "PYTHONUTF8": "1",

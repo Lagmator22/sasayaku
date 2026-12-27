@@ -576,7 +576,30 @@ term.loadAddon(fitAddon);
 if (window.Unicode11Addon?.Unicode11Addon) {
   const u11 = new Unicode11Addon.Unicode11Addon();
   term.loadAddon(u11);
-  term.unicode.activeVersion = "11";
+  // Match Python rich/Textual cell_len: Indic Spacing Combining Marks (\p{Mc},
+  // e.g. Devanagari/Tamil/Punjabi/Gujarati/Malayalam vowel matras) have width 0
+  // so they combine cleanly with their base consonant and NEVER overflow/duplicate lines!
+  const baseProvider = term.unicode._providers?.get?.("11");
+  const isMc = /^\p{Mc}$/u;
+  if (baseProvider) {
+    term.unicode.register({
+      version: "11-indic",
+      wcwidth(cp) {
+        if (cp >= 0x0900 && cp <= 0x0DFF && isMc.test(String.fromCodePoint(cp))) return 0;
+        return baseProvider.wcwidth(cp);
+      },
+      charProperties(cp, preceding) {
+        if (cp >= 0x0900 && cp <= 0x0DFF && isMc.test(String.fromCodePoint(cp))) {
+          // Width = 0, combining = true (same bit layout as Mn in Unicode11)
+          return baseProvider.charProperties(0x0941, preceding);
+        }
+        return baseProvider.charProperties(cp, preceding);
+      },
+    });
+    term.unicode.activeVersion = "11-indic";
+  } else {
+    term.unicode.activeVersion = "11";
+  }
 }
 term.open($("terminal"));
 fitAddon.fit();
@@ -808,7 +831,11 @@ async function sendAudioToOvat(wavBlob) {
       headers: { ...HEADERS, "X-Session-Id": sessionId, "Content-Type": "audio/wav" },
       body: wavBlob,
     });
-    const data = await res.json();
+    const rawText = await res.text();
+    let data = {};
+    try { data = JSON.parse(rawText); } catch {
+      throw new Error(res.ok ? "Invalid server response." : "Server is reconnecting — please try again.");
+    }
     if (!res.ok) throw new Error(data.message || "Could not transcribe speech.");
     if (data.text) {
       if (data.attached) { attachedImage = null; $("banner").classList.remove("show"); }

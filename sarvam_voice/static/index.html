@@ -742,7 +742,11 @@ async function sendAudio(wavBlob) {
     const custom = ($("custom-input").value || "").trim();
     if (custom) hdrs["X-Custom-Instructions-B64"] = encodeB64Utf8(custom);
     const reply = await fetch("/api/turn", { method: "POST", headers: hdrs, body: wavBlob });
-    if (!reply.ok) throw new Error((await reply.json()).message);
+    if (!reply.ok) {
+      let msg = "Server is reconnecting — please try again.";
+      try { msg = (await reply.json()).message || msg; } catch {}
+      throw new Error(msg);
+    }
     const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader();
     let rest = "";
     for (;;) {
