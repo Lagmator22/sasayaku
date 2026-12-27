@@ -49,11 +49,11 @@ def _web_audio_post(path: str, *, content: bytes | None = None,
 
 
 def refresh_mode() -> bool:
-    """Sync local mode flag from the voice server's /api/status."""
+    """Sync local mode flag from the voice server's /api/status (bidirectional)."""
     try:
         r = client.get("/api/status", timeout=5)
         if r.status_code == 200:
-            _state["offline"] = (r.json().get("mode") == "offline") or _state["offline"]
+            _state["offline"] = (r.json().get("mode") == "offline")
     except httpx.HTTPError:
         pass
     return _state["offline"]
@@ -92,8 +92,7 @@ def use_saaras() -> None:
         reply = client.post("/api/listen", content=to_wav(audio[:RATE * 29]))
         reply.raise_for_status()
         body = reply.json()
-        if body.get("mode") == "offline":
-            _state["offline"] = True
+        _state["offline"] = (body.get("mode") == "offline")
         if body.get("language"):
             _state["heard"] = body["language"]
         return body["text"], []
@@ -222,6 +221,8 @@ class BulbulNarrator:
         import base64 as _b64
         import re as _re
 
+        # Always re-check server mode so switching back to Sarvam-105B restores Bulbul immediately
+        refresh_mode()
         if _state["offline"]:
             _web_audio_post("/speak_local", json_body={
                 "text": text, "language": _state.get("heard") or "en-IN",

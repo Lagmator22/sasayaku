@@ -792,7 +792,7 @@ $("upload-input").onchange = async ev => {
   setStatus(duplexOn ? "Full-Duplex · Listening" : "OVAT Ready");
 };
 
-// --- Private Local toggle ---
+// --- Private Local / Cloud 105B toggle ---
 let localAvailable = false;
 async function refreshStatus() {
   try {
@@ -800,22 +800,33 @@ async function refreshStatus() {
     localAvailable = Boolean(s.local_available);
     const off = s.mode === "offline";
     $("private-btn").classList.toggle("active", off);
-    $("private-btn").textContent = off ? "Private Local: ON" : "Private Local";
+    $("private-btn").textContent = off ? "Local 30B · Switch to 105B" : "Cloud 105B · Private Local";
   } catch {}
 }
 $("private-btn").onclick = async () => {
-  if (!localAvailable) {
-    showBanner("Private Local runs Sarvam-30B + Whisper 100% offline on the Intel AI PC (this public tunnel uses Sarvam cloud).");
+  const isOffline = $("private-btn").classList.contains("active");
+  if (isOffline) {
+    // ALWAYS allow switching straight back to the big Sarvam-105B cloud API!
+    await fetch("/api/mode", {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify({ offline: false }),
+    });
+    await refreshStatus();
+    showBanner("Switched back to Sarvam-105B (Cloud API).");
     return;
   }
-  const next = !$("private-btn").classList.contains("active");
+  if (!localAvailable) {
+    showBanner("Already using Sarvam-105B (Cloud API). Private Local (Sarvam-30B + Whisper) requires the Intel AI PC.");
+    return;
+  }
   await fetch("/api/mode", {
     method: "POST",
     headers: { ...HEADERS, "Content-Type": "application/json" },
-    body: JSON.stringify({ offline: next }),
+    body: JSON.stringify({ offline: true }),
   });
   await refreshStatus();
-  showBanner(next ? "Private Local enabled (Sarvam-30B + Whisper offline)." : "Switched back to Sarvam cloud.");
+  showBanner("Private Local enabled (Sarvam-30B + Whisper offline). Tap again to switch back to 105B.");
 };
 
 // --- Quick Files & Tasks Manager overlay (with − remove buttons) ---

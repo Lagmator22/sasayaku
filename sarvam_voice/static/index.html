@@ -799,7 +799,7 @@ $("todo-form").onsubmit = async ev => {
   showTasks();
 };
 
-// --- Private Local & Reset ---
+// --- Private Local / Cloud 105B toggle & Reset ---
 let localAvailable = false;
 async function refreshMode() {
   try {
@@ -808,22 +808,33 @@ async function refreshMode() {
     const off = s.mode === "offline";
     $("model-pill").textContent = s.llm || s.model || "sarvam-105b";
     $("private-btn").classList.toggle("active", off);
-    $("private-btn").textContent = off ? "Private Local: ON" : "Private Local";
+    $("private-btn").textContent = off ? "Switch to 105B" : "Private Local";
   } catch {}
 }
 
 $("private-btn").onclick = async () => {
-  if (!localAvailable) {
-    add("Private Local runs Sarvam-30B + Whisper 100% offline on the Intel AI PC (this public tunnel uses Sarvam cloud).", "agent", "Privacy Info");
+  const isOffline = $("private-btn").classList.contains("active");
+  if (isOffline) {
+    await fetch("/api/mode", {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify({ offline: false }),
+    });
+    await refreshMode();
+    add("Switched back to Sarvam-105B (Cloud API).", "agent", "Mode");
     return;
   }
-  const next = !$("private-btn").classList.contains("active");
+  if (!localAvailable) {
+    add("Already on Sarvam-105B (Cloud API). Private Local runs Sarvam-30B + Whisper offline on the Intel AI PC.", "agent", "Mode");
+    return;
+  }
   await fetch("/api/mode", {
     method: "POST",
     headers: { ...HEADERS, "Content-Type": "application/json" },
-    body: JSON.stringify({ offline: next }),
+    body: JSON.stringify({ offline: true }),
   });
   await refreshMode();
+  add("Switched to Private Local (Sarvam-30B + Whisper offline). Tap 'Switch to 105B' anytime to go back.", "agent", "Mode");
 };
 
 $("reset").onclick = async () => {
