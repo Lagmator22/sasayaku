@@ -511,7 +511,10 @@ function drainAudioQueue() {
     lastAudioEndMs = performance.now();
     $("speak-btn").classList.remove("speaking");
     setStatus(duplexOn ? "Listening" : "Ready", duplexOn ? "rec" : "go");
-    if (duplexOn) $("speak-label").textContent = "Listening";
+    if (duplexOn) {
+      $("speak-label").textContent = "Listening";
+      if (typeof duplex !== "undefined") duplex.ensureRunning?.();
+    }
     return;
   }
   playingQueue = true;

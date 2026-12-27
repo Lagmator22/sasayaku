@@ -86,10 +86,60 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
     }
   }
 
-  async function start() {
+  const isAppleTouch = /iPad|iPhone|iPod/.test(navigator.userAgent)
+    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+  let lastFrameAt = 0;
+  let watchdogTimer = null;
+  let starting = false;
+
+  function teardownGraph() {
+    if (watchdogTimer) { clearTimeout(watchdogTimer); watchdogTimer = null; }
+    try { procNode?.disconnect(); } catch {}
+    try { srcNode?.disconnect(); } catch {}
+    try { silentGain?.disconnect(); } catch {}
+    try { stream?.getTracks().forEach(t => t.stop()); } catch {}
+    try { ctx?.close(); } catch {}
+    procNode = srcNode = silentGain = stream = ctx = null;
+  }
+
+  async function ensureRunning() {
+    if (!active || userStopped) return;
+    if (ctx && ctx.state !== "running") {
+      try { await ctx.resume(); } catch {}
+    }
+    const track = stream?.getAudioTracks?.()[0];
+    if (!track || track.readyState === "ended") {
+      // iPadOS AVAudioSession can end the mic track after media playback — re-acquire
+      active = false;
+      teardownGraph();
+      start({ fromRecovery: true });
+    }
+  }
+
+  async function start({ fromRecovery = false } = {}) {
     userStopped = false;
-    if (active) { muted = false; opts.onState?.("listening"); return true; }
+    if (starting) return false;
+    if (active) {
+      muted = false;
+      await ensureRunning();
+      opts.onState?.("listening");
+      return true;
+    }
+    starting = true;
     opts.unlockAudio?.();
+
+    // CRITICAL FOR iPadOS / iOS SAFARI:
+    // Create & resume AudioContext SYNCHRONOUSLY inside the user tap gesture
+    // BEFORE awaiting getUserMedia() — otherwise the permission popup expires
+    // the gesture and Safari permanently suspends AudioContext while showing "Listening"!
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    let freshCtx = null;
+    try {
+      freshCtx = new Ctx();
+      if (freshCtx.state !== "running") freshCtx.resume().catch(() => {});
+    } catch {}
+
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -100,23 +150,35 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
         },
       });
     } catch {
+      starting = false;
+      try { freshCtx?.close(); } catch {}
       opts.onError?.("Allow microphone access for hands-free Full-Duplex voice.");
       return false;
     }
 
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    ctx = new Ctx();
-    if (ctx.state === "suspended") await ctx.resume().catch(() => {});
+    ctx = freshCtx || new Ctx();
+    if (ctx.state !== "running") {
+      try { await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 400))]); } catch {}
+    }
+    ctx.onstatechange = () => {
+      if (active && !userStopped && ctx && ctx.state !== "running") {
+        ctx.resume().catch(() => {});
+      }
+    };
+
     sampleRate = ctx.sampleRate || 48000;
     const maxPreRoll = Math.floor(sampleRate * (PRE_ROLL_MS / 1000));
 
     srcNode = ctx.createMediaStreamSource(stream);
     procNode = ctx.createScriptProcessor(2048, 1, 1);
     silentGain = ctx.createGain();
-    silentGain.gain.value = 0;
+    // Non-zero -100 dB gain prevents iPadOS WebKit from pruning ScriptProcessorNode!
+    silentGain.gain.value = 1e-5;
+    lastFrameAt = 0;
 
     procNode.onaudioprocess = ev => {
       if (!active || muted) return;
+      lastFrameAt = performance.now();
       const input = ev.inputBuffer.getChannelData(0);
       const copy = new Float32Array(input.length);
       copy.set(input);
@@ -225,7 +287,26 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
 
     active = true;
     muted = false;
+    starting = false;
     opts.onState?.("listening");
+
+    // iPadOS / iOS permission-popup watchdog: if Safari suspended AudioContext
+    // during the "Allow Microphone?" popup so zero audio frames arrive within
+    // 1.4s, try resuming once; if still suspended, reset cleanly instead of
+    // hanging forever on "Listening"!
+    watchdogTimer = setTimeout(async () => {
+      if (!active || userStopped || lastFrameAt > 0) return;
+      try { await Promise.race([ctx?.resume(), new Promise(r => setTimeout(r, 350))]); } catch {}
+      setTimeout(() => {
+        if (!active || userStopped || lastFrameAt > 0) return;
+        // Still deaf — reset to idle so one tap starts a clean running AudioContext
+        active = false;
+        teardownGraph();
+        opts.onState?.("idle");
+        if (!fromRecovery) opts.onError?.("Permission granted — tap Start once to activate mic.");
+      }, 450);
+    }, 1200);
+
     return true;
   }
 
@@ -233,22 +314,23 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
     userStopped = true;
     active = false;
     muted = false;
+    starting = false;
     speaking = false;
     recorded = [];
     preRoll = [];
-    try { procNode?.disconnect(); } catch {}
-    try { srcNode?.disconnect(); } catch {}
-    try { silentGain?.disconnect(); } catch {}
-    try { stream?.getTracks().forEach(t => t.stop()); } catch {}
-    try { ctx?.close(); } catch {}
-    procNode = srcNode = silentGain = stream = ctx = null;
+    teardownGraph();
     opts.onState?.("idle");
   }
 
-  // Auto-start hands-free Full-Duplex immediately when permission is already granted,
-  // or on the first tap outside the Speak button (so clicking Speak never double-toggles).
+  // Resume suspended AudioContext on any tap (recovers iPadOS interruptions instantly)
+  window.addEventListener("pointerdown", () => {
+    if (active && ctx && ctx.state !== "running") ctx.resume().catch(() => {});
+  }, { passive: true });
+
+  // Auto-start hands-free Full-Duplex when permission is already granted on desktop/Android,
+  // or on the first tap on iPad/iOS (Safari requires a live tap gesture for AudioContext).
   function autoEnable() {
-    if (navigator.permissions?.query) {
+    if (!isAppleTouch && navigator.permissions?.query) {
       navigator.permissions.query({ name: "microphone" }).then(st => {
         if (st.state === "granted" && !active && !userStopped) start();
       }).catch(() => {});
@@ -266,6 +348,7 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
   return {
     start,
     stop,
+    ensureRunning,
     autoEnable,
     flush: () => flushUtterance(true),
     isActive: () => active,

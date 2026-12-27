@@ -649,7 +649,10 @@ function drainAudioQueue() {
   if (!audioQueue.length) {
     lastAudioEndMs = performance.now();
     $("talk").classList.remove("speaking");
-    if (duplexOn) $("talk-label").textContent = "Listening";
+    if (duplexOn) {
+      $("talk-label").textContent = "Listening";
+      if (typeof duplex !== "undefined") duplex.ensureRunning?.();
+    }
     return;
   }
   playingQueue = true;
