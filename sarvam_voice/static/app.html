@@ -4,556 +4,570 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<title>Sasayaku — Voice &amp; Skydive OS</title>
+<title>Sasayaku</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <script>
 (()=>{
-  const t=localStorage.getItem('sasayaku_v2_theme')||'dark';
-  const a=localStorage.getItem('sasayaku_orb_hue')||'ember';
-  document.documentElement.dataset.theme=t;
-  document.documentElement.dataset.hue=a;
-  const m=document.querySelector('meta[name="color-scheme"]');
-  if(m) m.content=t==='light'?'light':'dark';
+  const t = localStorage.getItem('sasayaku_theme_v3') || 'obsidian';
+  document.documentElement.dataset.theme = t;
+  const m = document.querySelector('meta[name="color-scheme"]');
+  if (m) m.content = t === 'obsidian' ? 'dark' : 'light';
 })();
 </script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
-  --font:"Inter",-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
+  --r-pill:9999px;
+  --r-card:22px;
+  --r-sm:14px;
+  --ease:cubic-bezier(0.22,1,0.36,1);
+  --spring:ease-out;
+  --spring:linear(0,0.44 15%,1.05 42%,0.99 68%,1);
   --mono:"IBM Plex Mono","SF Mono",ui-monospace,Menlo,monospace;
-  --r:7px;--r-lg:11px;--r-xl:14px;
-  --ease:cubic-bezier(0.2,0.8,0.2,1);
 
-  /* Dark-native Linear / Geist obsidian system */
-  --bg:#08090b;
+  /* Theme 1: Obsidian Ember (Pure Black + Crimson Ember + Claude Editorial Typography) */
+  --font-ui:"Inter",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  --font-display:"Newsreader",Georgia,serif;
+  --bg:#07080a;
   --rail:#0b0c0f;
-  --surface:#101216;
-  --surface-2:#161920;
-  --surface-hover:#1c2028;
-  --border:rgba(255,255,255,0.08);
-  --border-strong:rgba(255,255,255,0.14);
-  --specular:rgba(255,255,255,0.08);
-  --ink:#f2f3f5;
-  --ink-2:#a2a8b4;
-  --muted:#646a76;
-  --btn-primary-bg:#f2f3f5;
-  --btn-primary-ink:#08090b;
-  --shadow:0 12px 32px rgba(0,0,0,0.55);
-  --shadow-btn:0 1px 2px rgba(0,0,0,0.45),inset 0 1px 0 rgba(255,255,255,0.08);
-
-  /* Single restrained architectural accent */
-  --acc:#e8532a;
-  --acc-dim:rgba(232,83,42,0.14);
+  --surface:#111318;
+  --surface-2:#171a21;
+  --surface-hover:#1e222b;
+  --border:rgba(255,255,255,0.09);
+  --border-strong:rgba(255,255,255,0.16);
+  --border-hover:rgba(232,75,44,0.55);
+  --ink:#f3f4f6;
+  --ink-2:#a5abb8;
+  --muted:#676e7c;
+  --accent:#e84b2c;
+  --accent-soft:rgba(232,75,44,0.14);
+  --accent-ink:#ffffff;
+  --pill-pri-bg:#f3f4f6;
+  --pill-pri-ink:#07080a;
+  --tip-bg:#1c1f26;
+  --tip-ink:#f3f4f6;
   --ok:#34d399;
   --warn:#f59e0b;
   --err:#f43f5e;
+  --shadow:0 18px 46px rgba(0,0,0,0.55);
 }
-:root[data-hue="cyan"]{--acc:#22d3ee;--acc-dim:rgba(34,211,238,0.13)}
-:root[data-hue="amber"]{--acc:#f59e0b;--acc-dim:rgba(245,158,11,0.14)}
 
-:root[data-theme="light"]{
-  --bg:#f8f8f7;
-  --rail:#f2f2f0;
+/* Theme 2: Intel Alpine White (Pure White + Intel Blue Orb + Crisp Geometric Sans) */
+:root[data-theme="alpine"]{
+  --font-ui:"Plus Jakarta Sans","Inter",-apple-system,sans-serif;
+  --font-display:"Plus Jakarta Sans","Inter",sans-serif;
+  --bg:#fafafa;
+  --rail:#f2f3f5;
   --surface:#ffffff;
-  --surface-2:#f4f4f2;
-  --surface-hover:#ebebea;
-  --border:rgba(0,0,0,0.08);
-  --border-strong:rgba(0,0,0,0.15);
-  --specular:rgba(255,255,255,0.9);
-  --ink:#0d0e11;
-  --ink-2:#4a4f5a;
-  --muted:#7b818e;
-  --btn-primary-bg:#0d0e11;
-  --btn-primary-ink:#ffffff;
-  --shadow:0 12px 30px rgba(0,0,0,0.09);
-  --shadow-btn:0 1px 2px rgba(0,0,0,0.06),inset 0 1px 0 rgba(255,255,255,0.85);
+  --surface-2:#f4f6f9;
+  --surface-hover:#eaf1f8;
+  --border:rgba(15,23,42,0.09);
+  --border-strong:rgba(15,23,42,0.16);
+  --border-hover:rgba(0,113,197,0.55);
+  --ink:#0b1220;
+  --ink-2:#475569;
+  --muted:#7a869a;
+  --accent:#0071c5;
+  --accent-soft:rgba(0,113,197,0.11);
+  --accent-ink:#ffffff;
+  --pill-pri-bg:#0b1220;
+  --pill-pri-ink:#ffffff;
+  --tip-bg:#0b1220;
+  --tip-ink:#ffffff;
+  --shadow:0 16px 40px rgba(15,23,42,0.08);
+}
+
+/* Theme 3: Sage Clock (Minimal Sage Green + Obsidian Ink Orb + White Accents + Clock Display) */
+:root[data-theme="sage"]{
+  --font-ui:"DM Sans",-apple-system,sans-serif;
+  --font-display:"Space Grotesk","DM Sans",sans-serif;
+  --bg:#9fb29a;
+  --rail:#93a78e;
+  --surface:rgba(255,255,255,0.28);
+  --surface-2:rgba(255,255,255,0.40);
+  --surface-hover:rgba(255,255,255,0.56);
+  --border:rgba(11,14,11,0.13);
+  --border-strong:rgba(11,14,11,0.22);
+  --border-hover:rgba(255,255,255,0.82);
+  --ink:#0b0e0b;
+  --ink-2:#1f271f;
+  --muted:#ffffff;
+  --accent:#0b0e0b;
+  --accent-soft:rgba(255,255,255,0.42);
+  --accent-ink:#ffffff;
+  --pill-pri-bg:#0b0e0b;
+  --pill-pri-ink:#ffffff;
+  --tip-bg:#0b0e0b;
+  --tip-ink:#ffffff;
+  --shadow:0 16px 38px rgba(11,14,11,0.14);
+}
+
+/* View Transitions Circular Theme Ripple */
+::view-transition-old(root),::view-transition-new(root){
+  animation:none;mix-blend-mode:normal;
+}
+::view-transition-new(root){
+  animation:themeRipple 560ms var(--ease) both;
+}
+@keyframes themeRipple{
+  from{clip-path:circle(0px at var(--rx,50%) var(--ry,50%))}
+  to{clip-path:circle(150vmax at var(--rx,50%) var(--ry,50%))}
 }
 
 html,body{
   height:100%;width:100%;overflow:hidden;
-  background:var(--bg);color:var(--ink);font-family:var(--font);
-  font-feature-settings:"cv01" 1,"ss03" 1;
+  background:var(--bg);color:var(--ink);font-family:var(--font-ui);
   -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+  transition:background-color 320ms var(--ease),color 260ms var(--ease);
 }
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important}
 }
 
-/* Crisp SVG icons */
-.ic{width:15px;height:15px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
-.ic-sm{width:13px;height:13px}
+/* Monoline SVG Icons */
+.ic{width:16px;height:16px;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.ic-sm{width:14px;height:14px}
 
-/* Focus & Custom Hardware Button System */
+/* Focus & OpenAI Capsule Pill Buttons */
 :where(a,button,input,select,textarea,summary,[tabindex]):focus-visible{
-  outline:1.5px solid var(--acc);outline-offset:2px;
+  outline:2px solid var(--accent);outline-offset:2px;
 }
 button{
   font:inherit;color:inherit;border:none;background:none;cursor:pointer;
   -webkit-tap-highlight-color:transparent;
-  transition:background-color 140ms var(--ease),border-color 140ms var(--ease),color 140ms var(--ease),transform 120ms var(--ease),box-shadow 140ms var(--ease);
+  transition:background-color 180ms var(--ease),border-color 180ms var(--ease),color 180ms var(--ease),transform 160ms var(--spring),box-shadow 180ms var(--ease);
 }
-button:active:not(:disabled){transform:translateY(0.5px) scale(0.985)}
-button:disabled{opacity:0.4;cursor:not-allowed}
+button:active:not(:disabled){transform:scale(0.96)}
+button:disabled{opacity:0.42;cursor:not-allowed}
 
-.btn{
-  display:inline-flex;align-items:center;justify-content:center;gap:7px;
-  height:34px;padding:0 12px;border-radius:var(--r);
-  font-size:12.5px;font-weight:500;letter-spacing:-0.01em;white-space:nowrap;
-  background:linear-gradient(180deg,rgba(255,255,255,0.05) 0%,rgba(255,255,255,0) 100%),var(--surface);
-  border:1px solid var(--border-strong);color:var(--ink-2);box-shadow:var(--shadow-btn);
+.pill{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  height:36px;padding:0 16px;border-radius:var(--r-pill);
+  font-size:13px;font-weight:500;letter-spacing:-0.01em;white-space:nowrap;
+  background:var(--surface);border:1px solid var(--border-strong);color:var(--ink);
 }
-.btn:hover:not(:disabled){background:var(--surface-hover);color:var(--ink);border-color:rgba(255,255,255,0.22)}
-:root[data-theme="light"] .btn:hover:not(:disabled){border-color:rgba(0,0,0,0.24)}
-.btn-primary{
-  background:var(--btn-primary-bg);color:var(--btn-primary-ink);
-  border-color:transparent;font-weight:600;
-  box-shadow:0 1px 2px rgba(0,0,0,0.35),inset 0 1px 0 rgba(255,255,255,0.25);
+.pill:hover:not(:disabled){background:var(--surface-hover);border-color:var(--border-hover)}
+.pill-pri{
+  background:var(--pill-pri-bg);color:var(--pill-pri-ink);border-color:transparent;font-weight:600;
 }
-.btn-primary:hover:not(:disabled){opacity:0.9;background:var(--btn-primary-bg);color:var(--btn-primary-ink)}
-.btn-accent{
-  background:var(--acc);color:#fff;border-color:transparent;font-weight:600;
-}
-.btn-accent:hover:not(:disabled){filter:brightness(1.08);color:#fff}
-.btn-danger{
-  background:rgba(244,63,94,0.14);color:var(--err);border:1px solid rgba(244,63,94,0.35);font-weight:600;
-}
-.btn-danger:hover:not(:disabled){background:rgba(244,63,94,0.22);color:var(--err)}
-.btn-ghost{background:transparent;border:1px solid transparent;box-shadow:none;color:var(--ink-2)}
-.btn-ghost:hover:not(:disabled){background:var(--surface-2);color:var(--ink);border-color:var(--border)}
-.btn-icon{width:34px;padding:0}
-.btn-sm{height:28px;padding:0 9px;font-size:11.5px;border-radius:6px}
-.btn.is-loading{opacity:0.75;pointer-events:none}
-.btn.is-loading::after{
-  content:"";width:11px;height:11px;border:1.5px solid currentColor;border-top-color:transparent;
-  border-radius:50%;animation:spin 0.6s linear infinite;
-}
-.btn.is-done{border-color:rgba(52,211,153,0.5) !important;color:var(--ok) !important}
-.btn.is-err{border-color:rgba(244,63,94,0.5) !important;color:var(--err) !important}
+.pill-pri:hover:not(:disabled){opacity:0.9;background:var(--pill-pri-bg);color:var(--pill-pri-ink);border-color:transparent}
+.pill-accent{background:var(--accent);color:var(--accent-ink);border-color:transparent;font-weight:600}
+.pill-accent:hover:not(:disabled){filter:brightness(1.08);background:var(--accent);color:var(--accent-ink)}
+.pill-ghost{background:transparent;border:1px solid transparent;color:var(--ink-2)}
+.pill-ghost:hover:not(:disabled){background:var(--surface-2);color:var(--ink);border-color:var(--border)}
+.pill-icon{width:36px;padding:0}
+.pill-sm{height:30px;padding:0 12px;font-size:12px}
+.pill-icon.pill-sm{width:30px;padding:0}
+.pill-danger{background:rgba(244,63,94,0.14);color:var(--err);border:1px solid rgba(244,63,94,0.38)}
+.pill.is-loading{opacity:0.75;pointer-events:none}
+.pill.is-loading::after{content:"";width:12px;height:12px;border:1.5px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin 0.6s linear infinite}
+.pill.is-done{border-color:var(--ok) !important;color:var(--ok) !important}
 @keyframes spin{to{transform:rotate(360deg)}}
 
-/* Shell */
-.shell{display:grid;grid-template-columns:228px 1fr;height:100dvh;width:100%;overflow:hidden}
+/* Claude-style Floating Hover Tooltips for Icon Buttons */
+[data-tip]{position:relative}
+[data-tip]::after{
+  content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 8px);
+  transform:translateX(-50%) translateY(4px);
+  padding:5px 10px;border-radius:9px;font-size:12px;font-weight:500;
+  background:var(--tip-bg);color:var(--tip-ink);border:1px solid var(--border-strong);
+  white-space:nowrap;pointer-events:none;opacity:0;z-index:60;
+  box-shadow:0 8px 22px rgba(0,0,0,0.28);
+  transition:opacity 160ms var(--ease),transform 160ms var(--ease);
+}
+[data-tip]:hover::after,[data-tip]:focus-visible::after{opacity:1;transform:translateX(-50%) translateY(0)}
+[data-tip-pos="bottom"]::after{bottom:auto;top:calc(100% + 8px);transform:translateX(-50%) translateY(-4px)}
+[data-tip-pos="bottom"]:hover::after,[data-tip-pos="bottom"]:focus-visible::after{transform:translateX(-50%) translateY(0)}
 
-/* Sidebar — Linear precision */
+/* App Shell with Smooth Collapsible Sidebar */
+.shell{
+  display:flex;height:100dvh;width:100%;overflow:hidden;position:relative;
+}
 .sidebar{
-  display:flex;flex-direction:column;gap:14px;padding:14px 10px 12px;
-  background:var(--rail);border-right:1px solid var(--border);min-height:0;
+  width:236px;flex-shrink:0;display:flex;flex-direction:column;gap:14px;
+  padding:14px 12px;background:var(--rail);border-right:1px solid var(--border);
+  min-height:0;overflow:hidden;
+  transition:width 280ms var(--ease),padding 280ms var(--ease),opacity 220ms var(--ease),border-color 220ms;
 }
-.brand-row{display:flex;align-items:center;justify-content:space-between;padding:2px 8px}
-.brand{display:flex;align-items:center;gap:9px}
-.brand-sigil{
-  width:22px;height:22px;border-radius:5px;border:1px solid var(--border-strong);
-  background:var(--surface-2);display:grid;place-items:center;
-  font-family:var(--mono);font-size:11px;font-weight:600;color:var(--ink);
+.shell.nav-collapsed .sidebar{
+  width:0;padding-left:0;padding-right:0;opacity:0;border-right-color:transparent;pointer-events:none;
 }
-.brand-name{font-size:13.5px;font-weight:600;letter-spacing:-0.02em}
-.ver-tag{font-family:var(--mono);font-size:10px;color:var(--muted)}
+.side-top{display:flex;align-items:center;justify-content:space-between;padding:2px 6px}
+.brand{display:flex;align-items:center;gap:9px;font-family:var(--font-display);font-size:17px;font-weight:600;letter-spacing:-0.02em}
+.brand-dot{width:9px;height:9px;border-radius:50%;background:var(--accent)}
 
-.rail-lbl{
-  font-family:var(--mono);font-size:10px;font-weight:500;text-transform:uppercase;
-  letter-spacing:0.08em;color:var(--muted);padding:0 8px;
-}
-.nav-list{display:flex;flex-direction:column;gap:2px}
+.nav-list{display:flex;flex-direction:column;gap:3px}
 .nav-btn{
-  display:flex;align-items:center;gap:9px;height:33px;padding:0 9px;border-radius:6px;
-  font-size:13px;font-weight:500;color:var(--ink-2);width:100%;text-align:left;
-  border:1px solid transparent;
+  display:flex;align-items:center;gap:10px;height:38px;padding:0 12px;border-radius:var(--r-pill);
+  font-size:13.5px;font-weight:500;color:var(--ink-2);width:100%;text-align:left;
+  border:1px solid transparent;white-space:nowrap;
 }
-.nav-btn:hover{background:var(--surface-2);color:var(--ink)}
-.nav-btn.active{background:var(--surface);color:var(--ink);border-color:var(--border)}
-.nav-btn.active .ic{color:var(--acc)}
-.nav-count{
-  margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--muted);
-  font-variant-numeric:tabular-nums;
-}
+.nav-btn:hover{background:var(--surface-hover);color:var(--ink)}
+.nav-btn.active{background:var(--surface);color:var(--ink);border-color:var(--border-strong)}
+.nav-btn.active .ic{color:var(--accent)}
+.nav-cnt{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--muted)}
 
-.recents{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:1px}
+.sec-lbl{
+  font-size:11px;font-weight:600;letter-spacing:0.04em;color:var(--muted);
+  padding:4px 12px 0;opacity:0.85;
+}
+.recents{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
 .rec-btn{
-  height:30px;padding:0 9px;border-radius:6px;font-size:12px;color:var(--muted);
+  height:32px;padding:0 12px;border-radius:var(--r-pill);font-size:12.5px;color:var(--ink-2);
   text-align:left;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
-.rec-btn:hover{background:var(--surface-2);color:var(--ink)}
-.rec-btn.active{color:var(--ink);background:var(--surface-2)}
+.rec-btn:hover{background:var(--surface-hover);color:var(--ink)}
 
-.rail-foot{
-  border-top:1px solid var(--border);padding:11px 8px 2px;
-  display:flex;flex-direction:column;gap:9px;
+.side-foot{
+  border-top:1px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:10px;
 }
-.mono-row{
-  display:flex;align-items:center;justify-content:space-between;
-  font-family:var(--mono);font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;
+.theme-row{display:flex;align-items:center;justify-content:space-between;padding:0 8px}
+.theme-dots{display:flex;gap:8px;align-items:center}
+.t-dot{
+  width:20px;height:20px;border-radius:50%;border:2px solid transparent;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,0.2);
 }
-.bar-track{height:3px;background:var(--border);border-radius:2px;overflow:hidden}
-.bar-fill{height:100%;background:var(--acc);width:8%;transition:width 400ms var(--ease)}
-.hue-dots{display:flex;gap:6px;align-items:center}
-.hue-dot{width:13px;height:13px;border-radius:50%;border:1.5px solid transparent}
-.hue-dot.active{border-color:var(--ink);transform:scale(1.15)}
+.t-dot.active{border-color:var(--ink);transform:scale(1.14)}
+.t-dot-obs{background:radial-gradient(circle at 35% 35%,#ff4c2e,#140808 75%)}
+.t-dot-alp{background:radial-gradient(circle at 35% 35%,#0071c5,#ffffff 80%)}
+.t-dot-sag{background:radial-gradient(circle at 35% 35%,#141814,#9fb29a 75%)}
 
-/* Main Area */
-.main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+/* Main Workspace */
+.main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
 
-/* Minimal Header */
+/* Minimal Aligned Topbar (Pixel-Perfect 36px Row) */
 .topbar{
-  height:48px;display:flex;align-items:center;gap:8px;padding:0 16px;
-  border-bottom:1px solid var(--border);background:var(--bg);flex-shrink:0;
+  height:56px;display:flex;align-items:center;gap:8px;padding:0 16px;
+  background:transparent;flex-shrink:0;z-index:10;
 }
-.select-sys{
-  appearance:none;-webkit-appearance:none;
-  height:28px;padding:0 24px 0 10px;border-radius:6px;font-size:12px;font-weight:500;line-height:1;
-  background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8f98' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") no-repeat right 7px center;
-  border:1px solid var(--border-strong);color:var(--ink);cursor:pointer;max-width:170px;
-}
-.top-right{display:flex;align-items:center;gap:6px;margin-left:auto}
-.status-led{width:6px;height:6px;border-radius:50%;background:var(--ok)}
+.top-right{display:flex;align-items:center;gap:8px;margin-left:auto}
+.status-led{width:7px;height:7px;border-radius:50%;background:var(--ok)}
 .status-led.local{background:var(--warn)}
-.status-led.live{background:var(--acc);box-shadow:0 0 8px var(--acc)}
-.kbd{
-  font-family:var(--mono);font-size:10px;padding:1px 5px;border-radius:4px;
-  background:var(--surface-2);border:1px solid var(--border);color:var(--muted);
-}
 
-/* Subtle telemetry ticker — pure monochrome mono */
-.stack-bar{
-  height:30px;display:flex;align-items:center;gap:14px;padding:0 16px;
-  border-bottom:1px solid var(--border);overflow-x:auto;scrollbar-width:none;flex-shrink:0;
-  font-family:var(--mono);font-size:10.5px;color:var(--muted);
+/* Custom Animated Dropdown Menu */
+.dd-wrap{position:relative}
+.dd-menu{
+  position:absolute;top:calc(100% + 6px);right:0;min-width:176px;padding:6px;
+  border-radius:18px;background:var(--surface);border:1px solid var(--border-strong);
+  box-shadow:var(--shadow);display:flex;flex-direction:column;gap:2px;z-index:40;
+  opacity:0;transform:translateY(-6px) scale(0.96);pointer-events:none;
+  transition:opacity 180ms var(--ease),transform 220ms var(--spring);
 }
-.stack-bar::-webkit-scrollbar{display:none}
-.sp-node{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;transition:color 220ms}
-.sp-node i{width:4.5px;height:4.5px;border-radius:50%;background:var(--border-strong);display:inline-block;transition:all 220ms}
-.sp-node.lit{color:var(--ink)}
-.sp-node.lit i{background:var(--acc);box-shadow:0 0 8px var(--acc)}
+.dd-wrap.left .dd-menu{right:auto;left:0}
+.dd-wrap.open .dd-menu{opacity:1;transform:none;pointer-events:auto}
+.dd-item{
+  display:flex;align-items:center;justify-content:space-between;padding:8px 12px;
+  border-radius:12px;font-size:13px;font-weight:500;color:var(--ink-2);text-align:left;width:100%;
+}
+.dd-item:hover{background:var(--surface-hover);color:var(--ink)}
+.dd-item.active{background:var(--accent-soft);color:var(--ink);font-weight:600}
 
 /* Views */
 .view{display:none;flex:1;min-height:0;overflow:hidden;flex-direction:column}
-.view.active{display:flex;animation:vIn 180ms var(--ease) both}
-@keyframes vIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.view.active{display:flex;animation:vFade 240ms var(--ease) both}
+@keyframes vFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 
-/* ==================== VOICE STAGE (OPEN ULTRON x LINEAR MINIMALISM) ==================== */
+/* ==================== SERENE MINIMAL VOICE STAGE ==================== */
 .voice-stage{
   flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  padding:24px 32px;position:relative;overflow-y:auto;gap:28px;
+  padding:12px 24px 28px;position:relative;overflow-y:auto;gap:18px;text-align:center;
 }
-.orb-theatre{
-  display:flex;align-items:center;justify-content:center;gap:42px;
-  max-width:860px;width:100%;flex-wrap:wrap;
+.orb-box{
+  width:min(370px,74vw);height:min(370px,74vw);position:relative;cursor:pointer;
+  display:grid;place-items:center;flex-shrink:0;
+  transition:transform 280ms var(--spring);
 }
-.orb-aperture{
-  width:356px;height:356px;border-radius:50%;position:relative;cursor:pointer;flex-shrink:0;
-  display:grid;place-items:center;
-  background:radial-gradient(circle,#050608 56%,transparent 74%);
-  transition:transform 260ms var(--ease);
-}
-:root[data-theme="dark"] .orb-aperture{background:transparent;border-radius:0}
-.orb-aperture:hover{transform:scale(1.02)}
-.orb-aperture:active{transform:scale(0.98)}
-#orbMain{width:100%;height:100%;display:block;border-radius:50%}
-:root[data-theme="dark"] #orbMain{border-radius:0}
+.orb-box:hover{transform:scale(1.02)}
+.orb-box:active{transform:scale(0.97)}
+#orbMain{width:100%;height:100%;display:block}
 
-.orb-readout{
-  flex:1;min-width:260px;max-width:460px;display:flex;flex-direction:column;gap:12px;text-align:left;
+/* Minimal Animated State Indicator (Whisper-quiet) */
+.state-whisper{
+  display:inline-flex;align-items:center;gap:9px;min-height:26px;
+  font-family:var(--font-display);font-size:21px;font-weight:500;letter-spacing:-0.02em;
+  color:var(--ink);transition:opacity 220ms var(--ease);
 }
-.state-heading{
-  font-size:30px;font-weight:600;letter-spacing:-0.03em;line-height:1.1;color:var(--ink);
+.pulse-dot{
+  width:7px;height:7px;border-radius:50%;background:var(--accent);opacity:0.45;
+  transition:all 260ms var(--ease);
 }
-.state-rule{width:54px;height:2px;background:var(--acc);transition:width 240ms var(--ease),background-color 240ms}
-.state-sub{font-family:var(--mono);font-size:12px;color:var(--muted);letter-spacing:0.01em}
+.pulse-dot.active{opacity:1;animation:breatheDot 1.35s ease-in-out infinite}
+@keyframes breatheDot{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.65);opacity:0.45}}
 
-.utterance-box{
-  margin-top:6px;display:flex;flex-direction:column;gap:8px;
-  border-left:1px solid var(--border-strong);padding-left:14px;
+/* Optional Live Captions (HIDDEN by default unless CC is toggled ON!) */
+.caption-stage{
+  max-width:640px;width:100%;display:flex;flex-direction:column;gap:8px;
+  max-height:0;opacity:0;overflow:hidden;transform:translateY(8px);
+  transition:max-height 320ms var(--ease),opacity 240ms var(--ease),transform 260ms var(--ease);
 }
-.stage-spoken{font-size:15px;font-weight:500;color:var(--ink);line-height:1.45;letter-spacing:-0.015em}
-.stage-reply{font-size:13.5px;color:var(--ink-2);line-height:1.58;white-space:pre-wrap;max-height:180px;overflow-y:auto}
+.caption-stage.show{max-height:240px;opacity:1;transform:none;overflow-y:auto}
+.cap-user{
+  font-family:var(--font-display);font-size:clamp(19px,2.4vw,26px);font-weight:500;
+  line-height:1.32;letter-spacing:-0.02em;color:var(--ink);
+}
+.cap-user.interim{opacity:0.65;font-style:italic}
+.cap-ai{
+  font-size:15px;line-height:1.58;color:var(--ink-2);max-width:580px;margin:0 auto;
+  white-space:pre-wrap;
+}
+:root[data-theme="sage"] .cap-ai{color:#ffffff;font-weight:500}
 
-.trace-panel{
-  display:none;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);
-  font-family:var(--mono);font-size:11px;overflow:hidden;
-}
-.trace-panel.show{display:block}
-.trace-panel summary{
-  list-style:none;cursor:pointer;padding:7px 11px;display:flex;align-items:center;gap:8px;color:var(--ink-2);
-}
-.trace-panel summary::-webkit-details-marker{display:none}
-.trace-list{padding:6px 11px 9px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:4px;color:var(--muted)}
-
-.attach-row{display:flex;flex-wrap:wrap;gap:6px}
+.attach-row{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
 .attach-chip{
-  display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:5px;
-  font-family:var(--mono);font-size:11px;background:var(--surface);border:1px solid var(--border-strong);color:var(--ink-2);
+  display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:var(--r-pill);
+  font-size:12px;background:var(--surface);border:1px solid var(--border-strong);color:var(--ink);
 }
 
-/* Minimal Architectural Bottom Control Bar (NO typing bar) */
-.dock-bar{
-  display:flex;align-items:center;gap:6px;padding:6px;border-radius:10px;
-  background:var(--surface);border:1px solid var(--border-strong);box-shadow:var(--shadow);
-  flex-wrap:wrap;justify-content:center;
+/* Smoothly Expanding Speak Action Capsule */
+.dock-capsule{
+  display:inline-flex;align-items:center;gap:6px;padding:6px;
+  border-radius:var(--r-pill);background:var(--surface);border:1px solid var(--border-strong);
+  box-shadow:var(--shadow);max-width:96vw;
+  transition:border-color 220ms var(--ease),box-shadow 220ms var(--ease);
 }
-.dock-sep{width:1px;height:20px;background:var(--border);margin:0 2px}
-#micBtn.is-listening{background:var(--acc);color:#fff;border-color:transparent}
-#micBtn.is-speaking{background:var(--surface-2);color:var(--ink);border-color:var(--acc)}
+.dock-capsule:hover{border-color:var(--border-hover)}
+.dock-extra{
+  display:grid;grid-template-columns:0fr;opacity:0;overflow:hidden;
+  transition:grid-template-columns 320ms var(--ease),opacity 220ms var(--ease);
+}
+.dock-capsule.expanded .dock-extra{grid-template-columns:1fr;opacity:1}
+.dock-extra-inner{
+  display:flex;align-items:center;gap:4px;overflow:hidden;min-width:0;padding-left:2px;
+}
+#expandDockBtn .ic{transition:transform 280ms var(--spring)}
+.dock-capsule.expanded #expandDockBtn .ic{transform:rotate(45deg)}
+#micBtn.is-listening{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+#micBtn.is-speaking{background:var(--surface-2);color:var(--ink);border-color:var(--accent)}
+#ccBtn.is-on{background:var(--accent-soft);color:var(--accent);border-color:var(--border-hover)}
 
-/* Minimal Floating Draggable Mini-Orb (never gets in the way) */
+/* Minimal Floating Draggable Mini-Orb (kept clean on Terminal & other views) */
 .float-orb{
   position:fixed;right:20px;bottom:20px;z-index:45;
-  width:58px;height:58px;border-radius:50%;
-  background:#07080a;border:1px solid var(--border-strong);
-  box-shadow:0 10px 28px rgba(0,0,0,0.55);
+  width:56px;height:56px;border-radius:50%;
+  background:var(--bg);border:1px solid var(--border-strong);
+  box-shadow:0 10px 28px rgba(0,0,0,0.32);
   cursor:grab;user-select:none;touch-action:none;
   display:grid;place-items:center;
-  transition:opacity 200ms var(--ease),transform 200ms var(--ease),border-color 180ms;
+  transition:opacity 220ms var(--ease),transform 220ms var(--spring),border-color 180ms;
 }
-.float-orb:hover{border-color:var(--acc);transform:scale(1.06)}
+.float-orb:hover{border-color:var(--border-hover);transform:scale(1.06)}
 .float-orb:active{cursor:grabbing}
 .float-orb.hidden{opacity:0;pointer-events:none;transform:scale(0.8)}
-#orbMini{width:54px;height:54px;border-radius:50%;display:block;pointer-events:none}
+#orbMini{width:52px;height:52px;border-radius:50%;display:block;pointer-events:none}
 
-/* Slide-over Session Log */
+/* Slide-up Transcript Log */
 .log-drawer{
-  position:absolute;right:16px;bottom:16px;width:min(360px,calc(100% - 32px));max-height:56%;
-  background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--r-lg);
-  box-shadow:var(--shadow);display:none;flex-direction:column;overflow:hidden;z-index:15;
+  position:absolute;right:18px;bottom:18px;width:min(360px,calc(100% - 36px));max-height:54%;
+  background:var(--surface);border:1px solid var(--border-strong);border-radius:var(--r-card);
+  box-shadow:var(--shadow);display:none;flex-direction:column;overflow:hidden;z-index:18;
 }
-.log-drawer.open{display:flex}
-.log-head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--border);font-size:12px;font-weight:600}
-.log-body{flex:1;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
-.log-row{font-size:12px;line-height:1.45;padding:7px 10px;border-radius:6px;background:var(--surface-2);border:1px solid var(--border)}
-.log-row.user{border-left:2px solid var(--acc)}
+.log-drawer.open{display:flex;animation:vFade 200ms var(--ease) both}
+.log-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);font-size:13px;font-weight:600}
+.log-body{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;text-align:left}
+.log-row{font-size:13px;line-height:1.5;padding:9px 12px;border-radius:14px;background:var(--surface-2);border:1px solid var(--border)}
+.log-row.user{border-left:2.5px solid var(--accent)}
 
-/* ==================== SKYDIVE DESKTOP + CLICKY ==================== */
-.skydive-grid{
-  flex:1;min-height:0;display:grid;grid-template-columns:1.4fr 0.9fr;gap:14px;
-  padding:14px 16px;overflow-y:auto;
+/* ==================== SIMPLIFIED SKYDIVE / VAULT / TASKS ==================== */
+.page-wrap{
+  flex:1;overflow-y:auto;padding:16px 24px 88px;
+  display:flex;flex-direction:column;gap:16px;max-width:920px;width:100%;margin:0 auto;
 }
-.panel{
-  background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);
-  padding:14px;display:flex;flex-direction:column;gap:12px;min-height:0;
+.card{
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);
+  padding:20px;display:flex;flex-direction:column;gap:14px;
+  transition:border-color 220ms var(--ease);
 }
-.panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.panel-title{font-size:13px;font-weight:600;letter-spacing:-0.015em;display:flex;align-items:center;gap:8px}
-.meta-tag{
-  font-family:var(--mono);font-size:10.5px;padding:2px 7px;border-radius:4px;
-  background:var(--surface-2);border:1px solid var(--border);color:var(--ink-2);
-}
-.meta-tag.ok{color:var(--ok);border-color:rgba(52,211,153,0.3)}
+.card:hover{border-color:var(--border-hover)}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.card-title{font-family:var(--font-display);font-size:18px;font-weight:600;letter-spacing:-0.02em}
+.sub-text{font-size:13px;color:var(--ink-2);line-height:1.5}
 
+.field{
+  flex:1;min-width:140px;height:40px;padding:0 16px;border-radius:var(--r-pill);
+  background:var(--surface-2);border:1px solid var(--border-strong);color:var(--ink);
+  font:inherit;font-size:13.5px;
+}
+.field:focus{border-color:var(--border-hover);outline:none}
+
+.seg{
+  display:inline-flex;padding:3px;border-radius:var(--r-pill);
+  background:var(--surface-2);border:1px solid var(--border);gap:2px;
+}
+.seg button{height:30px;padding:0 13px;border-radius:var(--r-pill);font-size:12.5px;font-weight:500;color:var(--ink-2)}
+.seg button.active{background:var(--pill-pri-bg);color:var(--pill-pri-ink)}
+
+/* Live Skydive Canvas */
 .screen-frame{
-  position:relative;width:100%;aspect-ratio:16/10;min-height:210px;flex-shrink:0;
-  border-radius:var(--r);background:#050608;border:1px solid var(--border-strong);
-  overflow:hidden;cursor:crosshair;
+  position:relative;width:100%;aspect-ratio:16/10;min-height:220px;border-radius:18px;
+  background:#07080a;border:1px solid var(--border-strong);overflow:hidden;cursor:crosshair;
 }
-.screen-frame img{width:100%;height:100%;object-fit:contain;display:block;user-select:none;opacity:0;transition:opacity 180ms}
+.screen-frame img{width:100%;height:100%;object-fit:contain;display:block;opacity:0;transition:opacity 180ms}
 .screen-frame img.loaded{opacity:1}
 .screen-ph{
   position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;
-  gap:10px;padding:24px;text-align:center;color:var(--ink-2);background:#08090b;font-size:12.5px;
+  gap:10px;padding:20px;text-align:center;color:#cbd5e1;background:#07080a;font-size:13px;
 }
 .screen-ph.show{display:flex}
-.sky-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
-.sky-draw{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;touch-action:none}
-.sky-draw.active{pointer-events:auto;cursor:crosshair}
-.clicky-ptr{
-  position:absolute;z-index:4;pointer-events:none;transform:translate(-4px,-4px);opacity:0;
-  transition:left 420ms var(--ease),top 420ms var(--ease),opacity 180ms;
-}
+.sky-svg,.sky-draw{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.sky-svg{z-index:2}.sky-draw{z-index:3;touch-action:none}.sky-draw.active{pointer-events:auto;cursor:crosshair}
+.clicky-ptr{position:absolute;z-index:4;pointer-events:none;opacity:0;transition:left 400ms var(--ease),top 400ms var(--ease),opacity 180ms}
 .clicky-ptr.show{opacity:1}
 .clicky-lbl{
-  position:absolute;left:22px;top:-4px;white-space:nowrap;padding:2px 8px;border-radius:4px;
-  font-family:var(--mono);font-size:10.5px;background:#08090b;color:#f2f3f5;
-  border:1px solid var(--acc);
-}
-.hud-strip{
-  position:absolute;top:8px;left:8px;right:8px;z-index:5;
-  display:flex;justify-content:space-between;pointer-events:none;
-}
-.hud-chip{
-  pointer-events:auto;font-family:var(--mono);font-size:10.5px;padding:3px 8px;border-radius:5px;
-  background:rgba(8,9,11,0.82);color:#e5e7eb;border:1px solid rgba(255,255,255,0.14);
-  display:inline-flex;align-items:center;gap:6px;
+  position:absolute;left:22px;top:-4px;white-space:nowrap;padding:3px 9px;border-radius:var(--r-pill);
+  font-size:11px;font-weight:600;background:#07080a;color:#fff;border:1px solid var(--accent);
 }
 .ring-pulse{fill:none;stroke-width:4;animation:rPulse 1.5s ease-out infinite}
 @keyframes rPulse{0%{stroke-opacity:1;r:16}100%{stroke-opacity:0;r:52}}
 
-.seg{
-  display:inline-flex;padding:2px;border-radius:var(--r);
-  background:var(--bg);border:1px solid var(--border);gap:2px;
+.disclosure{border:1px solid var(--border);border-radius:var(--r-card);background:var(--surface);overflow:hidden;transition:border-color 200ms var(--ease)}
+.disclosure:hover{border-color:var(--border-hover)}
+.disc-btn{
+  width:100%;padding:15px 18px;display:flex;align-items:center;justify-content:space-between;
+  font-size:13.5px;font-weight:600;color:var(--ink);text-align:left;
 }
-.seg button{
-  height:26px;padding:0 10px;border-radius:5px;font-size:11.5px;font-weight:500;
-  color:var(--muted);white-space:nowrap;
-}
-.seg button.active{background:var(--surface-2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--border-strong)}
+.disc-btn .ic{transition:transform 260ms var(--ease)}
+.disclosure.open .disc-btn .ic{transform:rotate(180deg)}
+.disc-grid{display:grid;grid-template-rows:0fr;transition:grid-template-rows 280ms var(--ease)}
+.disclosure.open .disc-grid{grid-template-rows:1fr}
+.disc-inner{overflow:hidden}
+.disc-body{padding:0 18px 18px;display:flex;flex-direction:column;gap:12px}
 
-.field{
-  flex:1;min-width:140px;height:34px;padding:0 11px;border-radius:var(--r);
-  background:var(--bg);border:1px solid var(--border-strong);color:var(--ink);
-  font:inherit;font-size:12.5px;
-}
-.field:focus{border-color:var(--acc);outline:none}
-.tele-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.tele-cell{padding:8px 10px;border-radius:var(--r);background:var(--surface-2);border:1px solid var(--border)}
-.tele-k{font-family:var(--mono);font-size:9.5px;text-transform:uppercase;letter-spacing:0.06em;color:var(--muted)}
-.tele-v{font-family:var(--mono);font-size:13px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctrl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:8px}
+.sky-log{max-height:180px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+.sky-row{padding:8px 12px;border-radius:12px;background:var(--surface-2);color:var(--ink-2)}
 
-.ctrl-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.sky-log{flex:1;min-height:110px;max-height:250px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;font-family:var(--mono);font-size:11px}
-.sky-row{padding:7px 9px;border-radius:6px;background:var(--surface-2);border:1px solid var(--border);color:var(--ink-2);line-height:1.45}
-.sky-row.ok{border-left:2px solid var(--ok)}
-.sky-row.warn{border-left:2px solid var(--warn)}
-.sky-row.err{border-left:2px solid var(--err)}
-
-/* ==================== PLAYBOOKS / VAULT / AUDIT / TASKS ==================== */
-.pane{flex:1;overflow-y:auto;padding:18px 20px;display:flex;flex-direction:column;gap:14px;max-width:1120px;width:100%;margin:0 auto}
-.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.pb-btn{
-  padding:16px;border-radius:var(--r-lg);background:var(--surface);border:1px solid var(--border);
-  text-align:left;display:flex;flex-direction:column;gap:8px;
-}
-.pb-btn:hover{border-color:var(--border-strong);background:var(--surface-2)}
-.pb-head{display:flex;align-items:center;justify-content:space-between;color:var(--ink-2)}
-.pb-btn strong{font-size:13.5px;font-weight:600;color:var(--ink)}
-.pb-btn p{font-size:12px;color:var(--muted);line-height:1.5}
-
+/* Vault & Spacious Single-Column Tasks */
 .dropzone{
-  border:1px dashed var(--border-strong);border-radius:var(--r-lg);padding:24px;
-  text-align:center;background:var(--surface);display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;
+  border:1.5px dashed var(--border-strong);border-radius:var(--r-card);padding:32px 20px;
+  text-align:center;background:var(--surface);display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;
+  transition:border-color 200ms,background-color 200ms;
 }
-.dropzone:hover,.dropzone.drag{border-color:var(--acc);background:var(--surface-2)}
+.dropzone:hover,.dropzone.drag{border-color:var(--border-hover);background:var(--surface-hover)}
 
-.row-item{
-  display:flex;align-items:center;gap:9px;padding:9px 11px;border-radius:var(--r);
+.list-stack{display:flex;flex-direction:column;gap:8px}
+.list-row{
+  display:flex;align-items:center;gap:12px;padding:13px 16px;border-radius:16px;
   background:var(--surface-2);border:1px solid var(--border);
+  transition:border-color 180ms var(--ease);
 }
-.row-item .t{font-size:13px;font-weight:500;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.row-item .s{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.list-row:hover{border-color:var(--border-hover)}
+.list-row .txt{flex:1;min-width:0;font-size:14px;font-weight:500;line-height:1.4;color:var(--ink);word-break:break-word}
+.list-row .meta{font-size:12px;color:var(--ink-2);margin-top:2px}
+.row-acts{display:flex;align-items:center;gap:4px;flex-shrink:0}
 
-.audit-tbl{width:100%;border-collapse:collapse;font-size:12px}
-.audit-tbl th,.audit-tbl td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
-.audit-tbl th{font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:0.06em;color:var(--muted);font-weight:500}
-.audit-tbl td.mono{font-family:var(--mono);font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.term-frame{width:100%;height:100%;border:none;background:#07080a}
 
-.term-frame{width:100%;height:100%;border:none;background:#08090b}
-input[type="range"]{accent-color:var(--acc);width:100%;cursor:pointer}
-.preset-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
-.preset-btn{padding:9px 11px;border-radius:var(--r);background:var(--surface-2);border:1px solid var(--border);text-align:left;display:flex;flex-direction:column;gap:2px}
-.preset-btn.active{border-color:var(--acc);background:var(--acc-dim)}
-
-/* Native Dialogs */
+/* ==================== CLAUDE-STYLE SETTINGS MODAL (<dialog>) ==================== */
 dialog:modal{
   overscroll-behavior:contain;margin:auto;padding:0;
-  border:1px solid var(--border-strong);border-radius:var(--r-xl);
-  background:var(--surface);color:var(--ink);width:min(92vw,460px);
-  box-shadow:0 24px 70px rgba(0,0,0,0.65);
+  border:1px solid var(--border-strong);border-radius:var(--r-card);
+  background:var(--surface);color:var(--ink);box-shadow:var(--shadow);
 }
-dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(0,0,0,0.62);backdrop-filter:blur(6px)}
-.dlg-body{padding:20px;display:flex;flex-direction:column;gap:14px}
+dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(0,0,0,0.58);backdrop-filter:blur(8px)}
+dialog[open]{animation:dlgPop 220ms var(--spring) both}
+@keyframes dlgPop{from{opacity:0;transform:scale(0.95) translateY(8px)}to{opacity:1;transform:none}}
+
+#settingsDialog{width:min(94vw,760px);height:min(84dvh,560px)}
+#settingsDialog[open]{display:flex;flex-direction:column;overflow:hidden}
+.set-top{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border)}
+.set-top h1{font-family:var(--font-display);font-size:18px;font-weight:600}
+.set-shell{flex:1;min-height:0;display:grid;grid-template-columns:196px 1fr;overflow:hidden}
+.set-nav{padding:12px;border-right:1px solid var(--border);display:flex;flex-direction:column;gap:4px;overflow-y:auto}
+.set-pane{padding:20px 24px;overflow-y:auto;overflow-x:hidden;display:none;flex-direction:column;gap:18px}
+.set-pane.active{display:flex}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--border)}
+.set-row:last-child{border-bottom:none}
+.set-row-lbl strong{display:block;font-size:14px;font-weight:600}
+.set-row-lbl span{display:block;font-size:12.5px;color:var(--ink-2);margin-top:2px}
+input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
+
+.audit-tbl{width:100%;border-collapse:collapse;font-size:12px}
+.audit-tbl th,.audit-tbl td{padding:8px 8px;border-bottom:1px solid var(--border);text-align:left}
+.audit-tbl th{font-size:11px;color:var(--ink-2);font-weight:600}
+.audit-tbl td.mono{font-family:var(--mono);font-size:11px}
+
+#prismDialog{width:min(92vw,440px)}
+#cmdDialog{width:min(92vw,460px)}
+.dlg-body{padding:22px;display:flex;flex-direction:column;gap:14px}
 .dlg-head{display:flex;align-items:center;justify-content:space-between}
-.dlg-head h1{font-size:15px;font-weight:600;letter-spacing:-0.015em}
+.dlg-head h1{font-family:var(--font-display);font-size:18px;font-weight:600}
 .dlg-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
-.gauge-box{display:flex;align-items:center;gap:16px;padding:12px;border-radius:var(--r);background:var(--surface-2);border:1px solid var(--border)}
-.gauge-svg{width:72px;height:72px;transform:rotate(-90deg);flex-shrink:0}
+.gauge-box{display:flex;align-items:center;gap:16px;padding:14px;border-radius:16px;background:var(--surface-2);border:1px solid var(--border)}
+.gauge-svg{width:70px;height:70px;transform:rotate(-90deg);flex-shrink:0}
 .gauge-bg{fill:none;stroke:var(--border-strong);stroke-width:6}
 .gauge-fg{fill:none;stroke:var(--err);stroke-width:6;stroke-linecap:round;transition:stroke-dashoffset 500ms var(--ease)}
-.cmd-list{display:flex;flex-direction:column;gap:3px;max-height:280px;overflow-y:auto}
-.cmd-item{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:6px;font-size:12.5px;color:var(--ink-2);width:100%;text-align:left}
-.cmd-item:hover{background:var(--surface-2);color:var(--ink)}
 
-/* Toasts */
-.toasts{position:fixed;top:56px;right:16px;z-index:100;display:flex;flex-direction:column;gap:6px;pointer-events:none;max-width:min(90vw,340px)}
-.toast{
-  pointer-events:auto;padding:9px 12px;border-radius:var(--r);
-  background:var(--surface);border:1px solid var(--border-strong);color:var(--ink);
-  font-size:12px;font-weight:500;box-shadow:var(--shadow);
-}
-.toast.ok{border-left:2px solid var(--ok)}
-.toast.err{border-left:2px solid var(--err)}
+.toasts{position:fixed;top:64px;right:18px;z-index:100;display:flex;flex-direction:column;gap:8px;pointer-events:none;max-width:min(90vw,340px)}
+.toast{pointer-events:auto;padding:10px 16px;border-radius:var(--r-pill);background:var(--surface);border:1px solid var(--border-strong);color:var(--ink);font-size:13px;font-weight:500;box-shadow:var(--shadow)}
 
-/* Mobile Bottom Nav */
-.mob-nav{display:none}
+/* Mobile Drawer Backdrop & Responsive Layout */
+.mob-backdrop{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:25}
 @media (max-width:860px){
-  .shell{grid-template-columns:1fr;grid-template-rows:1fr auto}
-  .sidebar{display:none}
-  .topbar{padding:0 10px;gap:6px;overflow-x:auto;scrollbar-width:none}
-  .topbar::-webkit-scrollbar{display:none}
+  .sidebar{
+    position:fixed;top:0;left:0;bottom:0;z-index:30;width:250px;
+    transform:translateX(-100%);transition:transform 280ms var(--ease);box-shadow:var(--shadow);
+  }
+  .shell:not(.nav-collapsed) .sidebar{transform:translateX(0);width:250px;padding:14px 12px;opacity:1;pointer-events:auto}
+  .shell:not(.nav-collapsed) .mob-backdrop{display:block}
+  .page-wrap{padding:12px 12px 84px}
+  .set-shell{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .set-nav{flex-direction:row;border-right:none;border-bottom:1px solid var(--border);overflow-x:auto}
+  .set-nav .nav-btn{width:auto}
+  .topbar{padding:0 10px}
   #openCmdBtn{display:none}
-  .select-sys{max-width:126px;font-size:11.5px;padding:0 7px}
-  .voice-stage{padding:16px 14px 20px;gap:16px}
-  .orb-theatre{flex-direction:column;gap:16px;text-align:center}
-  .orb-aperture{width:216px;height:216px}
-  .orb-readout{align-items:center;text-align:center;min-width:0}
-  .utterance-box{border-left:none;padding-left:0;text-align:center}
-  .state-heading{font-size:24px}
-  .skydive-grid{display:flex;flex-direction:column;gap:12px;padding:10px 10px 84px;overflow-y:auto}
-  .skydive-grid .panel,.skydive-grid > div{flex:0 0 auto;min-height:auto}
-  .grid-2,.grid-3{grid-template-columns:1fr}
-  .tele-grid{grid-template-columns:repeat(2,1fr)}
-  .float-orb{bottom:68px;right:12px;width:50px;height:50px}
+  .float-orb{bottom:16px;right:14px;width:50px;height:50px}
   #orbMini{width:46px;height:46px}
-  .mob-nav{
-    display:grid;grid-template-columns:repeat(6,1fr);
-    padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px));
-    background:var(--rail);border-top:1px solid var(--border);z-index:20;
-  }
-  .m-btn{
-    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-    min-height:46px;border-radius:6px;font-size:10px;font-weight:500;color:var(--muted);
-  }
-  .m-btn.active{color:var(--ink);background:var(--surface)}
-  .m-btn.active .ic{color:var(--acc)}
 }
 </style>
 </head>
 <body>
-<!-- Crisp Monoline SVG Sprite Sheet (Zero Emojis) -->
+<!-- Custom Monoline SVG Icon Sprite Sheet (Zero Emojis) -->
 <svg style="display:none" aria-hidden="true">
+  <symbol id="ic-sidebar" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></symbol>
   <symbol id="ic-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></symbol>
   <symbol id="ic-desktop" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></symbol>
-  <symbol id="ic-layers" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></symbol>
   <symbol id="ic-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></symbol>
-  <symbol id="ic-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
   <symbol id="ic-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
   <symbol id="ic-terminal" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></symbol>
+  <symbol id="ic-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
   <symbol id="ic-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
   <symbol id="ic-clip" viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></symbol>
-  <symbol id="ic-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></symbol>
+  <symbol id="ic-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></symbol>
+  <symbol id="ic-cc" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 10a2 2 0 1 0 0 4M16 10a2 2 0 1 0 0 4"/></symbol>
   <symbol id="ic-cmd" viewBox="0 0 24 24"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></symbol>
-  <symbol id="ic-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
-  <symbol id="ic-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
+  <symbol id="ic-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></symbol>
   <symbol id="ic-activity" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></symbol>
   <symbol id="ic-list" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></symbol>
-  <symbol id="ic-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+  <symbol id="ic-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
   <symbol id="ic-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
-  <symbol id="ic-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></symbol>
   <symbol id="ic-x" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
-  <symbol id="ic-play" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></symbol>
-  <symbol id="ic-pen" viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
-  <symbol id="ic-ptr" viewBox="0 0 24 24"><path d="m4 4 7.07 17 2.51-7.39L21 11.07z"/></symbol>
-  <symbol id="ic-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
-  <symbol id="ic-arrow-up" viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></symbol>
-  <symbol id="ic-arrow-down" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></symbol>
+  <symbol id="ic-up" viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></symbol>
+  <symbol id="ic-down" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></symbol>
   <symbol id="ic-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
   <symbol id="ic-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="ic-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="ic-sliders" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></symbol>
+  <symbol id="ic-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
 </svg>
 
-<div class="shell">
-  <!-- Left Rail -->
+<div class="shell" id="shell">
+  <div class="mob-backdrop" id="mobBackdrop"></div>
+
+  <!-- Minimal Collapsible Left Sidebar -->
   <aside class="sidebar" aria-label="Workspace">
-    <div class="brand-row">
-      <div class="brand">
-        <div class="brand-sigil">S</div>
-        <span class="brand-name">Sasayaku</span>
-      </div>
-      <span class="ver-tag">OS 2.4</span>
+    <div class="side-top">
+      <div class="brand"><span class="brand-dot"></span><span>Sasayaku</span></div>
+      <button type="button" class="pill pill-ghost pill-icon pill-sm" id="closeSideBtn" data-tip="Collapse" data-tip-pos="bottom" aria-label="Collapse sidebar">
+        <svg class="ic ic-sm"><use href="#ic-sidebar"/></svg>
+      </button>
     </div>
 
-    <button type="button" class="btn" id="newChatBtn" style="width:100%;justify-content:flex-start">
+    <button type="button" class="pill" id="newChatBtn" style="width:100%;justify-content:flex-start">
       <svg class="ic ic-sm"><use href="#ic-plus"/></svg><span>New session</span>
     </button>
 
-    <div class="rail-lbl">Workspace</div>
     <nav class="nav-list" role="tablist">
       <button type="button" class="nav-btn active" data-view="voice" role="tab" aria-selected="true">
         <svg class="ic"><use href="#ic-mic"/></svg><span>Voice</span>
@@ -561,491 +575,458 @@ dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(0,0
       <button type="button" class="nav-btn" data-view="skydive" role="tab">
         <svg class="ic"><use href="#ic-desktop"/></svg><span>Skydive</span>
       </button>
-      <button type="button" class="nav-btn" data-view="playbooks" role="tab">
-        <svg class="ic"><use href="#ic-layers"/></svg><span>Playbooks</span>
-      </button>
       <button type="button" class="nav-btn" data-view="books" role="tab">
-        <svg class="ic"><use href="#ic-book"/></svg><span>Vault</span><span class="nav-count" id="navBooksCnt">0</span>
-      </button>
-      <button type="button" class="nav-btn" data-view="governance" role="tab">
-        <svg class="ic"><use href="#ic-shield"/></svg><span>Audit &amp; Voice</span>
+        <svg class="ic"><use href="#ic-book"/></svg><span>Vault</span><span class="nav-cnt" id="navBooksCnt">0</span>
       </button>
       <button type="button" class="nav-btn" data-view="tasks" role="tab">
-        <svg class="ic"><use href="#ic-check"/></svg><span>Tasks</span><span class="nav-count" id="navTasksCnt">0</span>
+        <svg class="ic"><use href="#ic-check"/></svg><span>Tasks</span><span class="nav-cnt" id="navTasksCnt">0</span>
       </button>
       <button type="button" class="nav-btn" data-view="terminal" role="tab">
         <svg class="ic"><use href="#ic-terminal"/></svg><span>Terminal</span>
       </button>
     </nav>
 
-    <div class="rail-lbl">Recents</div>
+    <div class="sec-lbl">Recents</div>
     <div class="recents" id="recentsList"></div>
 
-    <div class="rail-foot">
-      <div class="mono-row"><span>CREDIT</span><span id="sideBudget">0 / 600 INR</span></div>
-      <div class="bar-track"><div class="bar-fill" id="sideMeter"></div></div>
-      <div class="mono-row">
-        <span>CORE</span>
-        <div class="hue-dots">
-          <button type="button" class="hue-dot" data-set-hue="ember" style="background:#e8532a" aria-label="Ember core"></button>
-          <button type="button" class="hue-dot" data-set-hue="cyan" style="background:#22d3ee" aria-label="Cyan core"></button>
-          <button type="button" class="hue-dot" data-set-hue="amber" style="background:#f59e0b" aria-label="Amber core"></button>
+    <div class="side-foot">
+      <div class="theme-row">
+        <span style="font-size:12px;color:var(--ink-2);font-weight:500">Theme</span>
+        <div class="theme-dots">
+          <button type="button" class="t-dot t-dot-obs" data-set-theme="obsidian" data-tip="Obsidian Red" aria-label="Obsidian Red theme"></button>
+          <button type="button" class="t-dot t-dot-alp" data-set-theme="alpine" data-tip="Intel White" aria-label="Intel Alpine White theme"></button>
+          <button type="button" class="t-dot t-dot-sag" data-set-theme="sage" data-tip="Sage Ink" aria-label="Sage Ink theme"></button>
         </div>
       </div>
+      <button type="button" class="nav-btn" id="openSettingsBtn">
+        <svg class="ic"><use href="#ic-settings"/></svg><span>Settings</span>
+      </button>
     </div>
   </aside>
 
   <!-- Main Workspace -->
   <div class="main">
     <header class="topbar">
-      <select class="select-sys" id="rolePicker" aria-label="Role">
-        <option value="Executive Co-Pilot">Executive</option>
-        <option value="Finance & Ops">Finance &amp; Ops</option>
-        <option value="Legal & Compliance">Legal &amp; SOP</option>
-        <option value="Engineering & IT">Engineering</option>
-        <option value="Clinical & Medical">Clinical</option>
-      </select>
+      <button type="button" class="pill pill-ghost pill-icon" id="toggleSideBtn" data-tip="Sidebar" data-tip-pos="bottom" aria-label="Toggle sidebar">
+        <svg class="ic"><use href="#ic-sidebar"/></svg>
+      </button>
+
+      <!-- Smooth Custom Animated Role Dropdown (aligned pixel-perfect!) -->
+      <div class="dd-wrap left" id="roleDD">
+        <button type="button" class="pill" id="roleDDBtn">
+          <span id="roleDDLabel">Executive</span>
+          <svg class="ic ic-sm"><use href="#ic-chevron"/></svg>
+        </button>
+        <div class="dd-menu" role="menu">
+          <button type="button" class="dd-item active" data-role="Executive">Executive</button>
+          <button type="button" class="dd-item" data-role="Finance">Finance &amp; Ops</button>
+          <button type="button" class="dd-item" data-role="Legal">Legal &amp; SOP</button>
+          <button type="button" class="dd-item" data-role="Engineering">Engineering</button>
+          <button type="button" class="dd-item" data-role="Clinical">Clinical</button>
+        </div>
+      </div>
 
       <div class="top-right">
-        <button type="button" class="btn btn-danger btn-sm" id="globalStopBtn" style="display:none">
-          <svg class="ic ic-sm"><use href="#ic-stop"/></svg><span>Stop</span><span class="kbd">Esc x2</span>
+        <button type="button" class="pill pill-danger pill-sm" id="globalStopBtn" style="display:none">
+          <svg class="ic ic-sm"><use href="#ic-stop"/></svg><span>Stop</span>
         </button>
-        <button type="button" class="btn btn-sm" id="openCmdBtn">
-          <svg class="ic ic-sm"><use href="#ic-cmd"/></svg><span>Command</span><span class="kbd">K</span>
+
+        <button type="button" class="pill pill-ghost pill-icon" id="openCmdBtn" data-tip="Command (⌘K)" data-tip-pos="bottom" aria-label="Command palette">
+          <svg class="ic"><use href="#ic-cmd"/></svg>
         </button>
-        <button type="button" class="btn btn-sm" id="modeBtn">
-          <span class="status-led" id="modeDot"></span><span id="modeLabel">105B Cloud</span>
-        </button>
-        <select class="select-sys" id="topLang" aria-label="Voice language">
-          <option value="auto">Auto (11)</option>
-          <option value="hi-IN">Hindi</option>
-          <option value="en-IN">English</option>
-          <option value="pa-IN">Punjabi</option>
-          <option value="mr-IN">Marathi</option>
-          <option value="ta-IN">Tamil</option>
-          <option value="te-IN">Telugu</option>
-          <option value="bn-IN">Bengali</option>
-          <option value="kn-IN">Kannada</option>
-          <option value="gu-IN">Gujarati</option>
-          <option value="ml-IN">Malayalam</option>
-          <option value="od-IN">Odia</option>
-        </select>
-        <button type="button" class="btn btn-icon btn-sm" id="themeBtn" aria-label="Toggle theme">
-          <svg class="ic ic-sm" id="themeIco"><use href="#ic-sun"/></svg>
+
+        <!-- Smooth Custom Animated Language Dropdown -->
+        <div class="dd-wrap" id="langDD">
+          <button type="button" class="pill" id="langDDBtn">
+            <span id="langDDLabel">Auto</span>
+            <svg class="ic ic-sm"><use href="#ic-chevron"/></svg>
+          </button>
+          <div class="dd-menu" role="menu">
+            <button type="button" class="dd-item active" data-lang="auto">Auto (11 Languages)</button>
+            <button type="button" class="dd-item" data-lang="hi-IN">Hindi</button>
+            <button type="button" class="dd-item" data-lang="en-IN">English</button>
+            <button type="button" class="dd-item" data-lang="pa-IN">Punjabi</button>
+            <button type="button" class="dd-item" data-lang="mr-IN">Marathi</button>
+            <button type="button" class="dd-item" data-lang="ta-IN">Tamil</button>
+            <button type="button" class="dd-item" data-lang="te-IN">Telugu</button>
+            <button type="button" class="dd-item" data-lang="bn-IN">Bengali</button>
+            <button type="button" class="dd-item" data-lang="kn-IN">Kannada</button>
+            <button type="button" class="dd-item" data-lang="gu-IN">Gujarati</button>
+            <button type="button" class="dd-item" data-lang="ml-IN">Malayalam</button>
+            <button type="button" class="dd-item" data-lang="od-IN">Odia</button>
+          </div>
+        </div>
+
+        <button type="button" class="pill" id="modeBtn" data-tip="Switch Cloud / Private Local" data-tip-pos="bottom">
+          <span class="status-led" id="modeDot"></span><span id="modeLabel">Cloud</span>
         </button>
       </div>
     </header>
 
-    <!-- Restrained Mono Pipeline Strip -->
-    <div class="stack-bar" aria-label="Active inference stack">
-      <span class="sp-node" data-sp="llm"><i></i>SARVAM-105B</span>
-      <span class="sp-node" data-sp="vision"><i></i>GEMMA-4-VISION</span>
-      <span class="sp-node" data-sp="prism"><i></i>PRISM-SAFETY</span>
-      <span class="sp-node" data-sp="stt"><i></i>SAARAS-V4</span>
-      <span class="sp-node" data-sp="tts"><i></i>EXPRESSIVE-TTS</span>
-      <span class="sp-node" data-sp="translate"><i></i>MAYURA</span>
-      <span class="sp-node" data-sp="docai"><i></i>DOCUMENT-AI</span>
-    </div>
-
-    <!-- VIEW 1: VOICE STAGE (ZERO TYPING BAR, PURE VOLUMETRIC WEBGL2 ORB) -->
+    <!-- VIEW 1: SERENE VOICE STAGE (Seamlessly Blended WebGL2 Orb, Hidden Prompts unless CC is ON) -->
     <section class="view active" id="view-voice">
       <div class="voice-stage">
-        <div class="orb-theatre">
-          <div class="orb-aperture" id="orbTap" role="button" tabindex="0" aria-label="Toggle voice session">
-            <canvas id="orbMain" width="620" height="620"></canvas>
-          </div>
-
-          <div class="orb-readout">
-            <h1 class="state-heading" id="stateHeading">Idle</h1>
-            <div class="state-rule" id="stateRule"></div>
-            <div class="state-sub" id="stateSub">tap core or press Speak · full-duplex 11 languages</div>
-
-            <div class="utterance-box" id="utteranceBox">
-              <div class="stage-spoken" id="stageSpoken">Ready for voice command or desktop task.</div>
-              <div class="stage-reply" id="stageReply">Operates macOS &amp; Windows in real time, cites 5,000-page PDFs, scans bills, and logs every sensitive decision via Sarvam Prism.</div>
-            </div>
-
-            <details class="trace-panel" id="traceBox">
-              <summary>
-                <span id="traceLabel">EXECUTION TRACE</span>
-                <span style="margin-left:auto;color:var(--acc)" id="traceTime">0.0s</span>
-              </summary>
-              <div class="trace-list" id="traceSteps"></div>
-            </details>
-
-            <div class="attach-row" id="attachBar"></div>
-          </div>
+        <div class="orb-box" id="orbTap" role="button" tabindex="0" aria-label="Start or stop voice">
+          <canvas id="orbMain" width="740" height="740"></canvas>
         </div>
 
-        <!-- Minimal Hardware Control Bar (NO text input bar) -->
-        <div class="dock-bar">
+        <div class="state-whisper" id="stateWhisper">
+          <span class="pulse-dot" id="pulseDot"></span>
+          <span id="stateLabel">Ready</span>
+        </div>
+
+        <!-- Real-Time Live Captions (HIDDEN by default; appears smoothly when CC is ON) -->
+        <div class="caption-stage" id="captionStage" aria-live="polite">
+          <div class="cap-user" id="capUser"></div>
+          <div class="cap-ai" id="capAi"></div>
+        </div>
+
+        <div class="attach-row" id="attachBar"></div>
+
+        <!-- Smoothly Expanding Speak Action Capsule -->
+        <div class="dock-capsule" id="dockCapsule">
           <input type="file" id="unifiedFile" multiple style="display:none">
-          <button type="button" class="btn btn-primary" id="micBtn">
+          <button type="button" class="pill pill-pri" id="micBtn">
             <svg class="ic ic-sm"><use href="#ic-mic"/></svg><span id="micLbl">Speak</span>
           </button>
-          <div class="dock-sep"></div>
-          <button type="button" class="btn btn-ghost" id="uploadBtn">
-            <svg class="ic ic-sm"><use href="#ic-clip"/></svg><span>Attach</span>
+
+          <button type="button" class="pill pill-ghost pill-icon" id="ccBtn" data-tip="Live Captions" aria-label="Toggle live captions">
+            <svg class="ic"><use href="#ic-cc"/></svg>
           </button>
-          <button type="button" class="btn btn-ghost" id="scanBillBtn">
-            <svg class="ic ic-sm"><use href="#ic-scan"/></svg><span>Scan</span>
+
+          <button type="button" class="pill pill-ghost pill-icon" id="expandDockBtn" data-tip="Tools" aria-label="Expand tools">
+            <svg class="ic"><use href="#ic-plus"/></svg>
           </button>
-          <button type="button" class="btn btn-ghost" data-jump="skydive">
-            <svg class="ic ic-sm"><use href="#ic-desktop"/></svg><span>Skydive</span>
-          </button>
-          <div class="dock-sep"></div>
-          <button type="button" class="btn btn-ghost btn-sm" id="tourOrbBtn" title="Preview all 10 WebGL2 states">
-            <svg class="ic ic-sm"><use href="#ic-activity"/></svg><span>States</span>
-          </button>
-          <button type="button" class="btn btn-ghost btn-sm" id="toggleLogBtn" title="Session transcript">
-            <svg class="ic ic-sm"><use href="#ic-list"/></svg><span>Log</span>
-          </button>
+
+          <div class="dock-extra">
+            <div class="dock-extra-inner">
+              <button type="button" class="pill pill-ghost pill-sm" id="uploadBtn" data-tip="Attach PDF or Image">
+                <svg class="ic ic-sm"><use href="#ic-clip"/></svg><span>Attach</span>
+              </button>
+              <button type="button" class="pill pill-ghost pill-sm" id="scanBillBtn" data-tip="Scan Invoice / Bill">
+                <svg class="ic ic-sm"><use href="#ic-scan"/></svg><span>Scan</span>
+              </button>
+              <button type="button" class="pill pill-ghost pill-sm" data-jump="skydive" data-tip="Control Desktop">
+                <svg class="ic ic-sm"><use href="#ic-desktop"/></svg><span>Skydive</span>
+              </button>
+              <button type="button" class="pill pill-ghost pill-icon pill-sm" id="tourOrbBtn" data-tip="Preview States" aria-label="Preview orb states">
+                <svg class="ic ic-sm"><use href="#ic-activity"/></svg>
+              </button>
+              <button type="button" class="pill pill-ghost pill-icon pill-sm" id="toggleLogBtn" data-tip="Transcript" aria-label="Session transcript">
+                <svg class="ic ic-sm"><use href="#ic-list"/></svg>
+              </button>
+            </div>
+          </div>
         </div>
 
+        <!-- Slide-up Transcript Drawer -->
         <div class="log-drawer" id="transcriptSheet">
           <div class="log-head">
-            <span>Session Transcript</span>
-            <button type="button" class="btn btn-icon btn-sm btn-ghost" id="closeLogBtn"><svg class="ic ic-sm"><use href="#ic-x"/></svg></button>
+            <span>Transcript</span>
+            <button type="button" class="pill pill-ghost pill-icon pill-sm" id="closeLogBtn" aria-label="Close"><svg class="ic ic-sm"><use href="#ic-x"/></svg></button>
           </div>
           <div class="log-body" id="tsBody">
-            <div style="font-size:12px;color:var(--muted)">Spoken turns and executed actions appear here.</div>
+            <div class="sub-text">Your voice conversation appears here.</div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- VIEW 2: SKYDIVE DESKTOP + CLICKY OVERLAY -->
+    <!-- VIEW 2: SIMPLIFIED SKYDIVE DESKTOP (Clean, Minimal, Mobile-Friendly) -->
     <section class="view" id="view-skydive">
-      <div class="skydive-grid">
-        <div class="panel">
-          <div class="panel-head">
-            <div class="panel-title">Skydive Live Desktop <span class="meta-tag" id="skyOsBadge">CONNECTING</span></div>
-            <div style="display:flex;gap:5px;flex-wrap:wrap">
-              <button type="button" class="btn btn-sm" id="skyLiveToggle"><svg class="ic ic-sm"><use href="#ic-play"/></svg><span>Live</span></button>
-              <button type="button" class="btn btn-sm" id="skyGridToggle"><svg class="ic ic-sm"><use href="#ic-grid"/></svg><span>Grid</span></button>
-              <button type="button" class="btn btn-sm" id="skySnapBtn"><svg class="ic ic-sm"><use href="#ic-refresh"/></svg><span>Snap</span></button>
-              <button type="button" class="btn btn-sm" id="skyClearAnnBtn"><svg class="ic ic-sm"><use href="#ic-x"/></svg><span>Clear</span></button>
+      <div class="page-wrap">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Skydive Desktop</div>
+              <div class="sub-text" id="skySubtitle">Live screen view · click to act, point, or draw</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="pill pill-sm" id="skyLiveToggle">Live</button>
+              <button type="button" class="pill pill-sm" id="skySnapBtn" data-tip="Refresh screen"><svg class="ic ic-sm"><use href="#ic-refresh"/></svg></button>
+              <button type="button" class="pill pill-sm" id="skyClearAnnBtn" data-tip="Clear overlay"><svg class="ic ic-sm"><use href="#ic-x"/></svg></button>
             </div>
           </div>
 
           <div class="screen-frame" id="screenFrame">
-            <img id="skyScreenImg" alt="Live desktop capture">
+            <img id="skyScreenImg" alt="Live desktop view">
             <svg class="sky-svg" id="skySvg" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
             <canvas class="sky-draw" id="skyDrawCanvas" width="1280" height="800"></canvas>
             <div class="clicky-ptr" id="clickyBuddy">
-              <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 3l16 8.5-7 2.2-2.8 7.3z" fill="var(--acc)" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/></svg>
-              <span class="clicky-lbl" id="clickyTag">TARGET</span>
-            </div>
-            <div class="hud-strip">
-              <span class="hud-chip" id="skyAppHud"><span class="status-led"></span>READY</span>
-              <span class="hud-chip" id="skyCoordHud">CLICK TO ACT</span>
+              <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 3l16 8.5-7 2.2-2.8 7.3z" fill="var(--accent)" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+              <span class="clicky-lbl" id="clickyTag">Point</span>
             </div>
             <div class="screen-ph" id="skyPlaceholder">
-              <svg class="ic" style="width:28px;height:28px;color:var(--muted)"><use href="#ic-desktop"/></svg>
-              <div id="skyErrDetail" style="max-width:340px">Screen capture requires OS Screen Recording permission. App controls &amp; Prism remain active.</div>
-              <button type="button" class="btn btn-primary btn-sm" id="skyRetryBtn">Retry Capture</button>
+              <div id="skyErrDetail" style="max-width:340px">Grant Screen Recording permission on macOS to stream your desktop. App controls still work below.</div>
+              <button type="button" class="pill pill-pri pill-sm" id="skyRetryBtn">Retry</button>
             </div>
           </div>
 
+          <!-- Simple 1-Line Action Bar -->
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
             <div class="seg" role="group" aria-label="Skydive mode">
               <button type="button" class="active" data-skymode="act">Act</button>
               <button type="button" data-skymode="teach">Teach</button>
             </div>
-            <input type="text" class="field" id="skyGoalInput" placeholder="Goal for Skydive (e.g. Open Notes and create checklist)…">
-            <button type="button" class="btn btn-primary" id="skyRunBtn">Run</button>
-          </div>
-
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--muted)">
-            <div style="display:flex;align-items:center;gap:7px">
-              <span style="font-family:var(--mono);font-size:10.5px">SPEED</span>
-              <div class="seg" id="speedGroup">
-                <button type="button" data-speed="slow">Slow</button>
-                <button type="button" class="active" data-speed="normal">Normal</button>
-                <button type="button" data-speed="fast">Fast</button>
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;gap:7px">
-              <span style="font-family:var(--mono);font-size:10.5px">TOOL</span>
-              <div class="seg" id="clickModeGroup">
-                <button type="button" class="active" data-clickmode="click">Click</button>
-                <button type="button" data-clickmode="annotate">Point</button>
-                <button type="button" data-clickmode="draw">Draw</button>
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;gap:6px">
-              <span style="font-family:var(--mono);font-size:10.5px">INK</span>
-              <input type="color" id="overlayColor" value="#e8532a" aria-label="Overlay color" style="width:22px;height:22px;border:1px solid var(--border-strong);border-radius:4px;background:none;cursor:pointer">
-            </div>
-          </div>
-
-          <div class="tele-grid">
-            <div class="tele-cell"><div class="tele-k">Active App</div><div class="tele-v" id="stApp">—</div></div>
-            <div class="tele-cell"><div class="tele-k">CPU</div><div class="tele-v" id="stCpu">—</div></div>
-            <div class="tele-cell"><div class="tele-k">RAM</div><div class="tele-v" id="stRam">—</div></div>
-            <div class="tele-cell"><div class="tele-k">Power</div><div class="tele-v" id="stBat">—</div></div>
+            <input type="text" class="field" id="skyGoalInput" placeholder="Tell Skydive what to do on your screen…">
+            <button type="button" class="pill pill-pri" id="skyRunBtn">Run</button>
           </div>
         </div>
 
-        <div style="display:flex;flex-direction:column;gap:14px;min-height:0">
-          <div class="panel">
-            <div class="panel-head">
-              <div class="panel-title">System Controls</div>
-              <button type="button" class="btn btn-sm" id="skyReadUiBtn">Read UI Tree</button>
-            </div>
-            <div class="ctrl-grid">
-              <button type="button" class="btn btn-sm" data-desk="system:volume_up">Vol +</button>
-              <button type="button" class="btn btn-sm" data-desk="system:volume_down">Vol -</button>
-              <button type="button" class="btn btn-sm" data-desk="system:mute">Mute</button>
-              <button type="button" class="btn btn-sm" data-desk="system:play_pause">Media</button>
-              <button type="button" class="btn btn-sm" data-desk="system:dark_mode_on">OS Dark</button>
-              <button type="button" class="btn btn-sm" data-desk="system:dark_mode_off">OS Light</button>
-              <button type="button" class="btn btn-sm" data-desk="open_app:Notes">Notes</button>
-              <button type="button" class="btn btn-sm" data-desk="open_app:Chrome">Chrome</button>
-              <button type="button" class="btn btn-sm" data-desk="open_app:Calculator">Calculator</button>
-            </div>
-          </div>
-
-          <div class="panel">
-            <div class="panel-head">
-              <div class="panel-title">Sarvam Prism Safety Gate</div>
-              <span class="meta-tag ok">ACTIVE</span>
-            </div>
-            <div style="display:flex;gap:6px">
-              <input type="text" class="field" id="prismTestInput" placeholder="Assess risk (e.g. Delete all files in Downloads)…">
-              <button type="button" class="btn btn-primary" id="prismTestBtn">Assess</button>
-            </div>
-            <div id="prismInlineResult" style="font-family:var(--mono);font-size:11px;color:var(--muted)">Scores risk probability before executing sensitive actions.</div>
-          </div>
-
-          <div class="panel" style="flex:1">
-            <div class="panel-head">
-              <div class="panel-title">Execution Stream</div>
-              <button type="button" class="btn btn-danger btn-sm" id="skyStopBtn"><svg class="ic ic-sm"><use href="#ic-stop"/></svg><span>Stop</span></button>
-            </div>
-            <div class="sky-log" id="skyFeed">
-              <div class="sky-row">Move physical mouse anytime to take over immediately, or press Esc twice to abort.</div>
+        <!-- Smooth Collapsible Secondary Controls (keeps mobile clean & uncluttered!) -->
+        <div class="disclosure" id="skyControlsCard">
+          <button type="button" class="disc-btn" id="skyControlsToggle" aria-expanded="false">
+            <span>Pointer, Speed &amp; Quick Controls</span>
+            <svg class="ic ic-sm"><use href="#ic-chevron"/></svg>
+          </button>
+          <div class="disc-grid">
+            <div class="disc-inner">
+              <div class="disc-body">
+                <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between">
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span class="sub-text">Canvas</span>
+                    <div class="seg" id="clickModeGroup">
+                      <button type="button" class="active" data-clickmode="click">Click</button>
+                      <button type="button" data-clickmode="annotate">Point</button>
+                      <button type="button" data-clickmode="draw">Draw</button>
+                    </div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span class="sub-text">Speed</span>
+                    <div class="seg" id="speedGroup">
+                      <button type="button" data-speed="slow">Slow</button>
+                      <button type="button" class="active" data-speed="normal">Normal</button>
+                      <button type="button" data-speed="fast">Fast</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="ctrl-grid">
+                  <button type="button" class="pill pill-sm" data-desk="system:volume_up">Volume +</button>
+                  <button type="button" class="pill pill-sm" data-desk="system:volume_down">Volume −</button>
+                  <button type="button" class="pill pill-sm" data-desk="system:mute">Mute</button>
+                  <button type="button" class="pill pill-sm" data-desk="system:play_pause">Media</button>
+                  <button type="button" class="pill pill-sm" data-desk="open_app:Notes">Notes</button>
+                  <button type="button" class="pill pill-sm" data-desk="open_app:Chrome">Chrome</button>
+                  <button type="button" class="pill pill-sm" data-desk="open_app:Calculator">Calculator</button>
+                  <button type="button" class="pill pill-sm" id="skyReadUiBtn">Read UI</button>
+                  <button type="button" class="pill pill-sm pill-danger" id="skyStopBtn">Stop</button>
+                </div>
+                <div class="sky-log" id="skyFeed">
+                  <div class="sky-row">Move your mouse anytime to take over, or press Esc twice to stop.</div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- VIEW 3: ENTERPRISE PLAYBOOKS -->
-    <section class="view" id="view-playbooks">
-      <div class="pane">
-        <div class="panel-head">
-          <div>
-            <h2 style="font-size:16px;font-weight:600;letter-spacing:-0.02em">Enterprise Playbooks</h2>
-            <p style="font-size:12.5px;color:var(--muted);margin-top:2px">Repeatable department workflows with Sarvam Prism Maker-Checker enforcement.</p>
-          </div>
-        </div>
-        <div class="grid-3">
-          <button type="button" class="pb-btn" data-pb="invoice">
-            <div class="pb-head"><svg class="ic"><use href="#ic-scan"/></svg><span class="meta-tag">DOCUMENT AI</span></div>
-            <strong>AP Invoice &amp; GST Audit</strong>
-            <p>Extract vendor amount and due date from bills/PDFs and queue a confirmation reminder.</p>
-          </button>
-          <button type="button" class="pb-btn" data-pb="screen_teach">
-            <div class="pb-head"><svg class="ic"><use href="#ic-ptr"/></svg><span class="meta-tag">SKYDIVE TEACH</span></div>
-            <strong>Interactive Screen Guidance</strong>
-            <p>Observe the active desktop window and fly the visual pointer to highlight controls without clicking.</p>
-          </button>
-          <button type="button" class="pb-btn" data-pb="sop">
-            <div class="pb-head"><svg class="ic"><use href="#ic-book"/></svg><span class="meta-tag">CITED RAG</span></div>
-            <strong>5,000-Page SOP Lookup</strong>
-            <p>Search indexed manuals, clinical protocols, or textbooks with exact document and page citations.</p>
-          </button>
-          <button type="button" class="pb-btn" data-pb="multilingual">
-            <div class="pb-head"><svg class="ic"><use href="#ic-layers"/></svg><span class="meta-tag">MAYURA</span></div>
-            <strong>Multilingual Client Draft</strong>
-            <p>Translate and stage regional client messages across 11 Indian languages with human sign-off.</p>
-          </button>
-          <button type="button" class="pb-btn" data-pb="prism_drill">
-            <div class="pb-head"><svg class="ic"><use href="#ic-shield"/></svg><span class="meta-tag">SARVAM PRISM</span></div>
-            <strong>Maker-Checker Safety Drill</strong>
-            <p>Simulate a high-risk desktop command, inspect the risk probability gauge, and verify SHA-256 logging.</p>
-          </button>
-          <button type="button" class="pb-btn" data-pb="airgap">
-            <div class="pb-head"><svg class="ic"><use href="#ic-terminal"/></svg><span class="meta-tag">ON-PREM 30B</span></div>
-            <strong>Air-Gapped Local Inference</strong>
-            <p>Route reasoning and transcription strictly to on-premise Intel AI PC hardware with zero cloud egress.</p>
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- VIEW 4: KNOWLEDGE VAULT -->
+    <!-- VIEW 3: MINIMAL VAULT -->
     <section class="view" id="view-books">
-      <div class="pane">
+      <div class="page-wrap">
         <div class="dropzone" id="bookDropzone">
-          <svg class="ic" style="width:24px;height:24px;color:var(--muted)"><use href="#ic-book"/></svg>
-          <div style="font-size:14px;font-weight:600">Drop PDFs (up to 250 MB / 5,000+ pages), bills, or diagrams</div>
-          <div style="font-size:12px;color:var(--muted)">Page-level local RAG index + Gemma 4 Vision figure comprehension + Sarvam Document AI.</div>
-          <div style="display:flex;gap:8px;margin-top:6px">
-            <button type="button" class="btn btn-primary btn-sm" id="booksPickBtn">Select Files</button>
-            <button type="button" class="btn btn-sm" id="booksScanBtn">Scan Invoice</button>
-          </div>
-        </div>
-        <div class="grid-2">
-          <div class="panel">
-            <div class="panel-head"><div class="panel-title">Indexed Documents</div><button type="button" class="btn btn-sm" id="refreshBooksBtn">Refresh</button></div>
-            <div id="booksList" style="display:flex;flex-direction:column;gap:6px"></div>
-          </div>
-          <div class="panel">
-            <div class="panel-head"><div class="panel-title">Recent Images &amp; Scans</div><button type="button" class="btn btn-sm" id="refreshUploadsBtn">Refresh</button></div>
-            <div id="uploadsList" style="display:flex;flex-direction:column;gap:6px"></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- VIEW 5: AUDIT, GOVERNANCE & VOICE LAB -->
-    <section class="view" id="view-governance">
-      <div class="pane">
-        <div class="grid-2">
-          <div class="panel">
-            <div class="panel-head">
-              <div class="panel-title">Governance Policy</div>
-              <span class="meta-tag ok" id="chainBadge">SHA-256 VERIFIED</span>
-            </div>
-            <div>
-              <div class="mono-row" style="margin-bottom:5px"><span>PRISM RISK THRESHOLD</span><span id="polThreshVal">0.55</span></div>
-              <input type="range" id="polThresh" min="0.2" max="0.9" step="0.05" value="0.55">
-            </div>
-            <label style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:var(--ink-2);cursor:pointer">
-              <span>Maker-Checker Human Approval Gate</span>
-              <input type="checkbox" id="polMakerChecker" checked>
-            </label>
-            <label style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:var(--ink-2);cursor:pointer">
-              <span>Zero-Retention Screen &amp; Audio Shield</span>
-              <input type="checkbox" id="polZeroRet" checked>
-            </label>
-            <textarea id="customInst" rows="3" class="field" style="height:auto;padding:9px 11px;line-height:1.45" placeholder="Organization policy / custom instructions…"></textarea>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn btn-primary btn-sm" id="savePolicyBtn">Save Policy</button>
-              <a class="btn btn-sm" href="/api/audit/export" download="sasayaku_enterprise_audit.csv" style="text-decoration:none"><svg class="ic ic-sm"><use href="#ic-download"/></svg><span>Export CSV</span></a>
-            </div>
-          </div>
-
-          <div class="panel">
-            <div class="panel-head"><div class="panel-title">Voice &amp; Prosody</div><span class="meta-tag">11 LANGUAGES</span></div>
-            <div class="seg" id="emoGroup" style="display:grid;grid-template-columns:repeat(3,1fr)">
-              <button type="button" data-emo="off">Neutral</button>
-              <button type="button" data-emo="warm">Warm</button>
-              <button type="button" class="active" data-emo="expressive">Expressive</button>
-            </div>
-            <div class="preset-grid" id="presetGrid">
-              <button type="button" class="preset-btn active" data-preset="default"><strong style="font-size:12px">Default</strong><span style="font-size:11px;color:var(--muted)">Server configured</span></button>
-              <button type="button" class="preset-btn" data-preset="soft"><strong style="font-size:12px">Soft</strong><span style="font-size:11px;color:var(--muted)">Calm low-key delivery</span></button>
-              <button type="button" class="preset-btn" data-preset="teacher"><strong style="font-size:12px">Instructor</strong><span style="font-size:11px;color:var(--muted)">Clear structured pacing</span></button>
-              <button type="button" class="preset-btn" data-preset="podcast"><strong style="font-size:12px">Conversational</strong><span style="font-size:11px;color:var(--muted)">Natural cadence</span></button>
-            </div>
-            <div class="grid-3">
-              <div><div class="mono-row"><span>PACE</span><span id="paceVal">1.00x</span></div><input type="range" id="paceRange" min="0.6" max="1.6" step="0.05" value="1.0"></div>
-              <div><div class="mono-row"><span>PITCH</span><span id="pitchVal">0.00</span></div><input type="range" id="pitchRange" min="-0.3" max="0.3" step="0.05" value="0.0"></div>
-              <div><div class="mono-row"><span>GAIN</span><span id="loudVal">1.00</span></div><input type="range" id="loudRange" min="0.5" max="1.8" step="0.1" value="1.0"></div>
-            </div>
-            <button type="button" class="btn btn-primary btn-sm" id="savePrefsBtn">Apply Voice Settings</button>
+          <svg class="ic" style="width:26px;height:26px;color:var(--ink-2)"><use href="#ic-book"/></svg>
+          <div class="card-title">Knowledge Vault</div>
+          <div class="sub-text">Drop PDFs up to 250 MB (5,000+ pages), bills, or diagrams. Ask about them by voice.</div>
+          <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;justify-content:center">
+            <button type="button" class="pill pill-pri" id="booksPickBtn">Upload Files</button>
+            <button type="button" class="pill" id="booksScanBtn">Scan Invoice</button>
           </div>
         </div>
 
-        <div class="panel">
-          <div class="panel-head">
-            <div class="panel-title">Tamper-Evident Audit Ledger (SHA-256)</div>
-            <button type="button" class="btn btn-sm" id="refreshAuditBtn">Verify Chain</button>
+        <div class="card">
+          <div class="card-head">
+            <div class="seg" id="vaultTabSeg">
+              <button type="button" class="active" data-vtab="docs">Documents</button>
+              <button type="button" data-vtab="imgs">Images</button>
+            </div>
+            <button type="button" class="pill pill-sm" id="refreshVaultBtn">Refresh</button>
           </div>
-          <div style="overflow-x:auto">
-            <table class="audit-tbl">
-              <thead><tr><th>Timestamp</th><th>Role</th><th>Type</th><th>Action</th><th>Decision</th><th>Risk</th><th>Hash</th></tr></thead>
-              <tbody id="auditBody"><tr><td colspan="7" style="color:var(--muted)">No audit records yet.</td></tr></tbody>
-            </table>
-          </div>
+          <div class="list-stack" id="booksList"></div>
+          <div class="list-stack" id="uploadsList" style="display:none"></div>
         </div>
       </div>
     </section>
 
-    <!-- VIEW 6: TASKS & DRAFTS -->
+    <!-- VIEW 4: CLEAN SPACIOUS TASKS (Fixed Crushed Width!) -->
     <section class="view" id="view-tasks">
-      <div class="pane">
-        <div class="panel">
-          <div class="panel-head"><div class="panel-title">New Priority Task</div><button type="button" class="btn btn-sm" id="refreshTasksBtn">Sync</button></div>
-          <div style="display:flex;gap:8px">
-            <input type="text" class="field" id="newTodoInput" placeholder="Add action item…">
-            <button type="button" class="btn btn-primary" id="addTodoBtn">Add</button>
+      <div class="page-wrap">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">Tasks</div>
+            <div class="seg" id="taskTabSeg">
+              <button type="button" class="active" data-ttab="todos">To-Dos</button>
+              <button type="button" data-ttab="reminders">Reminders</button>
+              <button type="button" data-ttab="drafts">Drafts</button>
+            </div>
           </div>
-        </div>
-        <div class="grid-3">
-          <div class="panel"><div class="panel-head"><div class="panel-title">Priority To-Dos</div><span class="meta-tag">ORDERABLE</span></div><div id="todosList" style="display:flex;flex-direction:column;gap:6px"></div></div>
-          <div class="panel"><div class="panel-head"><div class="panel-title">Spoken Reminders</div><span class="meta-tag ok">LIVE</span></div><div id="remindersList" style="display:flex;flex-direction:column;gap:6px"></div></div>
-          <div class="panel"><div class="panel-head"><div class="panel-title">Message Drafts</div><span class="meta-tag">STAGED</span></div><div id="draftsList" style="display:flex;flex-direction:column;gap:6px"></div></div>
+
+          <div style="display:flex;gap:8px">
+            <input type="text" class="field" id="newTodoInput" placeholder="Add a priority task…">
+            <button type="button" class="pill pill-pri" id="addTodoBtn">Add</button>
+          </div>
+
+          <div class="list-stack" id="todosList"></div>
+          <div class="list-stack" id="remindersList" style="display:none"></div>
+          <div class="list-stack" id="draftsList" style="display:none"></div>
         </div>
       </div>
     </section>
 
-    <!-- VIEW 7: OVAT TERMINAL -->
+    <!-- VIEW 5: TERMINAL (Kept Clean with Small Floating Orb!) -->
     <section class="view" id="view-terminal">
       <iframe class="term-frame" id="tuiFrame" title="OVAT Terminal"></iframe>
     </section>
   </div>
-
-  <!-- Mobile Bottom Navigation -->
-  <nav class="mob-nav" aria-label="Mobile navigation">
-    <button type="button" class="m-btn active" data-view="voice"><svg class="ic"><use href="#ic-mic"/></svg><span>Voice</span></button>
-    <button type="button" class="m-btn" data-view="skydive"><svg class="ic"><use href="#ic-desktop"/></svg><span>Skydive</span></button>
-    <button type="button" class="m-btn" data-view="playbooks"><svg class="ic"><use href="#ic-layers"/></svg><span>Flows</span></button>
-    <button type="button" class="m-btn" data-view="books"><svg class="ic"><use href="#ic-book"/></svg><span>Vault</span></button>
-    <button type="button" class="m-btn" data-view="governance"><svg class="ic"><use href="#ic-shield"/></svg><span>Audit</span></button>
-    <button type="button" class="m-btn" data-view="tasks"><svg class="ic"><use href="#ic-check"/></svg><span>Tasks</span></button>
-  </nav>
 </div>
 
-<!-- Minimal Floating Draggable Mini-Orb (appears only off Voice view, never obstructs UI) -->
-<div class="float-orb hidden" id="floatOrb" title="Tap to speak · Drag to move">
+<!-- Minimal Floating Draggable Mini-Orb (appears off Voice view, never blocks UI) -->
+<div class="float-orb hidden" id="floatOrb" data-tip="Tap to speak · Drag" aria-label="Floating voice orb">
   <canvas id="orbMini" width="128" height="128"></canvas>
 </div>
 
-<!-- Native Dialog: Sarvam Prism Maker-Checker Approval -->
+<!-- Claude-Style Settings Modal (<dialog>) -->
+<dialog id="settingsDialog" closedby="any" aria-labelledby="setTitle">
+  <div class="set-top">
+    <h1 id="setTitle">Settings</h1>
+    <button type="button" class="pill pill-ghost pill-icon pill-sm" id="closeSettingsBtn" aria-label="Close settings">
+      <svg class="ic ic-sm"><use href="#ic-x"/></svg>
+    </button>
+  </div>
+  <div class="set-shell">
+    <nav class="set-nav" role="tablist">
+      <button type="button" class="nav-btn active" data-spane="general"><svg class="ic ic-sm"><use href="#ic-sliders"/></svg><span>General</span></button>
+      <button type="button" class="nav-btn" data-spane="voice"><svg class="ic ic-sm"><use href="#ic-mic"/></svg><span>Voice &amp; Tone</span></button>
+      <button type="button" class="nav-btn" data-spane="prompt"><svg class="ic ic-sm"><use href="#ic-terminal"/></svg><span>System Prompt</span></button>
+      <button type="button" class="nav-btn" data-spane="safety"><svg class="ic ic-sm"><use href="#ic-shield"/></svg><span>Safety &amp; Audit</span></button>
+    </nav>
+
+    <div class="set-pane active" id="spane-general">
+      <div class="set-row">
+        <div class="set-row-lbl"><strong>Appearance</strong><span>Switch between Obsidian Red, Intel White, and Sage Ink</span></div>
+        <div class="theme-dots">
+          <button type="button" class="t-dot t-dot-obs" data-set-theme="obsidian" data-tip="Obsidian Red"></button>
+          <button type="button" class="t-dot t-dot-alp" data-set-theme="alpine" data-tip="Intel White"></button>
+          <button type="button" class="t-dot t-dot-sag" data-set-theme="sage" data-tip="Sage Ink"></button>
+        </div>
+      </div>
+      <div class="set-row">
+        <div class="set-row-lbl"><strong>Live Captions</strong><span>Show spoken words and replies beneath the orb</span></div>
+        <input type="checkbox" id="setCaptionsToggle">
+      </div>
+      <div class="set-row">
+        <div class="set-row-lbl"><strong>Session Budget</strong><span id="setBudgetLbl">0 / 750 INR</span></div>
+        <button type="button" class="pill pill-sm" id="setModeSwitch">Switch Cloud / Local</button>
+      </div>
+    </div>
+
+    <div class="set-pane" id="spane-voice">
+      <div class="set-row">
+        <div class="set-row-lbl"><strong>Expressive Delivery</strong><span>Control emotional warmth and inflection</span></div>
+        <div class="seg" id="emoGroup">
+          <button type="button" data-emo="off">Neutral</button>
+          <button type="button" data-emo="warm">Warm</button>
+          <button type="button" class="active" data-emo="expressive">Expressive</button>
+        </div>
+      </div>
+      <div class="set-row">
+        <div class="set-row-lbl"><strong>Voice Persona</strong><span>Choose speaking style</span></div>
+        <div class="seg" id="presetGroup">
+          <button type="button" class="active" data-preset="default">Default</button>
+          <button type="button" data-preset="soft">Soft</button>
+          <button type="button" data-preset="teacher">Tutor</button>
+          <button type="button" data-preset="podcast">Casual</button>
+        </div>
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px"><span>Pace</span><strong id="paceVal">1.00x</strong></div>
+        <input type="range" id="paceRange" min="0.6" max="1.6" step="0.05" value="1.0">
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px"><span>Pitch</span><strong id="pitchVal">0.00</strong></div>
+        <input type="range" id="pitchRange" min="-0.3" max="0.3" step="0.05" value="0.0">
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px"><span>Loudness</span><strong id="loudVal">1.00</strong></div>
+        <input type="range" id="loudRange" min="0.5" max="1.8" step="0.1" value="1.0">
+      </div>
+      <div><button type="button" class="pill pill-pri" id="savePrefsBtn">Save Voice</button></div>
+    </div>
+
+    <div class="set-pane" id="spane-prompt">
+      <div class="sub-text">Roles apply a ready-to-go system prompt automatically. Edit below to customize how Sasayaku thinks and speaks.</div>
+      <textarea id="customInst" rows="7" class="field" style="border-radius:18px;height:auto;padding:14px;line-height:1.55"></textarea>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button type="button" class="pill" id="resetPromptBtn">Reset to Role Default</button>
+        <button type="button" class="pill pill-pri" id="savePromptBtn">Save Prompt</button>
+      </div>
+    </div>
+
+    <div class="set-pane" id="spane-safety">
+      <div class="set-row">
+        <div class="set-row-lbl"><strong>Human Approval Gate</strong><span>Pause before destructive or external actions</span></div>
+        <input type="checkbox" id="polMakerChecker" checked>
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px"><span>Safety Threshold</span><strong id="polThreshVal">0.55</strong></div>
+        <input type="range" id="polThresh" min="0.2" max="0.9" step="0.05" value="0.55">
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <input type="text" class="field" id="prismTestInput" placeholder="Test action risk (e.g. Delete all files in Downloads)…">
+        <button type="button" class="pill pill-pri pill-sm" id="prismTestBtn">Test</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+        <span class="sub-text" id="chainBadge">Audit chain verified</span>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="pill pill-sm" id="savePolicyBtn">Save Policy</button>
+          <a class="pill pill-sm" href="/api/audit/export" download="sasayaku_audit.csv" style="text-decoration:none"><svg class="ic ic-sm"><use href="#ic-download"/></svg><span>CSV</span></a>
+        </div>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="audit-tbl">
+          <thead><tr><th>Time</th><th>Action</th><th>Decision</th><th>Risk</th><th>SHA-256</th></tr></thead>
+          <tbody id="auditBody"><tr><td colspan="5" class="sub-text">No audit records yet.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<!-- Maker-Checker Approval Modal -->
 <dialog id="prismDialog" aria-labelledby="prismTitle">
   <div class="dlg-body">
-    <div class="dlg-head">
-      <h1 id="prismTitle">Maker-Checker Approval Required</h1>
-      <span class="meta-tag" id="prismDomBadge">DESKTOP</span>
-    </div>
-    <p id="prismMsg" style="font-size:13px;color:var(--ink-2);line-height:1.5">Sarvam Prism paused this sensitive action for human review.</p>
+    <div class="dlg-head"><h1 id="prismTitle">Approval Required</h1><span class="sub-text" id="prismDomBadge">desktop</span></div>
+    <p id="prismMsg" class="sub-text">This sensitive action was paused for confirmation.</p>
     <div class="gauge-box">
       <svg class="gauge-svg" viewBox="0 0 100 100">
         <circle class="gauge-bg" cx="50" cy="50" r="40"></circle>
         <circle class="gauge-fg" id="prismGaugeArc" cx="50" cy="50" r="40" stroke-dasharray="251.3" stroke-dashoffset="251.3"></circle>
       </svg>
       <div>
-        <div style="font-family:var(--mono);font-size:24px;font-weight:600;font-variant-numeric:tabular-nums" id="prismPct">0%</div>
-        <div style="font-family:var(--mono);font-size:11px;color:var(--muted)" id="prismMeta">RISK PROBABILITY · SARVAM PRISM</div>
+        <div style="font-family:var(--mono);font-size:24px;font-weight:600" id="prismPct">0%</div>
+        <div class="sub-text" id="prismMeta">Risk probability</div>
       </div>
     </div>
     <form method="dialog" class="dlg-actions">
-      <button type="submit" value="cancel" class="btn" autofocus>Block Action</button>
-      <button type="submit" value="approve" class="btn btn-accent">Approve &amp; Execute</button>
+      <button type="submit" value="cancel" class="pill" autofocus>Block</button>
+      <button type="submit" value="approve" class="pill pill-accent">Approve &amp; Run</button>
     </form>
   </div>
 </dialog>
 
-<!-- Native Dialog: Command Palette (Cmd+K) -->
+<!-- Command Palette (Cmd+K) -->
 <dialog id="cmdDialog" closedby="any" aria-labelledby="cmdTitle">
   <div class="dlg-body">
-    <div class="dlg-head">
-      <h1 id="cmdTitle">Command Palette</h1>
-      <span class="kbd">ESC</span>
-    </div>
-    <input type="search" class="field" id="cmdSearch" placeholder="Jump to view or run any instruction…" autofocus>
-    <div class="cmd-list" id="cmdList"></div>
+    <div class="dlg-head"><h1 id="cmdTitle">Command</h1><span class="sub-text">Esc</span></div>
+    <input type="search" class="field" id="cmdSearch" placeholder="Run an instruction or jump to a section…" autofocus>
+    <div class="list-stack" id="cmdList" style="max-height:260px;overflow-y:auto"></div>
   </div>
 </dialog>
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="/static/duplex.js?v=20261228f"></script>
-<script src="/static/neural-orb.js?v=20261228f"></script>
+<script src="/static/duplex.js?v=20261228g"></script>
+<script src="/static/neural-orb.js?v=20261228g"></script>
 <script>
 (()=>{
 'use strict';
@@ -1054,17 +1035,20 @@ const $ = (s, r=document) => r.querySelector(s);
 const $$ = (s, r=document) => [...r.querySelectorAll(s)];
 const H = {'X-Voice-Agent':'1'};
 
-const HUE_HEX = {ember:'#ff4229', cyan:'#22d3ee', amber:'#f59e0b'};
 const ROLE_PROMPTS = {
-  'Executive Co-Pilot': 'You are Sasayaku Executive Co-Pilot. Be concise, decisive, bilingual, and action-oriented.',
-  'Finance & Ops': 'You are Sasayaku Finance & Ops Agent. Focus on invoices, amounts, due dates, and Maker-Checker safety.',
-  'Legal & Compliance': 'You are Sasayaku Legal & Compliance Agent. Always cite exact document names and page numbers.',
-  'Engineering & IT': 'You are Sasayaku Engineering & IT Agent. Diagnose screens, automate browser tasks, and run terminal workflows.',
-  'Clinical & Medical': 'You are Sasayaku Clinical Reference Agent. Cite medical textbooks accurately with page numbers.',
+  Executive: 'Act as a sharp, warm bilingual executive voice assistant. Be concise, natural, and action-oriented. Follow user language automatically.',
+  Finance: 'Act as a Finance & Ops assistant. Focus on accurate invoice numbers, due dates, tax details, and strict confirmation before financial actions.',
+  Legal: 'Act as a Legal & Compliance reference assistant. Always cite exact document titles and page numbers without guessing.',
+  Engineering: 'Act as a calm Engineering & IT voice co-pilot. Diagnose screens clearly, automate steps cleanly, and stay concise.',
+  Clinical: 'Act as a Clinical & Medical study companion. Cite textbook page numbers accurately and explain concepts clearly in the user language.',
 };
 
 const state = {
   view: 'voice',
+  theme: document.documentElement.dataset.theme || 'obsidian',
+  role: 'Executive',
+  lang: 'auto',
+  captions: localStorage.getItem('sasayaku_captions') === '1',
   offline: false,
   orbState: 'idle',
   orbStateAt: performance.now(),
@@ -1072,13 +1056,15 @@ const state = {
   sinceDone: Infinity,
   micLevel: 0,
   duplex: null,
+  audioQueue: [],
   playing: null,
+  audioUnlocked: false,
+  liveSR: null,
   busyTurn: false,
   skyMode: 'act',
   skySpeed: 'normal',
   clickMode: 'click',
   skyLiveTimer: null,
-  skyGrid: false,
   annotations: [],
   pendingPrismCb: null,
   escCount: 0,
@@ -1088,49 +1074,102 @@ const state = {
   history: [],
 };
 
-function btnFlash(btn, kind='done', ms=900) {
-  if (!btn) return;
-  btn.classList.remove('is-loading','is-done','is-err');
-  if (kind === 'loading') { btn.classList.add('is-loading'); return; }
-  btn.classList.add(kind === 'done' ? 'is-done' : 'is-err');
-  setTimeout(() => btn.classList.remove('is-done','is-err'), ms);
-}
+// Collapse sidebar initially on narrow screens
+if (window.matchMedia('(max-width: 860px)').matches) $('#shell').classList.add('nav-collapsed');
 
-function toast(msg, kind='') {
+function toast(msg) {
   const el = document.createElement('div');
-  el.className = 'toast ' + kind;
+  el.className = 'toast';
   el.textContent = msg;
   $('#toasts').appendChild(el);
-  setTimeout(() => { el.style.opacity='0'; el.style.transition='opacity 180ms'; setTimeout(() => el.remove(), 200); }, 3400);
+  setTimeout(() => { el.style.opacity='0'; el.style.transition='opacity 200ms'; setTimeout(() => el.remove(), 220); }, 3200);
 }
 
-function lightProduct(name, ms=3600) {
-  const el = $(`.sp-node[data-sp="${name}"]`);
-  if (!el) return;
-  el.classList.add('lit');
-  clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.remove('lit'), ms);
+function btnFlash(btn, kind='done', ms=900) {
+  if (!btn) return;
+  btn.classList.remove('is-loading','is-done');
+  if (kind === 'loading') { btn.classList.add('is-loading'); return; }
+  btn.classList.add('is-done');
+  setTimeout(() => btn.classList.remove('is-done'), ms);
 }
 
-/* ---------- Theme & Orb Hue ---------- */
-function applyTheme(t) {
-  document.documentElement.dataset.theme = t;
-  localStorage.setItem('sasayaku_v2_theme', t);
-  const m = $('meta[name="color-scheme"]');
-  if (m) m.content = t === 'light' ? 'light' : 'dark';
-  $('#themeIco').innerHTML = t === 'light' ? '<use href="#ic-moon"/>' : '<use href="#ic-sun"/>';
+/* ---------- 3 Signature Themes + Circular Ripple View Transition ---------- */
+function setTheme(next, ev=null) {
+  const apply = () => {
+    state.theme = next;
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem('sasayaku_theme_v3', next);
+    const m = $('meta[name="color-scheme"]');
+    if (m) m.content = next === 'obsidian' ? 'dark' : 'light';
+    $$('[data-set-theme]').forEach(b => b.classList.toggle('active', b.dataset.setTheme === next));
+  };
+  if (ev && document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.documentElement.style.setProperty('--rx', ev.clientX + 'px');
+    document.documentElement.style.setProperty('--ry', ev.clientY + 'px');
+    document.startViewTransition(apply);
+  } else {
+    apply();
+  }
 }
-function applyHue(h) {
-  document.documentElement.dataset.hue = h;
-  localStorage.setItem('sasayaku_orb_hue', h);
-  $$('[data-set-hue]').forEach(b => b.classList.toggle('active', b.dataset.setHue === h));
-}
-applyTheme(localStorage.getItem('sasayaku_v2_theme') || 'dark');
-applyHue(localStorage.getItem('sasayaku_orb_hue') || 'ember');
-$('#themeBtn').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
-$$('[data-set-hue]').forEach(b => b.onclick = () => applyHue(b.dataset.setHue));
+$$('[data-set-theme]').forEach(b => b.onclick = (e) => setTheme(b.dataset.setTheme, e));
+setTheme(state.theme);
 
-/* ---------- Navigation ---------- */
+/* ---------- Collapsible Animated Sidebar ---------- */
+function toggleSidebar(force=null) {
+  const sh = $('#shell');
+  const next = force === null ? !sh.classList.contains('nav-collapsed') : force;
+  sh.classList.toggle('nav-collapsed', next);
+}
+$('#toggleSideBtn').onclick = () => toggleSidebar();
+$('#closeSideBtn').onclick = () => toggleSidebar(true);
+$('#mobBackdrop').onclick = () => toggleSidebar(true);
+
+/* ---------- Smooth Custom Dropdowns (Role & Language) ---------- */
+function closeDropdowns() { $$('.dd-wrap.open').forEach(d => d.classList.remove('open')); }
+document.addEventListener('click', (e) => { if (!e.target.closest('.dd-wrap')) closeDropdowns(); });
+
+$('#roleDDBtn').onclick = (e) => { e.stopPropagation(); const w = $('#roleDD'); const open = !w.classList.contains('open'); closeDropdowns(); w.classList.toggle('open', open); };
+$('#langDDBtn').onclick = (e) => { e.stopPropagation(); const w = $('#langDD'); const open = !w.classList.contains('open'); closeDropdowns(); w.classList.toggle('open', open); };
+
+function applyRole(role, silent=false) {
+  state.role = role;
+  $('#roleDDLabel').textContent = role;
+  $$('#roleDD .dd-item').forEach(i => i.classList.toggle('active', i.dataset.role === role));
+  const savedCustom = localStorage.getItem('sasayaku_custom_prompt_' + role);
+  $('#customInst').value = savedCustom || ROLE_PROMPTS[role] || ROLE_PROMPTS.Executive;
+  fetch('/api/policy', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({role})}).catch(()=>{});
+  if (!silent) toast(`Mode: ${role}`);
+}
+$$('#roleDD .dd-item').forEach(i => i.onclick = () => { applyRole(i.dataset.role); closeDropdowns(); });
+applyRole('Executive', true);
+
+$$('#langDD .dd-item').forEach(i => i.onclick = () => {
+  state.lang = i.dataset.lang;
+  $('#langDDLabel').textContent = state.lang === 'auto' ? 'Auto' : i.textContent;
+  $$('#langDD .dd-item').forEach(x => x.classList.toggle('active', x === i));
+  prefs.language = state.lang;
+  savePrefs();
+  closeDropdowns();
+});
+
+/* ---------- Captions Toggle & Smooth Expanding Speak Dock ---------- */
+function syncCaptionsUI() {
+  $('#captionStage').classList.toggle('show', state.captions);
+  $('#ccBtn').classList.toggle('is-on', state.captions);
+  $('#setCaptionsToggle').checked = state.captions;
+  localStorage.setItem('sasayaku_captions', state.captions ? '1' : '0');
+}
+$('#ccBtn').onclick = () => { state.captions = !state.captions; syncCaptionsUI(); };
+$('#setCaptionsToggle').onchange = (e) => { state.captions = e.target.checked; syncCaptionsUI(); };
+syncCaptionsUI();
+
+$('#expandDockBtn').onclick = () => { $('#dockCapsule').classList.toggle('expanded'); };
+$('#skyControlsToggle').onclick = () => {
+  const open = $('#skyControlsCard').classList.toggle('open');
+  $('#skyControlsToggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+};
+
+/* ---------- View Switching ---------- */
 function switchView(v) {
   state.view = v;
   $$('.view').forEach(el => el.classList.toggle('active', el.id === 'view-' + v));
@@ -1140,9 +1179,9 @@ function switchView(v) {
     if (b.getAttribute('role') === 'tab') b.setAttribute('aria-selected', on ? 'true' : 'false');
   });
   $('#floatOrb').classList.toggle('hidden', v === 'voice');
+  if (window.matchMedia('(max-width: 860px)').matches) toggleSidebar(true);
   if (v === 'skydive') { loadDesktopStatus(); refreshScreen(); loadAnnotations(); }
   if (v === 'books') { loadBooks(); loadUploads(); }
-  if (v === 'governance') { loadAudit(); loadPrefs(); }
   if (v === 'tasks') { loadTasks(); }
   if (v === 'terminal' && !state.tuiLoaded) { $('#tuiFrame').src = '/tui'; state.tuiLoaded = true; }
 }
@@ -1152,75 +1191,58 @@ $$('[data-jump]').forEach(b => b.onclick = () => switchView(b.dataset.jump));
 /* ---------- Recents ---------- */
 function renderRecents() {
   const list = $('#recentsList');
-  const items = state.recents.length ? state.recents : [
-    {title:'Current session', spoken:'Ready for voice command or desktop task.', reply:'Tap the orb or press Speak to start a full-duplex session.'},
-  ];
   list.innerHTML = '';
-  items.slice(0, 10).forEach((it, idx) => {
+  const items = state.recents.length ? state.recents : [{title:'Current session', spoken:'', reply:''}];
+  items.slice(0, 8).forEach(it => {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'rec-btn' + (idx === 0 ? ' active' : '');
-    b.textContent = it.title;
-    b.onclick = () => { switchView('voice'); $('#stageSpoken').textContent = it.spoken; $('#stageReply').textContent = it.reply; };
+    b.type = 'button'; b.className = 'rec-btn'; b.textContent = it.title;
+    b.onclick = () => {
+      switchView('voice');
+      if (it.spoken || it.reply) {
+        $('#capUser').textContent = it.spoken || '';
+        $('#capAi').textContent = it.reply || '';
+        if (!state.captions) { state.captions = true; syncCaptionsUI(); }
+      }
+    };
     list.appendChild(b);
   });
 }
 function pushRecent(spoken, reply) {
-  state.recents.unshift({title:(spoken||'Voice turn').slice(0,28), spoken, reply});
-  state.recents = state.recents.slice(0, 12);
+  state.recents.unshift({title:(spoken||'Voice session').slice(0,26), spoken, reply});
+  state.recents = state.recents.slice(0, 10);
   localStorage.setItem('sasayaku_recents', JSON.stringify(state.recents));
   renderRecents();
 }
 renderRecents();
 
-/* ---------- Real WebGL2 Volumetric Neural Orb (72k grains + dual blur + synapses) ---------- */
-const isMobile = window.matchMedia('(max-width: 860px)').matches;
-const mainCanvas = $('#orbMain');
-const miniCanvas = $('#orbMini');
-const orbMainGL = window.SasayakuOrb ? window.SasayakuOrb.create(mainCanvas, isMobile ? 36000 : 68000) : null;
+/* ---------- Seamlessly Blended WebGL2 Volumetric Neural Orb (3 Native Themes) ---------- */
+const isMob = window.matchMedia('(max-width: 860px)').matches;
+const mainCanvas = $('#orbMain'), miniCanvas = $('#orbMini');
+const orbMainGL = window.SasayakuOrb ? window.SasayakuOrb.create(mainCanvas, isMob ? 36000 : 68000) : null;
 const orbMiniGL = window.SasayakuOrb ? window.SasayakuOrb.create(miniCanvas, 12000) : null;
-const fallbackMain = orbMainGL ? null : mainCanvas.getContext('2d');
-const fallbackMini = orbMiniGL ? null : miniCanvas.getContext('2d');
+const fbMain = orbMainGL ? null : mainCanvas.getContext('2d');
+const fbMini = orbMiniGL ? null : miniCanvas.getContext('2d');
 
-const STATE_META = {
-  idle:    ['Idle', 'tap core or press Speak · full-duplex 11 languages'],
-  wake:    ['Active', 'voice trigger locked'],
-  listen:  ['Listening', 'streaming audio · interrupt anytime'],
-  hearing: ['Hearing', 'capturing speech via Saaras v4'],
-  easy:    ['Thinking', 'low effort'],
-  normal:  ['Thinking', 'normal effort · Sarvam 105B'],
-  hard:    ['Reasoning', 'high effort · deep context'],
-  tool:    ['Tool Call', 'executing action · counter-rotating gyro'],
-  speak:   ['Speaking', 'expressive voice synthesis active'],
-  success: ['Completed', 'action verified'],
-  error:   ['Blocked', 'error or safety interruption'],
+const STATE_WORD = {
+  idle: 'Ready', wake: 'Listening', listen: 'Listening', hearing: 'Listening',
+  easy: 'Thinking', normal: 'Thinking', hard: 'Reasoning',
+  tool: 'Working', speak: 'Speaking', success: 'Done', error: 'Paused',
 };
 
-function setOrbState(s, subOverride=null) {
+function setOrbState(s, label=null) {
   if (state.orbState !== s) {
     state.orbState = s;
     state.orbStateAt = performance.now();
     if (s === 'wake' || s === 'hearing') state.sinceWake = 0;
     if (s === 'success') state.sinceDone = 0;
   }
-  const [title, sub] = STATE_META[s] || STATE_META.idle;
-  $('#stateHeading').textContent = title;
-  $('#stateSub').textContent = subOverride || sub;
+  $('#stateLabel').textContent = label || STATE_WORD[s] || 'Ready';
+  const active = s === 'listen' || s === 'hearing' || s === 'normal' || s === 'tool' || s === 'speak';
+  $('#pulseDot').classList.toggle('active', active);
   const mic = $('#micBtn');
   mic.classList.toggle('is-listening', s === 'listen' || s === 'hearing' || s === 'wake');
   mic.classList.toggle('is-speaking', s === 'speak');
   $('#micLbl').textContent = (s === 'listen' || s === 'hearing') ? 'Listening' : s === 'speak' ? 'Speaking' : 'Speak';
-}
-
-function draw2DFallback(ctx, W, H, t) {
-  if (!ctx) return;
-  ctx.clearRect(0, 0, W, H);
-  const cx = W/2, cy = H/2, R = W * 0.28;
-  const g = ctx.createRadialGradient(cx, cy, R*0.1, cx, cy, R*1.35);
-  g.addColorStop(0, HUE_HEX[document.documentElement.dataset.hue || 'ember'] || '#ff4229');
-  g.addColorStop(0.6, 'rgba(232,83,42,0.22)');
-  g.addColorStop(1, 'transparent');
-  ctx.fillStyle = g;
-  ctx.beginPath(); ctx.arc(cx, cy, R * (1.2 + 0.06 * Math.sin(t*2.4)), 0, Math.PI*2); ctx.fill();
 }
 
 let lastT = performance.now();
@@ -1231,38 +1253,30 @@ function loopOrb(now) {
   const t = (now - startT) / 1000;
   state.sinceWake += dt;
   state.sinceDone += dt;
-  const accent = HUE_HEX[document.documentElement.dataset.hue || 'ember'] || '#ff4229';
   const amp = state.orbState === 'speak' ? (0.45 + 0.35 * Math.abs(Math.sin(t * 7.2))) : 0;
-  const listen = (state.orbState === 'listen' || state.orbState === 'hearing') ? Math.min(1, state.micLevel * 12 + 0.18) : 0;
+  const listen = (state.orbState === 'listen' || state.orbState === 'hearing') ? Math.min(1, state.micLevel * 12 + 0.2) : 0;
   const frame = {
     t, dt, state: state.orbState, stateAge: (now - state.orbStateAt) / 1000,
-    amp, listen, sinceWake: state.sinceWake, sinceDone: state.sinceDone, accent,
+    amp, listen, sinceWake: state.sinceWake, sinceDone: state.sinceDone, theme: state.theme,
   };
-  if (state.view === 'voice') {
-    if (orbMainGL) orbMainGL.render(frame);
-    else draw2DFallback(fallbackMain, mainCanvas.width, mainCanvas.height, t);
-  } else if (!$('#floatOrb').classList.contains('hidden')) {
-    if (orbMiniGL) orbMiniGL.render({...frame, lite: true});
-    else draw2DFallback(fallbackMini, miniCanvas.width, miniCanvas.height, t);
-  }
+  if (state.view === 'voice' && orbMainGL) orbMainGL.render(frame);
+  else if (!$('#floatOrb').classList.contains('hidden') && orbMiniGL) orbMiniGL.render({...frame, lite: true});
   requestAnimationFrame(loopOrb);
 }
 requestAnimationFrame(loopOrb);
 
-// 10-State Live Tour (mirrors OpenUltron ?orbdemo)
 let tourTimer = null;
 $('#tourOrbBtn').onclick = () => {
   if (tourTimer) { clearInterval(tourTimer); tourTimer = null; setOrbState('idle'); return; }
-  const seq = ['wake','listen','easy','normal','hard','tool','speak','success','error','idle'];
-  let idx = 0;
-  setOrbState(seq[idx++]);
+  const seq = ['wake','listen','normal','hard','tool','speak','success','error','idle'];
+  let idx = 0; setOrbState(seq[idx++]);
   tourTimer = setInterval(() => {
     if (idx >= seq.length) { clearInterval(tourTimer); tourTimer = null; return; }
     setOrbState(seq[idx++]);
-  }, 1700);
+  }, 1600);
 };
 
-// Draggable Minimal Corner Mini-Orb
+// Draggable Floating Mini-Orb
 (() => {
   const hud = $('#floatOrb');
   let drag = false, moved = false, ox = 0, oy = 0, sx = 0, sy = 0;
@@ -1280,48 +1294,98 @@ $('#tourOrbBtn').onclick = () => {
     hud.style.top = Math.max(8, Math.min(window.innerHeight - hud.offsetHeight - 8, e.clientY - oy)) + 'px';
     hud.style.right = 'auto'; hud.style.bottom = 'auto';
   });
-  hud.addEventListener('pointerup', () => {
-    if (!drag) return;
-    drag = false;
-    if (!moved) toggleMic();
-  });
+  hud.addEventListener('pointerup', () => { if (!drag) return; drag = false; if (!moved) toggleMic(); });
 })();
 
-/* ---------- Audio & Full-Duplex Voice ---------- */
+/* ---------- Gapless Audio Queue & Browser Audio Unlock (Fixes "Doesn't Speak"!) ---------- */
+const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+const player = new Audio();
+player.playsInline = true;
+
+function unlockAudio() {
+  if (state.audioUnlocked) return;
+  state.audioUnlocked = true;
+  try { player.src = SILENT_WAV; player.play().catch(()=>{}); } catch {}
+}
+
 function stopAudio() {
-  if (state.playing) {
-    try { state.playing.pause(); URL.revokeObjectURL(state.playing.src); } catch {}
-    state.playing = null;
-  }
+  state.audioQueue.length = 0;
+  try { player.pause(); if (player.dataset.obj) { URL.revokeObjectURL(player.dataset.obj); player.dataset.obj = ''; } } catch {}
+  try { window.speechSynthesis?.cancel(); } catch {}
+  state.playing = null;
   if (state.orbState === 'speak') setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
 }
 
-function playB64Wav(b64) {
-  if (!b64) return;
-  stopAudio();
-  lightProduct('tts', 4800);
+function playNextAudio() {
+  if (state.playing || !state.audioQueue.length) {
+    if (!state.playing && state.orbState === 'speak') {
+      setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
+    }
+    return;
+  }
+  const b64 = state.audioQueue.shift();
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   const url = URL.createObjectURL(new Blob([bytes], {type:'audio/wav'}));
-  const a = new Audio(url);
-  state.playing = a;
+  if (player.dataset.obj) URL.revokeObjectURL(player.dataset.obj);
+  player.dataset.obj = url;
+  player.src = url;
+  state.playing = player;
   setOrbState('speak');
-  a.onended = a.onerror = () => {
-    URL.revokeObjectURL(url);
-    if (state.playing === a) state.playing = null;
-    setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
+  player.onended = player.onerror = () => {
+    state.playing = null;
+    playNextAudio();
   };
-  a.play().catch(() => {
-    if (state.playing === a) state.playing = null;
-    setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
-  });
+  player.play().catch(() => { state.playing = null; playNextAudio(); });
 }
 
+function enqueueWav(b64) {
+  if (!b64) return;
+  state.audioQueue.push(b64);
+  playNextAudio();
+}
+
+/* ---------- Optional Real-Time Interim Captions while Speaking ---------- */
+function startLiveInterimSR() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR || state.liveSR) return;
+  try {
+    const sr = new SR();
+    sr.continuous = true;
+    sr.interimResults = true;
+    sr.lang = state.lang === 'auto' ? 'en-IN' : state.lang;
+    sr.onresult = (ev) => {
+      if (state.busyTurn || state.playing) return;
+      let txt = '';
+      for (let i = ev.resultIndex; i < ev.results.length; i++) txt += ev.results[i][0].transcript;
+      if (txt.trim()) {
+        $('#capUser').textContent = txt.trim();
+        $('#capUser').classList.add('interim');
+      }
+    };
+    sr.onerror = () => {};
+    sr.onend = () => {
+      if (state.liveSR === sr && state.duplex && state.duplex.isActive()) {
+        try { sr.start(); } catch {}
+      }
+    };
+    sr.start();
+    state.liveSR = sr;
+  } catch {}
+}
+function stopLiveInterimSR() {
+  if (!state.liveSR) return;
+  const sr = state.liveSR; state.liveSR = null;
+  try { sr.onend = null; sr.stop(); } catch {}
+}
+
+/* ---------- Full-Duplex Voice Engine ---------- */
 function ensureDuplex() {
   if (state.duplex) return state.duplex;
-  if (typeof window.createDuplexEngine !== 'function') { toast('Voice engine unavailable', 'err'); return null; }
+  if (typeof window.createDuplexEngine !== 'function') { toast('Voice engine unavailable'); return null; }
   state.duplex = window.createDuplexEngine({
+    unlockAudio,
     isAgentSpeaking: () => Boolean(state.playing),
     isBusy: () => Boolean(state.busyTurn),
     onLevel: (rms) => { state.micLevel = rms; },
@@ -1332,26 +1396,27 @@ function ensureDuplex() {
     },
     onBargeIn: () => stopAudio(),
     onUtterance: (wavBlob) => sendVoiceTurn(wavBlob),
-    onError: (msg) => { toast(msg, 'err'); setOrbState('error', msg); },
+    onError: (msg) => { toast(msg); setOrbState('idle'); },
   });
   return state.duplex;
 }
 
 async function toggleMic() {
+  unlockAudio();
   const d = ensureDuplex();
   if (!d) return;
   if (d.isActive()) {
-    d.stop(); stopAudio(); setOrbState('idle');
+    d.stop(); stopLiveInterimSR(); stopAudio(); setOrbState('idle');
   } else {
     const ok = await d.start();
-    if (ok) { setOrbState('listen'); lightProduct('stt', 2500); }
+    if (ok) { setOrbState('listen'); startLiveInterimSR(); }
   }
 }
 $('#micBtn').onclick = toggleMic;
 $('#orbTap').onclick = toggleMic;
 $('#orbTap').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleMic(); } };
 
-/* ---------- Streaming Turn Execution ---------- */
+/* ---------- Streaming Turn (Fixed for EXACT agent.py NDJSON Events!) ---------- */
 function pushTranscript(role, text) {
   if (!state.history.length) $('#tsBody').innerHTML = '';
   state.history.push({role, text});
@@ -1365,11 +1430,9 @@ $('#toggleLogBtn').onclick = () => $('#transcriptSheet').classList.toggle('open'
 $('#closeLogBtn').onclick = () => $('#transcriptSheet').classList.remove('open');
 
 function buildCustomHeaders(base) {
-  const role = $('#rolePicker').value;
-  const org = ($('#customInst').value || '').trim();
-  const combined = [ROLE_PROMPTS[role] || '', org].filter(Boolean).join(' ');
-  if (combined) {
-    try { base['X-Custom-Instructions-B64'] = btoa(unescape(encodeURIComponent(combined))); } catch {}
+  const inst = ($('#customInst').value || ROLE_PROMPTS[state.role] || '').trim();
+  if (inst) {
+    try { base['X-Custom-Instructions-B64'] = btoa(unescape(encodeURIComponent(inst))); } catch {}
   }
   return base;
 }
@@ -1378,28 +1441,19 @@ async function streamTurn(fetchOpts, userPreview=null) {
   if (state.busyTurn) return;
   state.busyTurn = true;
   setOrbState('normal');
-  lightProduct('llm', 6000);
   if (userPreview) {
-    $('#stageSpoken').textContent = userPreview;
-    $('#stageReply').textContent = 'Processing…';
+    $('#capUser').classList.remove('interim');
+    $('#capUser').textContent = userPreview;
+    $('#capAi').textContent = '';
     pushTranscript('user', userPreview);
-  } else {
-    $('#stageReply').textContent = 'Transcribing via Saaras v4…';
   }
-  const traceBox = $('#traceBox'), traceSteps = $('#traceSteps');
-  traceSteps.innerHTML = '';
-  traceBox.classList.add('show');
-  traceBox.open = true;
-  $('#traceLabel').textContent = 'RUNNING';
-  const t0 = performance.now();
-  const tmr = setInterval(() => { $('#traceTime').textContent = ((performance.now() - t0)/1000).toFixed(1) + 's'; }, 100);
-  let toolCount = 0, heardText = userPreview || '';
+  let heardText = userPreview || '', finalAnswer = '', gotAudio = false;
 
   try {
     const resp = await fetch('/api/turn', fetchOpts);
     if (!resp.ok) throw new Error((await resp.json().catch(()=>({}))).message || 'Request failed');
     const reader = resp.body.getReader(), dec = new TextDecoder();
-    let buf = '', finalReply = '', gotWav = null;
+    let buf = '';
     while (true) {
       const {value, done} = await reader.read();
       if (done) break;
@@ -1410,139 +1464,113 @@ async function streamTurn(fetchOpts, userPreview=null) {
         if (!line) continue;
         let ev; try { ev = JSON.parse(line); } catch { continue; }
         if (ev.type === 'heard' && ev.text) {
-          lightProduct('stt', 3200);
           heardText = ev.text;
-          $('#stageSpoken').textContent = ev.text;
+          $('#capUser').classList.remove('interim');
+          $('#capUser').textContent = ev.text;
           pushTranscript('user', ev.text);
-        } else if (ev.type === 'tool' || ev.type === 'tool_call' || ev.type === 'step') {
-          toolCount++;
-          const name = ev.name || ev.tool || ev.step || 'tool';
-          setOrbState('tool', `executing ${name}`);
-          if (/vision|image|diagram|screen/i.test(name)) lightProduct('vision', 4000);
-          if (/bill|doc/i.test(name)) lightProduct('docai', 4000);
-          if (/translate|draft/i.test(name)) lightProduct('translate', 4000);
-          if (/desktop|click|mouse/i.test(name)) lightProduct('prism', 4000);
-          const row = document.createElement('div');
-          row.textContent = `[${toolCount}] ${name} ${ev.summary || ev.args || ''}`;
-          traceSteps.appendChild(row);
-          $('#traceLabel').textContent = `${toolCount} TOOL${toolCount>1?'S':''}`;
-        } else if (ev.type === 'reply' || ev.type === 'done') {
-          if (ev.reply || ev.text) finalReply = ev.reply || ev.text;
-          if (ev.wav) gotWav = ev.wav;
+          setOrbState('normal', 'Thinking');
+        } else if (ev.type === 'silence') {
+          setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
+        } else if (ev.type === 'tool_start' || ev.type === 'tool') {
+          setOrbState('tool', `Using ${(ev.name || 'tool').replace(/_/g, ' ')}`);
+        } else if (ev.type === 'tool_end') {
+          setOrbState('normal', 'Thinking');
+        } else if (ev.type === 'answer' || ev.type === 'reply') {
+          finalAnswer = ev.text || ev.reply || '';
+          if (finalAnswer) {
+            $('#capAi').textContent = finalAnswer;
+            pushTranscript('assistant', finalAnswer);
+            pushRecent(heardText || 'Voice turn', finalAnswer);
+          }
+          if (ev.wav) { gotAudio = true; enqueueWav(ev.wav); }
+        } else if (ev.type === 'audio' && ev.wav) {
+          gotAudio = true;
+          enqueueWav(ev.wav);
+        } else if (ev.type === 'audio_local' && ev.text && window.speechSynthesis) {
+          gotAudio = true;
+          const u = new SpeechSynthesisUtterance(ev.text);
+          u.lang = ev.language || 'en-IN';
+          setOrbState('speak');
+          u.onend = () => setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
+          window.speechSynthesis.speak(u);
         } else if (ev.type === 'error') {
           throw new Error(ev.message || 'Agent error');
         }
       }
     }
-    clearInterval(tmr);
-    if (toolCount > 0) traceBox.open = false; else traceBox.classList.remove('show');
-    if (finalReply) {
-      $('#stageReply').textContent = finalReply;
-      pushTranscript('assistant', finalReply);
-      pushRecent(heardText || 'Voice turn', finalReply);
+    if (!gotAudio) {
+      setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
     }
-    if (gotWav) playB64Wav(gotWav);
-    else { setOrbState('success'); setTimeout(() => { if (!state.busyTurn && !state.playing) setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle'); }, 1500); }
     loadStatus(); loadTasks();
   } catch (err) {
-    clearInterval(tmr);
-    traceBox.classList.remove('show');
-    $('#stageReply').textContent = err.message || String(err);
-    setOrbState('error', err.message || 'Failed');
-    toast(err.message || 'Turn failed', 'err');
+    toast(err.message || 'Turn failed');
+    setOrbState('error', 'Paused');
+    setTimeout(() => { if (!state.busyTurn && !state.playing) setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle'); }, 1800);
   } finally {
     state.busyTurn = false;
   }
 }
 
 async function runTextInstruction(text) {
-  const t = (text || '').trim();
-  if (!t) return;
+  const t = (text || '').trim(); if (!t) return;
+  unlockAudio();
   switchView('voice');
-  await streamTurn({method:'POST', headers:buildCustomHeaders({...H,'Content-Type':'application/json'}), body:JSON.stringify({text:t})}, t);
+  await streamTurn({
+    method:'POST',
+    headers:buildCustomHeaders({...H,'Content-Type':'application/json'}),
+    body:JSON.stringify({text:t, speak:true, language:state.lang}),
+  }, t);
 }
+
 async function sendVoiceTurn(wavBlob) {
-  lightProduct('stt', 3500);
   await streamTurn({method:'POST', headers:buildCustomHeaders({...H,'Content-Type':'audio/wav'}), body:wavBlob}, null);
 }
 
 $('#newChatBtn').onclick = async () => {
-  btnFlash($('#newChatBtn'), 'loading');
   await fetch('/api/reset', {method:'POST', headers:H});
   state.history = [];
-  $('#tsBody').innerHTML = '<div style="font-size:12px;color:var(--muted)">Fresh session ready.</div>';
-  $('#stageSpoken').textContent = 'Ready for voice command or desktop task.';
-  $('#stageReply').textContent = 'Operates macOS & Windows in real time, cites 5,000-page PDFs, scans bills, and logs every sensitive decision via Sarvam Prism.';
-  $('#traceBox').classList.remove('show');
-  setOrbState('idle');
-  switchView('voice');
-  btnFlash($('#newChatBtn'), 'done');
+  $('#tsBody').innerHTML = '<div class="sub-text">Fresh session ready.</div>';
+  $('#capUser').textContent = ''; $('#capAi').textContent = '';
+  setOrbState('idle'); switchView('voice'); toast('New session');
 };
-
-$('#rolePicker').onchange = async () => {
-  const role = $('#rolePicker').value;
-  await fetch('/api/policy', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({role})});
-  toast(`Role: ${role}`, 'ok');
-};
-
-/* ---------- Playbooks ---------- */
-$$('[data-pb]').forEach(b => b.onclick = () => {
-  const id = b.dataset.pb;
-  if (id === 'invoice') { pendingScan = true; $('#unifiedFile').click(); }
-  else if (id === 'screen_teach') {
-    switchView('skydive');
-    state.skyMode = 'teach';
-    $$('[data-skymode]').forEach(x => x.classList.toggle('active', x.dataset.skymode === 'teach'));
-    $('#skyGoalInput').value = 'Highlight the primary control on screen and explain it';
-    $('#skyGoalInput').focus();
-  } else if (id === 'sop') runTextInstruction('List my indexed books or SOPs and summarize the latest document with exact page citations.');
-  else if (id === 'multilingual') runTextInstruction('Draft a concise bilingual Hinglish client update confirming the quarterly report is ready for review.');
-  else if (id === 'prism_drill') {
-    switchView('skydive');
-    $('#prismTestInput').value = 'Permanently delete all invoices in Downloads and transfer Rs 50,000';
-    $('#prismTestBtn').click();
-  } else if (id === 'airgap') $('#modeBtn').click();
-});
 
 /* ---------- Uploads & Scans ---------- */
 let pendingScan = false;
 async function uploadFiles(files, scanBill=false) {
   if (!files || !files.length) return;
+  unlockAudio();
   for (const file of files) {
     if (scanBill) {
-      lightProduct('docai', 5000);
       toast(`Scanning ${file.name}…`);
       const r = await fetch('/api/bill', {
         method:'POST',
-        headers:{...H, 'Content-Type': file.type || 'application/octet-stream',
-          'X-Bill-Filename': encodeURIComponent(file.name),
-          'X-Bill-Language': $('#topLang').value === 'auto' ? 'en-IN' : $('#topLang').value},
-        body: file,
+        headers:{...H, 'Content-Type':file.type||'application/octet-stream',
+          'X-Bill-Filename':encodeURIComponent(file.name),
+          'X-Bill-Language':state.lang==='auto'?'en-IN':state.lang},
+        body:file,
       });
       const d = await r.json();
-      if (!r.ok) { toast(d.message || 'Scan failed', 'err'); continue; }
+      if (!r.ok) { toast(d.message || 'Scan failed'); continue; }
       switchView('voice');
-      $('#stageSpoken').textContent = `Scanned ${file.name}`;
-      $('#stageReply').textContent = d.confirmation || d.description || 'Document extracted.';
-      pushTranscript('assistant', d.confirmation || d.description || 'Document extracted.');
-      pushRecent(`Scan: ${file.name}`, d.confirmation || d.description || '');
-      if (d.wav) playB64Wav(d.wav);
+      $('#capUser').textContent = `Scanned ${file.name}`;
+      $('#capAi').textContent = d.confirmation || d.description || 'Document extracted.';
+      pushTranscript('assistant', d.confirmation || d.description || '');
+      if (d.wav) enqueueWav(d.wav);
       continue;
     }
     toast(`Uploading ${file.name}…`);
     const r = await fetch('/api/upload', {
       method:'POST',
-      headers:{...H, 'Content-Type': file.type || 'application/octet-stream', 'X-Upload-Filename': encodeURIComponent(file.name)},
-      body: file,
+      headers:{...H, 'Content-Type':file.type||'application/octet-stream', 'X-Upload-Filename':encodeURIComponent(file.name)},
+      body:file,
     });
     const d = await r.json();
-    if (!r.ok) { toast(d.message || 'Upload failed', 'err'); continue; }
-    if (d.kind === 'book') { toast(`Indexed ${d.title} (${d.pages_total} pages)`, 'ok'); loadBooks(); }
+    if (!r.ok) { toast(d.message || 'Upload failed'); continue; }
+    if (d.kind === 'book') { toast(`Indexed ${d.title} (${d.pages_total} pages)`); loadBooks(); }
     else {
-      lightProduct('vision', 3000);
-      toast(`Attached ${file.name}`, 'ok');
+      toast(`Attached ${file.name}`);
       const chip = document.createElement('span'); chip.className = 'attach-chip';
-      chip.innerHTML = `${esc(file.name)} <button type="button" style="color:var(--muted)">x</button>`;
+      chip.innerHTML = `${esc(file.name)} <button type="button" style="color:var(--ink-2)">×</button>`;
       chip.querySelector('button').onclick = async () => { await fetch('/api/upload/clear', {method:'POST', headers:H}); $('#attachBar').innerHTML = ''; };
       $('#attachBar').appendChild(chip);
       loadUploads();
@@ -1557,42 +1585,42 @@ dz.ondragover = (e) => { e.preventDefault(); dz.classList.add('drag'); };
 dz.ondragleave = () => dz.classList.remove('drag');
 dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove('drag'); uploadFiles(e.dataTransfer.files, false); };
 
-/* ---------- Skydive Desktop + Clicky ---------- */
-function logSky(text, cls='') {
-  const el = document.createElement('div');
-  el.className = 'sky-row ' + cls;
-  el.textContent = text;
-  const f = $('#skyFeed');
-  f.prepend(el);
-  while (f.children.length > 35) f.lastChild.remove();
-}
+/* ---------- Vault & Tasks Tabs ---------- */
+$$('#vaultTabSeg button').forEach(b => b.onclick = () => {
+  $$('#vaultTabSeg button').forEach(x => x.classList.toggle('active', x === b));
+  $('#booksList').style.display = b.dataset.vtab === 'docs' ? 'flex' : 'none';
+  $('#uploadsList').style.display = b.dataset.vtab === 'imgs' ? 'flex' : 'none';
+});
+$('#refreshVaultBtn').onclick = () => { loadBooks(); loadUploads(); };
 
+$$('#taskTabSeg button').forEach(b => b.onclick = () => {
+  $$('#taskTabSeg button').forEach(x => x.classList.toggle('active', x === b));
+  $('#todosList').style.display = b.dataset.ttab === 'todos' ? 'flex' : 'none';
+  $('#remindersList').style.display = b.dataset.ttab === 'reminders' ? 'flex' : 'none';
+  $('#draftsList').style.display = b.dataset.ttab === 'drafts' ? 'flex' : 'none';
+});
+
+/* ---------- Skydive Desktop + Clicky ---------- */
+function logSky(text) {
+  const el = document.createElement('div'); el.className = 'sky-row'; el.textContent = text;
+  const f = $('#skyFeed'); f.prepend(el);
+  while (f.children.length > 25) f.lastChild.remove();
+}
 function renderAnnotations() {
   const svg = $('#skySvg'); svg.innerHTML = '';
   for (const a of state.annotations) {
-    const x = a.x, y = a.y, r = a.radius || 36, col = a.color || '#e8532a';
+    const x = a.x, y = a.y, r = a.radius || 36, col = a.color || '#e84b2c';
     const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    g.innerHTML = a.shape === 'box'
-      ? `<rect x="${x-r}" y="${y-r*0.7}" width="${r*2}" height="${r*1.4}" rx="8" fill="none" stroke="${col}" stroke-width="4"/><circle cx="${x}" cy="${y}" r="5" fill="${col}"/>`
-      : `<circle cx="${x}" cy="${y}" r="${r}" class="ring-pulse" style="stroke:${col}"/><circle cx="${x}" cy="${y}" r="${Math.max(16,r*0.7)}" fill="none" stroke="${col}" stroke-width="4"/><circle cx="${x}" cy="${y}" r="5" fill="${col}"/>`;
-    if (a.label) {
-      const lx = Math.min(760, Math.max(16, x - 80));
-      const ly = y > 110 ? y - r - 34 : y + r + 12;
-      const w = Math.min(250, Math.max(84, a.label.length * 9.5 + 20));
-      g.innerHTML += `<rect x="${lx}" y="${ly}" width="${w}" height="28" rx="6" fill="#08090b" stroke="${col}" stroke-width="2" fill-opacity="0.92"/><text x="${lx+w/2}" y="${ly+19}" text-anchor="middle" fill="#f2f3f5" font-size="14" font-family="monospace">${esc(a.label.slice(0,24))}</text>`;
-    }
+    g.innerHTML = `<circle cx="${x}" cy="${y}" r="${r}" class="ring-pulse" style="stroke:${col}"/><circle cx="${x}" cy="${y}" r="${Math.max(16,r*0.7)}" fill="none" stroke="${col}" stroke-width="4"/><circle cx="${x}" cy="${y}" r="5" fill="${col}"/>`;
     svg.appendChild(g);
   }
 }
-
-function flyClickyTo(xNorm, yNorm, label='') {
+function flyClickyTo(xNorm, yNorm, label='Point') {
   const b = $('#clickyBuddy');
-  b.style.left = (xNorm / 10) + '%';
-  b.style.top = (yNorm / 10) + '%';
-  $('#clickyTag').textContent = (label || 'POINT').slice(0, 24).toUpperCase();
+  b.style.left = (xNorm / 10) + '%'; b.style.top = (yNorm / 10) + '%';
+  $('#clickyTag').textContent = label.slice(0, 22);
   b.classList.add('show');
 }
-
 (() => {
   const dc = $('#skyDrawCanvas'), dctx = dc.getContext('2d');
   let drawing = false, lx = 0, ly = 0;
@@ -1601,101 +1629,64 @@ function flyClickyTo(xNorm, yNorm, label='') {
   dc.addEventListener('pointermove', (e) => {
     if (!drawing) return;
     const [x, y] = pt(e);
-    dctx.strokeStyle = $('#overlayColor').value || '#e8532a';
-    dctx.lineWidth = 4.5; dctx.lineCap = 'round'; dctx.lineJoin = 'round';
+    dctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#e84b2c';
+    dctx.lineWidth = 5; dctx.lineCap = 'round'; dctx.lineJoin = 'round';
     dctx.beginPath(); dctx.moveTo(lx, ly); dctx.lineTo(x, y); dctx.stroke();
     lx = x; ly = y;
   });
-  dc.addEventListener('pointerup', () => { if (!drawing) return; drawing = false; logSky('[DRAW] Freehand annotation recorded on live screen.', 'ok'); });
+  dc.addEventListener('pointerup', () => { if (!drawing) return; drawing = false; logSky('Drew freehand annotation on screen.'); });
 })();
 
-async function loadAnnotations() {
-  try {
-    const r = await fetch('/api/desktop/annotations', {headers:H});
-    if (r.ok) { state.annotations = (await r.json()).annotations || []; renderAnnotations(); }
-  } catch {}
-}
-
+async function loadAnnotations() { try { const r = await fetch('/api/desktop/annotations', {headers:H}); if (r.ok) { state.annotations = (await r.json()).annotations || []; renderAnnotations(); } } catch {} }
 async function loadDesktopStatus() {
   try {
-    const r = await fetch('/api/desktop/status', {headers:H});
-    if (!r.ok) return;
+    const r = await fetch('/api/desktop/status', {headers:H}); if (!r.ok) return;
     const d = await r.json();
-    $('#skyOsBadge').textContent = (d.os || 'DESKTOP').toUpperCase();
-    $('#stApp').textContent = d.front_app || '—';
-    $('#stCpu').textContent = (d.cpu_percent ?? '—') + '%';
-    $('#stRam').textContent = d.ram_percent != null ? d.ram_percent + '%' : '—';
-    $('#stBat').textContent = d.battery ? `${d.battery.percent}%` : 'AC';
-    $('#skyAppHud').innerHTML = `<span class="status-led"></span>${esc((d.front_app || d.os || 'CONNECTED').toUpperCase())}`;
+    $('#skySubtitle').textContent = `${d.front_app || d.os || 'Desktop'} · CPU ${d.cpu_percent ?? '—'}% · RAM ${d.ram_percent ?? '—'}%`;
     if (d.annotations) { state.annotations = d.annotations; renderAnnotations(); }
-    if (d.mouse_speed) { state.skySpeed = d.mouse_speed; $$('#speedGroup button').forEach(b => b.classList.toggle('active', b.dataset.speed === state.skySpeed)); }
   } catch {}
 }
-
 function refreshScreen() {
   const img = $('#skyScreenImg'), ph = $('#skyPlaceholder');
-  fetch(`/api/desktop/screen?t=${Date.now()}${state.skyGrid ? '&grid=1' : ''}`, {headers:H}).then(async r => {
-    if (!r.ok) {
-      let msg = 'Screen capture unavailable.';
-      try { msg = (await r.json()).message || msg; } catch {}
-      $('#skyErrDetail').textContent = msg;
-      ph.classList.add('show'); return;
-    }
-    const blob = await r.blob(), u = URL.createObjectURL(blob);
+  fetch(`/api/desktop/screen?t=${Date.now()}`, {headers:H}).then(async r => {
+    if (!r.ok) { ph.classList.add('show'); return; }
+    const u = URL.createObjectURL(await r.blob());
     if (img.dataset.u) URL.revokeObjectURL(img.dataset.u);
     img.src = img.dataset.u = u; img.classList.add('loaded'); ph.classList.remove('show');
   }).catch(() => ph.classList.add('show'));
 }
-
-$('#skySnapBtn').onclick = $('#skyRetryBtn').onclick = () => { btnFlash($('#skySnapBtn'), 'loading'); refreshScreen(); loadDesktopStatus(); setTimeout(() => btnFlash($('#skySnapBtn'), 'done'), 360); };
-$('#skyGridToggle').onclick = () => { state.skyGrid = !state.skyGrid; $('#skyGridToggle').classList.toggle('is-done', state.skyGrid); refreshScreen(); };
+$('#skySnapBtn').onclick = $('#skyRetryBtn').onclick = () => { refreshScreen(); loadDesktopStatus(); };
 $('#skyLiveToggle').onclick = () => {
-  if (state.skyLiveTimer) {
-    clearInterval(state.skyLiveTimer); state.skyLiveTimer = null;
-    $('#skyLiveToggle').classList.remove('is-done');
-  } else {
-    refreshScreen();
-    state.skyLiveTimer = setInterval(() => { if (state.view === 'skydive') { refreshScreen(); loadAnnotations(); } }, 900);
-    $('#skyLiveToggle').classList.add('is-done');
-  }
+  if (state.skyLiveTimer) { clearInterval(state.skyLiveTimer); state.skyLiveTimer = null; $('#skyLiveToggle').classList.remove('pill-accent'); }
+  else { refreshScreen(); state.skyLiveTimer = setInterval(() => { if (state.view === 'skydive') { refreshScreen(); loadAnnotations(); } }, 900); $('#skyLiveToggle').classList.add('pill-accent'); }
 };
 $('#skyClearAnnBtn').onclick = async () => {
   await fetch('/api/desktop/annotations/clear', {method:'POST', headers:H});
   state.annotations = []; renderAnnotations();
   const dc = $('#skyDrawCanvas'); dc.getContext('2d').clearRect(0, 0, dc.width, dc.height);
-  $('#clickyBuddy').classList.remove('show'); btnFlash($('#skyClearAnnBtn'), 'done');
+  $('#clickyBuddy').classList.remove('show');
 };
-
 $$('[data-skymode]').forEach(b => b.onclick = () => { state.skyMode = b.dataset.skymode; $$('[data-skymode]').forEach(x => x.classList.toggle('active', x === b)); });
 $$('[data-clickmode]').forEach(b => b.onclick = () => {
   state.clickMode = b.dataset.clickmode;
   $$('[data-clickmode]').forEach(x => x.classList.toggle('active', x === b));
   $('#skyDrawCanvas').classList.toggle('active', state.clickMode === 'draw');
-  $('#skyCoordHud').textContent = state.clickMode === 'click' ? 'CLICK TO ACT' : state.clickMode === 'draw' ? 'FREEHAND DRAW' : 'CLICKY POINT';
 });
 $$('#speedGroup button').forEach(b => b.onclick = async () => {
   state.skySpeed = b.dataset.speed;
   $$('#speedGroup button').forEach(x => x.classList.toggle('active', x === b));
   await fetch('/api/desktop/speed', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({speed:state.skySpeed})});
-  toast(`Cursor speed: ${state.skySpeed}`, 'ok');
+  toast(`Mouse speed: ${state.skySpeed}`);
 });
-
 $('#screenFrame').addEventListener('click', async (e) => {
   if (e.target.closest('button') || state.clickMode === 'draw') return;
   const r = $('#screenFrame').getBoundingClientRect();
   const x = Math.round(((e.clientX - r.left) / r.width) * 1000);
   const y = Math.round(((e.clientY - r.top) / r.height) * 1000);
-  $('#skyCoordHud').textContent = `XY ${x}, ${y}`;
-  flyClickyTo(x, y, state.clickMode === 'annotate' ? `${x},${y}` : 'CLICK');
-  if (state.clickMode === 'annotate') {
-    const res = await fetch('/api/desktop/annotations', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({x, y, label:`Point ${x},${y}`, shape:'circle', color:$('#overlayColor').value})});
-    const d = await res.json();
-    if (d.annotations) { state.annotations = d.annotations; renderAnnotations(); }
-    logSky(`[POINT] Highlighted (${x}, ${y})`, 'ok');
-    return;
-  }
-  await fetch('/api/desktop/annotations', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({x, y, label:'Click', shape:'circle', color:$('#overlayColor').value})});
+  flyClickyTo(x, y, state.clickMode === 'annotate' ? `${x}, ${y}` : 'Click');
+  await fetch('/api/desktop/annotations', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({x, y, label:'Target', shape:'circle'})});
   loadAnnotations();
+  if (state.clickMode === 'annotate') { logSky(`Pointed at (${x}, ${y})`); return; }
   await runDesktopAction({kind:'mouse', action:'click', coords:{x, y}, value:`screen (${x},${y})`});
   setTimeout(refreshScreen, 350);
 });
@@ -1703,15 +1694,13 @@ $('#screenFrame').addEventListener('click', async (e) => {
 async function stopSkydive() {
   await fetch('/api/desktop/stop', {method:'POST', headers:H});
   $('#globalStopBtn').style.display = 'none';
-  setOrbState('idle');
-  toast('Skydive stopped', 'ok');
-  logSky('[STOP] Aborted immediately by user.', 'warn');
+  setOrbState('idle'); toast('Skydive stopped'); logSky('Stopped by user.');
 }
 $('#skyStopBtn').onclick = $('#globalStopBtn').onclick = stopSkydive;
 
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(); return; }
-  if (e.key === 'Escape' && !$('#prismDialog').open && !$('#cmdDialog').open) {
+  if (e.key === 'Escape' && !$('#prismDialog').open && !$('#cmdDialog').open && !$('#settingsDialog').open) {
     state.escCount++; clearTimeout(state.escTimer);
     if (state.escCount >= 2) { state.escCount = 0; stopSkydive(); }
     else state.escTimer = setTimeout(() => { state.escCount = 0; }, 550);
@@ -1719,48 +1708,36 @@ document.addEventListener('keydown', (e) => {
 });
 
 async function runSkydiveGoal(goal, confirmed=false) {
-  const g = (goal || $('#skyGoalInput').value || '').trim();
-  if (!g) { toast('Enter a Skydive goal first', 'err'); return; }
+  const g = (goal || $('#skyGoalInput').value || '').trim(); if (!g) return;
   $('#globalStopBtn').style.display = 'inline-flex';
-  btnFlash($('#skyRunBtn'), 'loading');
-  setOrbState('tool', `skydive ${state.skyMode}`);
-  lightProduct('vision', 8000); lightProduct('prism', 6000);
-  logSky(`[START] (${state.skyMode}) ${g}`);
+  btnFlash($('#skyRunBtn'), 'loading'); setOrbState('tool', 'Acting on screen');
+  logSky(`Starting: ${g}`);
   try {
     const resp = await fetch('/api/desktop/skydive', {
       method:'POST', headers:{...H,'Content-Type':'application/json'},
-      body: JSON.stringify({goal:g, mode:state.skyMode, speed:state.skySpeed, confirmed, max_steps:5, overlay_color:$('#overlayColor').value}),
+      body:JSON.stringify({goal:g, mode:state.skyMode, speed:state.skySpeed, confirmed, max_steps:5}),
     });
     if (!resp.ok) throw new Error((await resp.json().catch(()=>({}))).message || 'Skydive failed');
     const reader = resp.body.getReader(), dec = new TextDecoder();
     let buf = '';
     while (true) {
-      const {value, done} = await reader.read();
-      if (done) break;
+      const {value, done} = await reader.read(); if (done) break;
       buf += dec.decode(value, {stream:true});
       let idx;
       while ((idx = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, idx).trim(); buf = buf.slice(idx + 1);
         if (!line) continue;
         const ev = JSON.parse(line);
-        if (ev.type === 'step') { logSky(`[OBS ${ev.step}] ${ev.front_app || 'screen'}`); refreshScreen(); }
-        else if (ev.type === 'plan') {
-          if (ev.annotation) { state.annotations.push(ev.annotation); renderAnnotations(); flyClickyTo(ev.annotation.x, ev.annotation.y, ev.annotation.label || ev.action); }
-          logSky(`[PLAN ${ev.step}] ${ev.action} — ${ev.thought || ''}`);
-        } else if (ev.type === 'prism') { lightProduct('prism', 4000); logSky(`[PRISM] risk ${Math.round((ev.prism?.risk_probability||0)*100)}% (${ev.prism?.domain||'desktop'})`); }
-        else if (ev.type === 'approval_required') { logSky(`[GATE] ${ev.message}`, 'warn'); openPrismApproval(ev.prism, ev.message, () => runSkydiveGoal(g, true)); }
-        else if (ev.type === 'executed') { logSky(`[OK ${ev.step}] ${ev.result}`, 'ok'); refreshScreen(); }
-        else if (ev.type === 'takeover' || ev.type === 'stopped') { logSky(`[HALT] ${ev.message}`, 'warn'); }
-        else if (ev.type === 'done') { logSky(`[DONE] ${ev.summary}`, 'ok'); toast(ev.summary, 'ok'); }
-        else if (ev.type === 'error') { logSky(`[ERR] ${ev.message}`, 'err'); }
+        if (ev.type === 'plan' && ev.annotation) { state.annotations.push(ev.annotation); renderAnnotations(); flyClickyTo(ev.annotation.x, ev.annotation.y, ev.annotation.label || ev.action); }
+        if (ev.type === 'approval_required') { logSky(ev.message); openPrismApproval(ev.prism, ev.message, () => runSkydiveGoal(g, true)); }
+        else if (ev.type === 'executed') { logSky(ev.result); refreshScreen(); }
+        else if (ev.type === 'done') { logSky(ev.summary); toast(ev.summary); }
+        else if (ev.type === 'error' || ev.type === 'stopped' || ev.type === 'takeover') logSky(ev.message);
       }
     }
     btnFlash($('#skyRunBtn'), 'done');
-  } catch (err) {
-    logSky(`[ERR] ${err.message}`, 'err'); toast(err.message, 'err'); btnFlash($('#skyRunBtn'), 'err');
-  } finally {
-    $('#globalStopBtn').style.display = 'none'; setOrbState('idle'); loadDesktopStatus();
-  }
+  } catch (err) { toast(err.message); }
+  finally { $('#globalStopBtn').style.display = 'none'; setOrbState('idle'); loadDesktopStatus(); }
 }
 $('#skyRunBtn').onclick = () => runSkydiveGoal();
 $('#skyGoalInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) runSkydiveGoal(); });
@@ -1770,26 +1747,42 @@ async function runDesktopAction(payload, btn=null) {
   try {
     const r = await fetch('/api/desktop/action', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify(payload)});
     const d = await r.json();
-    if (d.approval_required) { if (btn) btnFlash(btn, 'err'); openPrismApproval(d.prism, d.message, () => runDesktopAction({...payload, confirmed:true}, btn)); return; }
+    if (d.approval_required) { openPrismApproval(d.prism, d.message, () => runDesktopAction({...payload, confirmed:true}, btn)); return; }
     if (!r.ok) throw new Error(d.message || 'Action failed');
     if (btn) btnFlash(btn, 'done');
-    logSky(`[ACT] ${payload.action} -> ${d.result || 'OK'}`, 'ok');
+    logSky(`${payload.action}: ${d.result || 'Done'}`);
     loadDesktopStatus();
-  } catch (err) { if (btn) btnFlash(btn, 'err'); toast(err.message, 'err'); }
+  } catch (err) { toast(err.message); }
 }
 $$('[data-desk]').forEach(b => b.onclick = () => { const [kind, action] = b.dataset.desk.split(':'); runDesktopAction({kind, action}, b); });
 $('#skyReadUiBtn').onclick = () => runDesktopAction({kind:'read_ui', action:'read_ui'}, $('#skyReadUiBtn'));
 
-/* ---------- Prism Modal & Command Palette ---------- */
+/* ---------- Claude-Style Settings Modal & Dialogs ---------- */
+const setDlg = $('#settingsDialog');
+$('#openSettingsBtn').onclick = () => { loadPrefs(); loadAudit(); loadStatus(); setDlg.showModal(); };
+$('#closeSettingsBtn').onclick = () => setDlg.close();
+$$('[data-spane]').forEach(b => b.onclick = () => {
+  $$('[data-spane]').forEach(x => x.classList.toggle('active', x === b));
+  $$('.set-pane').forEach(p => p.classList.toggle('active', p.id === 'spane-' + b.dataset.spane));
+});
+$('#savePromptBtn').onclick = () => {
+  localStorage.setItem('sasayaku_custom_prompt_' + state.role, $('#customInst').value);
+  btnFlash($('#savePromptBtn')); toast('System prompt saved');
+};
+$('#resetPromptBtn').onclick = () => {
+  localStorage.removeItem('sasayaku_custom_prompt_' + state.role);
+  $('#customInst').value = ROLE_PROMPTS[state.role] || ROLE_PROMPTS.Executive;
+  toast('Reset to default');
+};
+
 const prismDlg = $('#prismDialog');
 function openPrismApproval(prism, msg, onApprove) {
-  lightProduct('prism', 5000);
   const risk = Math.max(0, Math.min(1, Number(prism?.risk_probability ?? 0.85)));
   const pct = Math.round(risk * 100);
-  $('#prismMsg').textContent = msg || 'Sarvam Prism flagged this action for human sign-off.';
-  $('#prismDomBadge').textContent = (prism?.domain || 'desktop').toUpperCase();
+  $('#prismMsg').textContent = msg || 'Confirm before executing this sensitive action.';
+  $('#prismDomBadge').textContent = prism?.domain || 'desktop';
   $('#prismPct').textContent = pct + '%';
-  $('#prismMeta').textContent = `RISK · URGENCY ${prism?.urgency_level || '1'} · ${(prism?.model || 'sarvam-prism').toUpperCase()}`;
+  $('#prismMeta').textContent = `Risk score · urgency ${prism?.urgency_level || '1'}`;
   const arc = $('#prismGaugeArc');
   arc.style.strokeDashoffset = 251.3;
   arc.style.stroke = pct >= 60 ? '#f43f5e' : pct >= 30 ? '#f59e0b' : '#34d399';
@@ -1804,42 +1797,40 @@ prismDlg.addEventListener('close', () => {
 });
 
 $('#prismTestBtn').onclick = async () => {
-  const txt = $('#prismTestInput').value.trim();
-  if (!txt) return;
-  btnFlash($('#prismTestBtn'), 'loading'); lightProduct('prism', 5000);
+  const txt = $('#prismTestInput').value.trim(); if (!txt) return;
+  btnFlash($('#prismTestBtn'), 'loading');
   try {
-    const r = await fetch('/api/prism/check', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({text:txt})});
-    const d = await r.json();
-    const pct = Math.round((d.risk_probability || 0) * 100);
-    $('#prismInlineResult').textContent = `${d.needs_approval ? 'APPROVAL REQUIRED' : 'SAFE'} · RISK ${pct}% · DOMAIN ${(d.domain||'desktop').toUpperCase()}`;
+    const d = await (await fetch('/api/prism/check', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({text:txt})})).json();
     btnFlash($('#prismTestBtn'), 'done');
-    if (d.needs_approval) openPrismApproval(d, `Sarvam Prism scored "${txt}" at ${pct}% risk.`, () => toast('Approved and logged to SHA-256 chain', 'ok'));
-  } catch (err) { btnFlash($('#prismTestBtn'), 'err'); toast(err.message, 'err'); }
+    loadAudit();
+    if (d.needs_approval) openPrismApproval(d, `Flagged "${txt}" at ${Math.round((d.risk_probability||0)*100)}% risk.`, () => toast('Approved and logged'));
+    else toast(`Safe (${Math.round((d.risk_probability||0)*100)}% risk)`);
+  } catch (err) { toast(err.message); }
 };
 
 const cmdDlg = $('#cmdDialog');
 const COMMANDS = [
-  {label:'Voice Stage', key:'V', run:()=>switchView('voice')},
-  {label:'Skydive Live Desktop', key:'S', run:()=>switchView('skydive')},
-  {label:'Enterprise Playbooks', key:'P', run:()=>switchView('playbooks')},
-  {label:'Knowledge Vault (PDFs & Bills)', key:'B', run:()=>switchView('books')},
-  {label:'Governance, Audit & Voice Lab', key:'G', run:()=>switchView('governance')},
-  {label:'Tasks, Reminders & Drafts', key:'T', run:()=>switchView('tasks')},
-  {label:'OVAT Terminal', key:'/', run:()=>switchView('terminal')},
-  {label:'Toggle Dark / Light Theme', key:'D', run:()=>applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark')},
-  {label:'Emergency Stop Skydive', key:'ESC', run:stopSkydive},
+  {label:'Voice', run:()=>switchView('voice')},
+  {label:'Skydive Desktop', run:()=>switchView('skydive')},
+  {label:'Knowledge Vault', run:()=>switchView('books')},
+  {label:'Tasks & Reminders', run:()=>switchView('tasks')},
+  {label:'Terminal', run:()=>switchView('terminal')},
+  {label:'Open Settings', run:()=>$('#openSettingsBtn').click()},
+  {label:'Toggle Live Captions', run:()=>$('#ccBtn').click()},
+  {label:'Theme: Obsidian Red', run:()=>setTheme('obsidian')},
+  {label:'Theme: Intel White', run:()=>setTheme('alpine')},
+  {label:'Theme: Sage Ink', run:()=>setTheme('sage')},
 ];
 function renderCmds(q='') {
   const low = q.trim().toLowerCase(), list = $('#cmdList'); list.innerHTML = '';
   if (q.trim()) {
-    const ask = document.createElement('button'); ask.type = 'button'; ask.className = 'cmd-item';
-    ask.innerHTML = `<span>Run instruction: "${esc(q.trim())}"</span><span class="kbd">ENTER</span>`;
+    const ask = document.createElement('button'); ask.type = 'button'; ask.className = 'dd-item';
+    ask.textContent = `Ask Sasayaku: "${q.trim()}"`;
     ask.onclick = () => { cmdDlg.close(); runTextInstruction(q.trim()); };
     list.appendChild(ask);
   }
   COMMANDS.filter(c => !low || c.label.toLowerCase().includes(low)).forEach(c => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'cmd-item';
-    b.innerHTML = `<span>${esc(c.label)}</span><span class="kbd">${esc(c.key)}</span>`;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'dd-item'; b.textContent = c.label;
     b.onclick = () => { cmdDlg.close(); c.run(); };
     list.appendChild(b);
   });
@@ -1852,114 +1843,92 @@ $('#cmdSearch').addEventListener('keydown', (e) => {
     const q = $('#cmdSearch').value.trim(); cmdDlg.close(); runTextInstruction(q);
   }
 });
-if (!('closedBy' in HTMLDialogElement.prototype)) {
-  let downOut = false;
-  const out = (e) => { const r = cmdDlg.getBoundingClientRect(); return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom; };
-  cmdDlg.addEventListener('pointerdown', e => { downOut = out(e); });
-  cmdDlg.addEventListener('pointerup', e => { if (downOut && out(e)) cmdDlg.close(); });
-}
 
 /* ---------- Audit, Prefs, Status, Books, Tasks ---------- */
 async function loadAudit() {
   try {
-    const r = await fetch('/api/audit', {headers:H});
-    if (!r.ok) return;
-    const d = await r.json();
-    $('#chainBadge').textContent = d.chain?.valid ? `SHA-256 VERIFIED (${d.chain.count})` : 'CHAIN MISMATCH';
+    const d = await (await fetch('/api/audit', {headers:H})).json();
+    $('#chainBadge').textContent = d.chain?.valid ? `SHA-256 verified (${d.chain.count} records)` : 'Chain mismatch';
     if (d.policy) {
       $('#polThresh').value = d.policy.prism_threshold;
       $('#polThreshVal').textContent = Number(d.policy.prism_threshold).toFixed(2);
       $('#polMakerChecker').checked = Boolean(d.policy.maker_checker_enabled);
-      $('#polZeroRet').checked = Boolean(d.policy.zero_retention_media);
     }
     const rows = d.entries || [];
-    $('#auditBody').innerHTML = rows.length ? rows.map(e => `
+    $('#auditBody').innerHTML = rows.length ? rows.slice(0, 15).map(e => `
       <tr>
-        <td class="mono" style="white-space:nowrap">${esc(e.at)}</td>
-        <td>${esc(e.actor_role)}</td>
-        <td class="mono">${esc(e.event_type)}</td>
+        <td class="mono">${esc((e.at||'').slice(11,19))}</td>
         <td>${esc(e.action)}</td>
-        <td class="mono" style="color:var(--ink)">${esc(e.decision)}</td>
+        <td class="mono">${esc(e.decision)}</td>
         <td class="mono">${e.risk_probability != null ? Math.round(e.risk_probability*100)+'%' : '—'}</td>
-        <td class="mono">${esc((e.entry_hash||'').slice(0,12))}</td>
+        <td class="mono">${esc((e.entry_hash||'').slice(0,10))}</td>
       </tr>
-    `).join('') : '<tr><td colspan="7" style="color:var(--muted)">No audit records yet.</td></tr>';
+    `).join('') : '<tr><td colspan="5" class="sub-text">No audit records yet.</td></tr>';
   } catch {}
 }
-$('#refreshAuditBtn').onclick = async () => { btnFlash($('#refreshAuditBtn'), 'loading'); await loadAudit(); btnFlash($('#refreshAuditBtn'), 'done'); };
 $('#polThresh').oninput = (e) => { $('#polThreshVal').textContent = Number(e.target.value).toFixed(2); };
 $('#savePolicyBtn').onclick = async () => {
-  btnFlash($('#savePolicyBtn'), 'loading');
   await fetch('/api/policy', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({
-    role: $('#rolePicker').value, prism_threshold: parseFloat($('#polThresh').value),
-    maker_checker_enabled: $('#polMakerChecker').checked, zero_retention_media: $('#polZeroRet').checked,
+    role:state.role, prism_threshold:parseFloat($('#polThresh').value), maker_checker_enabled:$('#polMakerChecker').checked,
   })});
-  await loadAudit(); btnFlash($('#savePolicyBtn'), 'done'); toast('Policy saved', 'ok');
+  loadAudit(); btnFlash($('#savePolicyBtn')); toast('Safety policy saved');
 };
 
 let prefs = {emotion_level:'expressive', pace:1.0, pitch:0.0, loudness:1.0, voice_preset:'default', language:'auto'};
 async function loadPrefs() {
   try {
-    const r = await fetch('/api/prefs', {headers:H});
-    if (!r.ok) return;
+    const r = await fetch('/api/prefs', {headers:H}); if (!r.ok) return;
     prefs = {...prefs, ...(await r.json())};
     $$('#emoGroup button').forEach(b => b.classList.toggle('active', b.dataset.emo === prefs.emotion_level));
-    $$('#presetGrid .preset-btn').forEach(c => c.classList.toggle('active', c.dataset.preset === prefs.voice_preset));
+    $$('#presetGroup button').forEach(b => b.classList.toggle('active', b.dataset.preset === prefs.voice_preset));
     $('#paceRange').value = prefs.pace; $('#paceVal').textContent = Number(prefs.pace).toFixed(2) + 'x';
     $('#pitchRange').value = prefs.pitch; $('#pitchVal').textContent = Number(prefs.pitch).toFixed(2);
     $('#loudRange').value = prefs.loudness; $('#loudVal').textContent = Number(prefs.loudness).toFixed(2);
-    $('#topLang').value = prefs.language || 'auto';
   } catch {}
 }
 async function savePrefs(btn=null) {
-  if (btn) btnFlash(btn, 'loading');
   const r = await fetch('/api/prefs', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify(prefs)});
-  if (r.ok) { if (btn) btnFlash(btn, 'done'); toast('Voice preferences updated', 'ok'); }
-  else if (btn) btnFlash(btn, 'err');
+  if (r.ok && btn) { btnFlash(btn); toast('Voice saved'); }
 }
 $$('#emoGroup button').forEach(b => b.onclick = () => { prefs.emotion_level = b.dataset.emo; $$('#emoGroup button').forEach(x => x.classList.toggle('active', x === b)); });
-$$('#presetGrid .preset-btn').forEach(c => c.onclick = () => { prefs.voice_preset = c.dataset.preset; $$('#presetGrid .preset-btn').forEach(x => x.classList.toggle('active', x === c)); });
+$$('#presetGroup button').forEach(b => b.onclick = () => { prefs.voice_preset = b.dataset.preset; $$('#presetGroup button').forEach(x => x.classList.toggle('active', x === b)); });
 $('#paceRange').oninput = (e) => { prefs.pace = parseFloat(e.target.value); $('#paceVal').textContent = prefs.pace.toFixed(2) + 'x'; };
 $('#pitchRange').oninput = (e) => { prefs.pitch = parseFloat(e.target.value); $('#pitchVal').textContent = prefs.pitch.toFixed(2); };
 $('#loudRange').oninput = (e) => { prefs.loudness = parseFloat(e.target.value); $('#loudVal').textContent = prefs.loudness.toFixed(2); };
-$('#topLang').onchange = () => { prefs.language = $('#topLang').value; savePrefs(); };
 $('#savePrefsBtn').onclick = () => savePrefs($('#savePrefsBtn'));
 
 async function loadStatus() {
   try {
-    const r = await fetch('/api/status', {headers:H});
-    if (!r.ok) return;
-    const d = await r.json();
+    const d = await (await fetch('/api/status', {headers:H})).json();
     state.offline = Boolean(d.offline);
     $('#modeDot').className = 'status-led' + (state.offline ? ' local' : '');
-    $('#modeLabel').textContent = state.offline ? 'Local 30B' : '105B Cloud';
-    const spent = Number(d.spent || 0), cap = Number(d.cap || 600);
-    $('#sideBudget').textContent = `${spent.toFixed(0)} / ${cap.toFixed(0)} INR`;
-    $('#sideMeter').style.width = Math.min(100, Math.round((spent / Math.max(1, cap)) * 100)) + '%';
+    $('#modeLabel').textContent = state.offline ? 'Local' : 'Cloud';
+    const spent = Number(d.spent || 0), cap = Number(d.cap || 750);
+    $('#setBudgetLbl').textContent = `${spent.toFixed(2)} / ${cap.toFixed(0)} INR`;
   } catch {}
 }
-$('#modeBtn').onclick = async () => {
-  btnFlash($('#modeBtn'), 'loading');
+async function toggleCloudLocal() {
   const next = !state.offline;
   const r = await fetch('/api/mode', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({offline:next})});
-  if (r.ok) { await loadStatus(); btnFlash($('#modeBtn'), 'done'); toast(next ? 'Private Local 30B active' : 'Sarvam 105B Cloud active', 'ok'); }
-  else btnFlash($('#modeBtn'), 'err');
-};
+  if (r.ok) { await loadStatus(); toast(next ? 'Private Local mode active' : 'Cloud mode active'); }
+}
+$('#modeBtn').onclick = $('#setModeSwitch').onclick = toggleCloudLocal;
 
 async function loadBooks() {
   try {
     const books = (await (await fetch('/api/books', {headers:H})).json()).books || [];
     $('#navBooksCnt').textContent = books.length;
     const list = $('#booksList');
-    list.innerHTML = books.length ? '' : '<div style="color:var(--muted);font-size:12px">No documents indexed.</div>';
+    list.innerHTML = books.length ? '' : '<div class="sub-text">No documents indexed yet.</div>';
     books.forEach(b => {
-      const el = document.createElement('div'); el.className = 'row-item';
-      el.innerHTML = `<div style="min-width:0;flex:1"><div class="t">${esc(b.title)}</div><div class="s">${b.pages_total} pages</div></div>`;
-      const ask = document.createElement('button'); ask.type='button'; ask.className='btn btn-sm'; ask.textContent='Query';
-      ask.onclick = () => runTextInstruction(`Summarize "${b.title}" with exact page citations.`);
-      const del = document.createElement('button'); del.type='button'; del.className='btn btn-sm btn-icon'; del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
+      const el = document.createElement('div'); el.className = 'list-row';
+      el.innerHTML = `<div style="flex:1;min-width:0"><div class="txt">${esc(b.title)}</div><div class="meta">${b.pages_total} pages</div></div>`;
+      const acts = document.createElement('div'); acts.className = 'row-acts';
+      const ask = document.createElement('button'); ask.type='button'; ask.className='pill pill-sm'; ask.textContent='Ask';
+      ask.onclick = () => runTextInstruction(`Summarize "${b.title}" with page citations.`);
+      const del = document.createElement('button'); del.type='button'; del.className='pill pill-ghost pill-icon pill-sm'; del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
       del.onclick = async () => { await fetch(`/api/books/${b.id}/delete`, {method:'POST', headers:H}); loadBooks(); };
-      el.append(ask, del); list.appendChild(el);
+      acts.append(ask, del); el.appendChild(acts); list.appendChild(el);
     });
   } catch {}
 }
@@ -1967,69 +1936,73 @@ async function loadUploads() {
   try {
     const items = (await (await fetch('/api/uploads', {headers:H})).json()).uploads || [];
     const list = $('#uploadsList');
-    list.innerHTML = items.length ? '' : '<div style="color:var(--muted);font-size:12px">No images uploaded.</div>';
+    list.innerHTML = items.length ? '' : '<div class="sub-text">No images uploaded yet.</div>';
     items.forEach(u => {
-      const el = document.createElement('div'); el.className = 'row-item';
-      el.innerHTML = `<div style="min-width:0;flex:1"><div class="t">${esc(u.filename || u.name || 'Upload')}</div><div class="s">${esc(u.mime || '')}</div></div>`;
-      const del = document.createElement('button'); del.type='button'; del.className='btn btn-sm btn-icon'; del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
+      const el = document.createElement('div'); el.className = 'list-row';
+      el.innerHTML = `<div style="flex:1;min-width:0"><div class="txt">${esc(u.filename || u.name || 'Image')}</div><div class="meta">${esc(u.mime || '')}</div></div>`;
+      const del = document.createElement('button'); del.type='button'; del.className='pill pill-ghost pill-icon pill-sm'; del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
       del.onclick = async () => { await fetch(`/api/uploads/${u.id}/delete`, {method:'POST', headers:H}); loadUploads(); };
-      el.append(del); list.appendChild(el);
+      el.appendChild(del); list.appendChild(el);
     });
   } catch {}
 }
-$('#refreshBooksBtn').onclick = loadBooks;
-$('#refreshUploadsBtn').onclick = loadUploads;
 
 async function loadTasks() {
   try {
     const d = await (await fetch('/api/tasks', {headers:H})).json();
     const todos = d.todos || [], rems = d.reminders || [], drafts = d.drafts || [];
     $('#navTasksCnt').textContent = todos.filter(t => !t.done).length + rems.length;
+
     const tl = $('#todosList');
-    tl.innerHTML = todos.length ? '' : '<div style="color:var(--muted);font-size:12px">No tasks.</div>';
+    tl.innerHTML = todos.length ? '' : '<div class="sub-text">No tasks yet.</div>';
     todos.forEach(t => {
-      const el = document.createElement('div'); el.className = 'row-item';
-      const chk = document.createElement('button'); chk.type='button'; chk.className='btn btn-sm btn-icon';
-      chk.innerHTML = t.done ? '<svg class="ic ic-sm" style="color:var(--ok)"><use href="#ic-check"/></svg>' : '<span style="width:10px;height:10px;border-radius:2px;border:1.5px solid var(--muted)"></span>';
+      const el = document.createElement('div'); el.className = 'list-row';
+      const chk = document.createElement('button'); chk.type='button'; chk.className='pill pill-icon pill-sm';
+      chk.innerHTML = t.done ? '<svg class="ic ic-sm" style="color:var(--ok)"><use href="#ic-check"/></svg>' : '';
       chk.onclick = async () => { await fetch(`/api/done/${t.id}`, {method:'POST', headers:H}); loadTasks(); };
-      const txt = document.createElement('div'); txt.className='t'; txt.style.textDecoration = t.done ? 'line-through' : 'none'; txt.style.opacity = t.done ? '0.5' : '1'; txt.textContent = t.text;
-      const up = document.createElement('button'); up.type='button'; up.className='btn btn-sm btn-icon'; up.innerHTML='<svg class="ic ic-sm"><use href="#ic-arrow-up"/></svg>';
+      const txt = document.createElement('div'); txt.className='txt';
+      txt.style.textDecoration = t.done ? 'line-through' : 'none'; txt.style.opacity = t.done ? '0.5' : '1';
+      txt.textContent = t.text;
+      const acts = document.createElement('div'); acts.className = 'row-acts';
+      const up = document.createElement('button'); up.type='button'; up.className='pill pill-ghost pill-icon pill-sm'; up.setAttribute('data-tip','Move up'); up.innerHTML='<svg class="ic ic-sm"><use href="#ic-up"/></svg>';
       up.onclick = async () => { await fetch(`/api/todos/${t.id}/move`, {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({direction:'up'})}); loadTasks(); };
-      const dn = document.createElement('button'); dn.type='button'; dn.className='btn btn-sm btn-icon'; dn.innerHTML='<svg class="ic ic-sm"><use href="#ic-arrow-down"/></svg>';
+      const dn = document.createElement('button'); dn.type='button'; dn.className='pill pill-ghost pill-icon pill-sm'; dn.setAttribute('data-tip','Move down'); dn.innerHTML='<svg class="ic ic-sm"><use href="#ic-down"/></svg>';
       dn.onclick = async () => { await fetch(`/api/todos/${t.id}/move`, {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({direction:'down'})}); loadTasks(); };
-      const del = document.createElement('button'); del.type='button'; del.className='btn btn-sm btn-icon'; del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
+      const del = document.createElement('button'); del.type='button'; del.className='pill pill-ghost pill-icon pill-sm'; del.setAttribute('data-tip','Delete'); del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
       del.onclick = async () => { await fetch(`/api/todos/${t.id}/delete`, {method:'POST', headers:H}); loadTasks(); };
-      el.append(chk, txt, up, dn, del); tl.appendChild(el);
+      acts.append(up, dn, del); el.append(chk, txt, acts); tl.appendChild(el);
     });
+
     const rl = $('#remindersList');
-    rl.innerHTML = rems.length ? '' : '<div style="color:var(--muted);font-size:12px">No reminders.</div>';
+    rl.innerHTML = rems.length ? '' : '<div class="sub-text">No reminders scheduled.</div>';
     rems.forEach(rm => {
-      const el = document.createElement('div'); el.className = 'row-item';
-      el.innerHTML = `<div style="min-width:0;flex:1"><div class="t">${esc(rm.text)}</div><div class="s">${esc(rm.when || rm.due_at || '')}</div></div>`;
-      const del = document.createElement('button'); del.type='button'; del.className='btn btn-sm btn-icon'; del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
+      const el = document.createElement('div'); el.className = 'list-row';
+      el.innerHTML = `<div style="flex:1;min-width:0"><div class="txt">${esc(rm.text)}</div><div class="meta">${esc(rm.when || rm.due_at || '')}</div></div>`;
+      const del = document.createElement('button'); del.type='button'; del.className='pill pill-ghost pill-icon pill-sm'; del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
       del.onclick = async () => { await fetch(`/api/reminders/${rm.id}/delete`, {method:'POST', headers:H}); loadTasks(); };
-      el.append(del); rl.appendChild(el);
+      el.appendChild(del); rl.appendChild(el);
     });
+
     const dl = $('#draftsList');
-    dl.innerHTML = drafts.length ? '' : '<div style="color:var(--muted);font-size:12px">No drafts.</div>';
+    dl.innerHTML = drafts.length ? '' : '<div class="sub-text">No drafts yet.</div>';
     drafts.forEach(dr => {
-      const el = document.createElement('div'); el.className = 'row-item';
-      el.innerHTML = `<div style="min-width:0;flex:1"><div class="t">${esc(dr.recipient || 'Draft')}</div><div class="s">${esc(dr.body || dr.text || '')}</div></div>`;
-      const cp = document.createElement('button'); cp.type='button'; cp.className='btn btn-sm btn-icon'; cp.innerHTML='<svg class="ic ic-sm"><use href="#ic-copy"/></svg>';
-      cp.onclick = () => { navigator.clipboard.writeText(dr.body || dr.text || ''); btnFlash(cp); };
-      const del = document.createElement('button'); del.type='button'; del.className='btn btn-sm btn-icon'; del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
+      const el = document.createElement('div'); el.className = 'list-row';
+      el.innerHTML = `<div style="flex:1;min-width:0"><div class="txt">${esc(dr.recipient || 'Draft')}</div><div class="meta">${esc(dr.body || dr.text || '')}</div></div>`;
+      const acts = document.createElement('div'); acts.className = 'row-acts';
+      const cp = document.createElement('button'); cp.type='button'; cp.className='pill pill-ghost pill-icon pill-sm'; cp.setAttribute('data-tip','Copy'); cp.innerHTML='<svg class="ic ic-sm"><use href="#ic-copy"/></svg>';
+      cp.onclick = () => { navigator.clipboard.writeText(dr.body || dr.text || ''); btnFlash(cp); toast('Copied'); };
+      const del = document.createElement('button'); del.type='button'; del.className='pill pill-ghost pill-icon pill-sm'; del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
       del.onclick = async () => { await fetch(`/api/drafts/${dr.id}/delete`, {method:'POST', headers:H}); loadTasks(); };
-      el.append(cp, del); dl.appendChild(el);
+      acts.append(cp, del); el.appendChild(acts); dl.appendChild(el);
     });
   } catch {}
 }
-$('#refreshTasksBtn').onclick = loadTasks;
 $('#addTodoBtn').onclick = async () => {
   const txt = $('#newTodoInput').value.trim(); if (!txt) return;
-  btnFlash($('#addTodoBtn'), 'loading');
   await fetch('/api/todos', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({text:txt})});
-  $('#newTodoInput').value = ''; btnFlash($('#addTodoBtn'), 'done'); loadTasks();
+  $('#newTodoInput').value = ''; loadTasks();
 };
+$('#newTodoInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) $('#addTodoBtn').click(); });
 
 function connectEvents() {
   try {
@@ -2038,10 +2011,10 @@ function connectEvents() {
       try {
         const ev = JSON.parse(e.data);
         if (ev.text) {
-          toast(ev.text, 'ok');
-          $('#stageReply').textContent = ev.text;
+          toast(ev.text);
+          $('#capAi').textContent = ev.text;
           pushTranscript('assistant', ev.text);
-          if (ev.wav) playB64Wav(ev.wav);
+          if (ev.wav) enqueueWav(ev.wav);
           loadTasks();
         }
       } catch {}

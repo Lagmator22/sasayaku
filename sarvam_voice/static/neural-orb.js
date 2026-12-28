@@ -207,6 +207,7 @@ precision highp float;
 uniform sampler2D uA, uM, uW;
 uniform vec2 uRes, uC;
 uniform float uR, uSC, uHeat, uCore, uBreathe, uAmp, uGlitch, uTime, uWakeU, uDoneU;
+uniform int uThemeMode; // 0 = Obsidian Ember (dark), 1 = Intel Blue (white), 2 = Charcoal Ink (sage)
 uniform vec2 uHue;
 out vec4 o;
 vec3 ramp(float v) {
@@ -226,7 +227,7 @@ float shockAt(float d, float imp, float strength) {
   float wdt = 6.0 * uSC + 20.0 * uSC * imp;
   return strength * pow(1.0 - imp, 1.5) * exp(-(dd / wdt) * (dd / wdt));
 }
-vec3 colorAt(vec2 p) {
+vec4 sampleField(vec2 p) {
   vec2 uv = vec2(p.x, uRes.y - p.y) / uRes;
   vec4 A = texture(uA, uv), M = texture(uM, uv), W = texture(uW, uv);
   float I = 1.3 * A.r + 0.45 * M.r + 3.0 * A.g + 4.0 * M.g + 0.08 * (W.r + W.g);
@@ -235,41 +236,70 @@ vec3 colorAt(vec2 p) {
   I += (0.12 + 0.6 * uCore + 0.06 * uBreathe) * exp(-rr2 / (0.010 + 0.008 * uHeat)) * 2.6;
   I += (0.2 + 0.4 * uCore) * exp(-rr2 / 0.35) * 0.9;
   float v = 1.0 - exp(-I * 0.55 * (1.0 + 1.3 * uHeat));
-  vec3 rgb = ramp(v);
   float rimI = A.b * 1.4 + M.b * 3.0;
-  rgb += (1.0 - exp(-rimI * 0.35)) * vec3(205.0, 18.0, 42.0);
   float eI = A.a * 2.2 + M.a * 1.8;
-  rgb += (1.0 - exp(-eI * 0.45)) * vec3(255.0, 165.0, 55.0);
-  rgb += (1.0 - exp(-eI * 0.10)) * vec3(120.0, 110.0, 80.0);
   float dist = sqrt(dot(d, d));
-  rgb += (shockAt(dist, uWakeU, 1.0) + shockAt(dist, uDoneU, 1.3)) * vec3(255.0, 110.0, 90.0);
-  float haze = exp(-rr2 / 2.4);
-  rgb += vec3(28.0 * haze * (1.0 + 0.6 * uAmp + 0.8 * uHeat), 2.0 * haze + 6.0 * uHeat * haze, 4.0 * haze);
+  float sh = shockAt(dist, uWakeU, 1.0) + shockAt(dist, uDoneU, 1.3);
+  return vec4(v, 1.0 - exp(-rimI * 0.35), 1.0 - exp(-eI * 0.45), sh);
+}
+vec3 colorAt(vec2 p) {
+  vec4 f = sampleField(p);
+  vec3 rgb = ramp(f.x);
+  rgb += f.y * vec3(205.0, 18.0, 42.0);
+  rgb += f.z * vec3(255.0, 165.0, 55.0);
+  rgb += f.w * vec3(255.0, 110.0, 90.0);
   return rgb;
 }
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
-  vec3 rgb;
+  // Seamless circular radial fade to exact 0.0 alpha before the square canvas edge
+  float radial = length((p - uC) / (uRes * 0.5));
+  float edgeFade = smoothstep(0.98, 0.56, radial);
+  if (edgeFade <= 0.001) { o = vec4(0.0); return; }
+
   float gl = uGlitch;
+  vec2 q = p;
   if (gl > 0.01) {
     float shift = (sin(p.y / (37.0 * uSC) + uTime * 5.0) * 0.6 + sin(p.y / (11.0 * uSC) - uTime * 3.0) * 0.4) * 10.0 * uSC * gl;
-    vec2 q = vec2(p.x + shift, p.y);
-    rgb = colorAt(q);
+    q = vec2(p.x + shift, p.y);
+  }
+
+  if (uThemeMode == 1) {
+    // Intel Blue volumetric orb blended directly onto Pure White (no dark circle!)
+    vec4 f = sampleField(q);
+    float dens = clamp(f.x * 1.32 + f.y * 0.36 + f.z * 0.42 + f.w * 0.72, 0.0, 1.0);
+    float a = smoothstep(0.025, 0.86, dens) * edgeFade;
+    vec3 deepIntel = vec3(0.0, 0.27, 0.60);
+    vec3 intelBlue = vec3(0.0, 0.443, 0.773);
+    vec3 brightSky = vec3(0.16, 0.68, 1.0);
+    vec3 col = mix(deepIntel, intelBlue, clamp(f.x * 1.35, 0.0, 1.0));
+    col = mix(col, brightSky, clamp(f.z * 0.85 + f.w * 0.65 + pow(f.x, 3.0) * 0.55, 0.0, 1.0));
+    if (gl > 0.01) col = mix(col, vec3(0.86, 0.15, 0.25), gl * 0.55);
+    o = vec4(col * a, a);
+    return;
+  }
+
+  if (uThemeMode == 2) {
+    // Charcoal-Obsidian Ink volumetric orb blended directly onto Sage Green (clock aesthetic!)
+    vec4 f = sampleField(q);
+    float dens = clamp(f.x * 1.48 + f.y * 0.36 + f.z * 0.40 + f.w * 0.65, 0.0, 1.0);
+    float a = smoothstep(0.025, 0.84, dens) * edgeFade;
+    vec3 deepInk = vec3(0.028, 0.034, 0.028);
+    vec3 softMoss = vec3(0.12, 0.16, 0.12);
+    vec3 sparkWhite = vec3(0.97, 0.99, 0.96);
+    vec3 col = mix(softMoss, deepInk, clamp(f.x * 1.4, 0.0, 1.0));
+    col = mix(col, sparkWhite, clamp(pow(f.x, 4.2) * 0.82 + f.z * 0.42 + f.w * 0.65, 0.0, 1.0));
+    o = vec4(col * a, a);
+    return;
+  }
+
+  // Theme 0: Obsidian Ember (Molten Red-Orange seamlessly blended into pure black!)
+  vec3 rgb = colorAt(q);
+  if (gl > 0.01) {
     rgb.r = colorAt(q - vec2(floor(gl * 4.0 * uSC + 0.5), 0.0)).r;
     rgb *= 1.0 - gl * (0.22 + 0.06 * sin(uTime * 6.0));
-    float grey = (rgb.r + rgb.g + rgb.b) / 3.0;
-    rgb = rgb * (1.0 - 0.3 * gl) + grey * vec3(1.1, 0.35, 0.45) * 0.3 * gl;
-  } else {
-    rgb = colorAt(p);
   }
-  vec3 c = clamp(rgb / 255.0, 0.0, 1.0);
-  if (uHue.y != 0.0) {
-    mat3 toYiq = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312);
-    mat3 toRgb = mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703);
-    vec3 yiq = toYiq * c;
-    yiq.yz = vec2(yiq.y * uHue.x - yiq.z * uHue.y, yiq.y * uHue.y + yiq.z * uHue.x);
-    c = clamp(toRgb * yiq, 0.0, 1.0);
-  }
+  vec3 c = clamp(rgb / 255.0, 0.0, 1.0) * edgeFade;
   float a = max(c.r, max(c.g, c.b));
   o = vec4(c, a);
 }`;
@@ -618,14 +648,14 @@ void main() {
         gl.uniform1i(this._u(cp, name), unit);
       };
       bind(0, acc, 'uA'); bind(1, halfBlur, 'uM'); bind(2, quarterBlur, 'uW');
-      const turn = hueAngle(f.accent || '#ff4d2e') - BASE_HUE;
-      const isBase = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) < 0.05;
+      const modeMap = {obsidian: 0, alpine: 1, sage: 2};
+      gl.uniform1i(this._u(cp, 'uThemeMode'), modeMap[f.theme] ?? 0);
       this._set(cp, {
         uRes: [S, S], uC: [C, C], uR: R, uSC: SC, uHeat: heat, uBreathe: breathe, uAmp: amp,
         uCore: p('core') + 1.4 * amp + 2.5 * flash, uGlitch: p('glitch'), uTime: t,
         uWakeU: f.sinceWake >= 0 && f.sinceWake <= 0.9 ? f.sinceWake / 0.9 : -1,
         uDoneU: sd >= 0 && sd <= 0.9 ? sd / 0.9 : -1,
-        uHue: isBase ? [1, 0] : [Math.cos(turn), Math.sin(turn)],
+        uHue: [1, 0],
       });
       gl.bindVertexArray(this.quadVao);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
