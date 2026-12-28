@@ -448,8 +448,9 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   color:var(--ink);transition:opacity 220ms var(--ease);
 }
 .pulse-dot{
-  width:7px;height:7px;border-radius:50%;background:var(--accent);opacity:0.45;
-  transition:all 260ms var(--ease);
+  width:7px;height:7px;min-width:7px;min-height:7px;flex-shrink:0;
+  border-radius:50%;background:var(--accent);opacity:0.45;
+  transition:opacity 260ms var(--ease),background-color 260ms var(--ease);
 }
 .pulse-dot.active{opacity:1;animation:breatheDot 1.35s ease-in-out infinite}
 @keyframes breatheDot{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.65);opacity:0.45}}
@@ -524,9 +525,10 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;
 }
 .sky-whisper{
-  display:inline-flex;align-items:center;gap:9px;min-height:24px;
-  font-size:13.5px;color:var(--ink-2);text-align:center;max-width:640px;
+  display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:24px;
+  font-size:13.5px;color:var(--ink-2);text-align:left;max-width:min(640px,92vw);
 }
+#skySubtitle{min-width:0;overflow-wrap:anywhere}
 .android-nav{
   display:none;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;
 }
@@ -1085,13 +1087,13 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 
         <div class="sky-whisper">
           <span class="pulse-dot" id="skyPulseDot"></span>
-          <span id="skySubtitle" class="text-morph">Turn on Skydive and speak naturally — it sees, draws, and clicks in real time.</span>
+          <span id="skySubtitle" class="text-morph">Start Skydive and speak naturally.</span>
         </div>
 
         <!-- ONE Single Minimal Capsule Button + Silent Mute Toggle -->
         <div class="sky-bar">
-          <button type="button" class="pill pill-pri" id="skyToggleBtn" style="height:42px;padding:0 22px;font-size:14px">
-            <svg class="ic ic-sm"><use href="#ic-desktop"/></svg><span id="skyToggleLbl" class="text-morph">Turn on Skydive</span>
+          <button type="button" class="pill pill-pri" id="skyToggleBtn" style="height:42px;min-width:116px;padding:0 24px;font-size:14px">
+            <svg class="ic ic-sm"><use href="#ic-desktop"/></svg><span id="skyToggleLbl" class="text-morph">Start</span>
           </button>
           <button type="button" class="pill pill-ghost pill-icon" id="skyMuteBtn" data-tip="Mute" aria-label="Mute">
             <svg class="ic" id="skyMuteIc"><use href="#ic-vol"/></svg>
@@ -2777,16 +2779,18 @@ function syncSkydiveUI() {
   $('#skyToggleBtn').classList.toggle('is-on', on);
   $('#voiceSkyBtn').classList.toggle('is-on', on);
   $('#skyPulseDot').classList.toggle('active', on);
-  morphText($('#skyToggleLbl'), on ? 'Listening · Stop Skydive' : 'Turn on Skydive');
-  morphText($('#voiceSkyLbl'), on ? 'Skydive On' : 'Skydive');
+  morphText($('#skyToggleLbl'), on ? 'Stop' : 'Start');
+  morphText($('#voiceSkyLbl'), on ? 'Stop' : 'Skydive');
   $('#globalStopBtn').style.display = on ? 'inline-flex' : 'none';
   $('.topbar')?.classList.toggle('has-stop', on);
 }
 
 async function setSkydiveActive(on, switchToView=false) {
-  unlockAudio();
-  state.skydiveActive = Boolean(on);
-  if (state.skydiveActive) {
+  const want = Boolean(on);
+  state.skydiveActive = want;
+  if (want) {
+    unlockAudio(true);
+    syncSkydiveUI();
     if (switchToView) switchView('skydive');
     refreshScreen(); loadDesktopStatus();
     if (!state.skyLiveTimer) {
@@ -2794,7 +2798,6 @@ async function setSkydiveActive(on, switchToView=false) {
         if (state.skydiveActive && state.view === 'skydive') { refreshScreen(); loadAnnotations(); }
       }, 1100);
     }
-    // Continuous multi-turn background-tab watchdog: keeps mic alive while user switches to Chrome/other apps!
     if (!state.skyWatchTimer) {
       state.skyWatchTimer = setInterval(() => {
         if (state.skydiveActive && state.duplex?.isActive?.() && !state.busyTurn) {
@@ -2805,24 +2808,31 @@ async function setSkydiveActive(on, switchToView=false) {
     const d = ensureDuplex();
     if (d && !d.isActive()) {
       const ok = await d.start();
+      if (!state.skydiveActive) {
+        // User clicked Stop while mic was still starting — stop immediately!
+        try { d.stop(); stopLiveInterimSR(); } catch {}
+        syncSkydiveUI();
+        return;
+      }
       if (ok) { setOrbState('listen', 'Skydive Listening'); startLiveInterimSR(); }
-    } else if (d) {
+    } else if (d && state.skydiveActive) {
       d.ensureRunning?.();
       setOrbState('listen', 'Skydive Listening');
     }
-    toast('Skydive live · speak any desktop command');
+    if (state.skydiveActive) toast('Skydive live');
   } else {
+    // INSTANT 0ms stop: update UI, abort active stream, stop mic & audio BEFORE firing backend stop!
     if (state.skyLiveTimer) { clearInterval(state.skyLiveTimer); state.skyLiveTimer = null; }
     if (state.skyWatchTimer) { clearInterval(state.skyWatchTimer); state.skyWatchTimer = null; }
-    await fetch('/api/desktop/stop', {method:'POST', headers:H}).catch(()=>{});
+    syncSkydiveUI();
     abortActiveTurn();
-    if (state.duplex && state.duplex.isActive()) {
-      state.duplex.stop(); stopLiveInterimSR();
-    }
+    stopAudio();
+    try { state.duplex?.stop?.(); } catch {}
+    stopLiveInterimSR();
     setOrbState('idle');
-    morphText($('#skySubtitle'), 'Turn on Skydive and speak naturally — it sees, draws, and clicks in real time.');
+    morphText($('#skySubtitle'), 'Start Skydive and speak naturally.');
+    fetch('/api/desktop/stop', {method:'POST', headers:H}).catch(()=>{});
   }
-  syncSkydiveUI();
 }
 
 $('#skyToggleBtn').onclick = () => setSkydiveActive(!state.skydiveActive, false);
