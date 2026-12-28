@@ -123,7 +123,7 @@ def _build_runtime_workflow(base_workflow: Path, voice_server: str,
             prompt.rstrip() + "\nUser custom instructions: " + " ".join(custom.splitlines())
         )
     out = dest_dir / "workflow-runtime.yml"
-    out.write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    out.write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True, width=4096), encoding="utf-8")
     return out
 
 
@@ -590,7 +590,7 @@ def create_app(voice_server: str, bridge_base_url: str,
                 "frame-ancestors 'self' https://huggingface.co https://*.hf.space"
             )
         else:
-            resp.headers["X-Frame-Options"] = "DENY"
+            resp.headers["X-Frame-Options"] = "SAMEORIGIN"
         resp.headers["Referrer-Policy"] = "no-referrer"
         resp.headers["Cache-Control"] = "no-store"
         return resp
@@ -903,12 +903,45 @@ def create_app(voice_server: str, bridge_base_url: str,
             if h in req.headers:
                 fwd_headers[h] = req.headers[h]
         body = await req.body()
-        r = await http_client.request(req.method, path, content=body, headers=fwd_headers)
+        qs = f"?{req.url.query}" if req.url.query else ""
+        r = await http_client.request(req.method, path + qs, content=body, headers=fwd_headers)
         return _sec_headers(Response(
             content=r.content,
             status_code=r.status_code,
             media_type=r.headers.get("content-type", "application/json"),
         ))
+
+    async def api_stream_proxy(req: Request) -> Response:
+        """True real-time NDJSON streaming proxy for /api/turn and /api/desktop/skydive."""
+        path = req.url.path
+        if not _same_origin(req):
+            return JSONResponse({"message": "Not allowed"}, status_code=403)
+        err = _check_daily_cap(0.5, req=req)
+        if err:
+            return JSONResponse({"message": err}, status_code=429)
+        fwd_headers = {"X-Voice-Agent": "1"}
+        for h in ("Content-Type", "X-Custom-Instructions-B64"):
+            if h in req.headers:
+                fwd_headers[h] = req.headers[h]
+        body = await req.body()
+        qs = f"?{req.url.query}" if req.url.query else ""
+
+        async def _stream():
+            try:
+                async with httpx.AsyncClient(timeout=None) as sc:
+                    async with sc.stream(
+                        req.method, f"{voice_server.rstrip('/')}{path}{qs}",
+                        content=body, headers=fwd_headers,
+                    ) as resp:
+                        async for chunk in resp.aiter_bytes():
+                            yield chunk
+            except Exception as exc:
+                yield (json.dumps({"type": "error", "message": str(exc)}) + "\n").encode()
+
+        return _sec_headers(StreamingResponse(_stream(), media_type="application/x-ndjson", headers={
+            "Cache-Control": "no-store",
+            "X-Accel-Buffering": "no",
+        }))
 
     routes = [
         Route("/", index_page),
@@ -929,10 +962,18 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/api/events", api_events, methods=["GET"]),
         Route("/api/mode", api_proxy, methods=["POST"]),
         Route("/api/prefs", api_proxy, methods=["GET", "POST"]),
+        Route("/api/audit", api_proxy, methods=["GET"]),
+        Route("/api/audit/export", api_proxy, methods=["GET"]),
+        Route("/api/policy", api_proxy, methods=["GET", "POST"]),
         Route("/api/prism/check", api_proxy, methods=["POST"]),
         Route("/api/desktop/status", api_proxy, methods=["GET"]),
         Route("/api/desktop/screen", api_proxy, methods=["GET"]),
+        Route("/api/desktop/annotations", api_proxy, methods=["GET", "POST"]),
+        Route("/api/desktop/annotations/clear", api_proxy, methods=["POST"]),
         Route("/api/desktop/action", api_proxy, methods=["POST"]),
+        Route("/api/desktop/stop", api_proxy, methods=["POST"]),
+        Route("/api/desktop/speed", api_proxy, methods=["POST"]),
+        Route("/api/desktop/skydive", api_stream_proxy, methods=["POST"]),
         Route("/api/bill", api_proxy, methods=["POST"]),
         Route("/api/bill/confirm", api_proxy, methods=["POST"]),
         Route("/api/tasks", api_proxy, methods=["GET"]),
@@ -949,7 +990,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/api/drafts/{did:int}/delete", api_proxy, methods=["POST"]),
         Route("/api/done/{tid:int}", api_proxy, methods=["POST"]),
         Route("/api/remind/{rid:int}", api_proxy, methods=["POST"]),
-        Route("/api/turn", api_proxy, methods=["POST"]),
+        Route("/api/turn", api_stream_proxy, methods=["POST"]),
         Route("/api/reset", api_proxy, methods=["POST"]),
         Route("/api/upload", api_proxy, methods=["POST"]),
         Route("/api/upload/clear", api_proxy, methods=["POST"]),

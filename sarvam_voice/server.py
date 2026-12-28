@@ -18,6 +18,7 @@ from urllib.parse import unquote
 
 from dotenv import load_dotenv
 
+from sarvam_voice.audit import EnterpriseAuditLog
 from sarvam_voice.books import BookLibrary, VisionExplainer
 from sarvam_voice import desktop_mcp
 from sarvam_voice.doc_ai import (BillExtractor, DocAIError,
@@ -45,11 +46,13 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                  vision: VisionExplainer | None = None,
                  bus: VoiceEventBus | None = None,
                  swarm: SubagentSwarm | None = None,
-                 prism: PrismClient | None = None):
+                 prism: PrismClient | None = None,
+                 audit: EnterpriseAuditLog | None = None):
     one_turn = threading.Lock()     # one conversation, one turn at a time
     state = mode or getattr(gateway, "mode", None) or ModeState()
     book_lib = books or BookLibrary()
     event_bus = bus or VoiceEventBus(getattr(voice, "speech", None))
+    audit_log = audit or EnterpriseAuditLog()
     pending_images: list[dict] = []  # [{"bytes": ..., "mime": ..., "name": ..., "path": ...}]
 
     def _decode_custom(headers) -> str:
@@ -115,6 +118,9 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 self._json(200, {
                     "emotion_level": getattr(sp, "emotion_level", "expressive"),
                     "pace": getattr(sp, "pace", 1.0),
+                    "pitch": getattr(sp, "pitch", 0.0),
+                    "loudness": getattr(sp, "loudness", 1.0),
+                    "voice_preset": getattr(sp, "voice_preset", "companion"),
                     "language": getattr(sp, "language_override", "auto"),
                     "expressive_available": bool(early_voice()),
                 })
@@ -122,10 +128,36 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 snap = desktop_mcp.get_system_snapshot()
                 snap["open_apps"] = desktop_mcp.list_running_apps()[:12]
                 snap["prism_available"] = prism is not None
+                snap["mouse_speed"] = desktop_mcp.get_mouse_speed()
+                snap["annotations"] = desktop_mcp.get_annotations()
                 self._json(200, snap)
-            elif self.path == "/api/desktop/screen" and self._allowed():
+            elif self.path == "/api/audit" and self._allowed():
+                self._json(200, {
+                    "entries": audit_log.entries(limit=80),
+                    "chain": audit_log.verify_chain(),
+                    "policy": dict(audit_log.policy),
+                })
+            elif self.path == "/api/audit/export" and self._allowed():
+                csv_data = audit_log.export_csv().encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="sasayaku_enterprise_audit.csv"')
+                self.send_header("Content-Length", str(len(csv_data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(csv_data)
+            elif self.path == "/api/policy" and self._allowed():
+                self._json(200, {"policy": dict(audit_log.policy)})
+            elif self.path == "/api/desktop/annotations" and self._allowed():
+                self._json(200, {
+                    "annotations": desktop_mcp.get_annotations(),
+                    "mouse_speed": desktop_mcp.get_mouse_speed(),
+                    "stopped": desktop_mcp.is_stopped(),
+                })
+            elif self.path.split("?", 1)[0] == "/api/desktop/screen" and self._allowed():
                 try:
-                    jpg = desktop_mcp.capture_screen_jpeg(max_side=960, quality=72)
+                    with_grid = "grid=1" in self.path
+                    jpg = desktop_mcp.capture_screen_jpeg(max_side=1120, quality=74, with_grid=with_grid)
                     self.send_response(200)
                     self.send_header("Content-Type", "image/jpeg")
                     self.send_header("Content-Length", str(len(jpg)))
@@ -251,34 +283,78 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         sp.emotion_level = emo
                     if "pace" in body:
                         try:
-                            sp.pace = max(0.75, min(1.35, float(body["pace"])))
+                            sp.pace = max(0.5, min(2.0, float(body["pace"])))
                         except (TypeError, ValueError):
                             pass
+                    if "pitch" in body:
+                        try:
+                            sp.pitch = max(-0.5, min(0.5, float(body["pitch"])))
+                        except (TypeError, ValueError):
+                            pass
+                    if "loudness" in body:
+                        try:
+                            sp.loudness = max(0.1, min(2.5, float(body["loudness"])))
+                        except (TypeError, ValueError):
+                            pass
+                    if "voice_preset" in body:
+                        vp = str(body["voice_preset"]).strip().lower()
+                        if vp in ("default", "companion", "soft", "teacher", "podcast"):
+                            sp.voice_preset = vp
                     if "language" in body:
                         sp.language_override = str(body["language"]).strip() or "auto"
                 return self._json(200, {
                     "emotion_level": getattr(sp, "emotion_level", "expressive"),
                     "pace": getattr(sp, "pace", 1.0),
+                    "pitch": getattr(sp, "pitch", 0.0),
+                    "loudness": getattr(sp, "loudness", 1.0),
+                    "voice_preset": getattr(sp, "voice_preset", "companion"),
                     "language": getattr(sp, "language_override", "auto"),
                     "expressive_available": bool(early_voice()),
                 })
+            if self.path == "/api/policy":
+                body = json.loads(self.rfile.read(size) or b"{}")
+                pol = audit_log.update_policy(body)
+                audit_log.record(
+                    event_type="policy_update",
+                    action=f"Role={pol['role']}, Prism threshold={pol['prism_threshold']}, Maker-Checker={pol['maker_checker_enabled']}",
+                    decision="UPDATED", domain="governance",
+                    mode="local" if state.offline else "cloud",
+                )
+                return self._json(200, {"ok": True, "policy": pol})
             if self.path == "/api/prism/check":
                 body = json.loads(self.rfile.read(size) or b"{}")
                 action_text = (body.get("text") or "").strip()[:1000]
                 if not action_text:
                     return self._json(400, {"message": "Provide text to assess."})
+                threshold = float(audit_log.policy.get("prism_threshold", 0.55))
                 if state.offline or prism is None:
                     risky = desktop_mcp._is_risky(action_text)
-                    return self._json(200, {
+                    res = {
                         "model": "local-heuristic",
                         "needs_approval": risky,
                         "risk_probability": 0.9 if risky else 0.05,
                         "domain": "desktop",
                         "domain_confidence": 1.0,
                         "urgency_level": "1",
-                    })
+                    }
+                    audit_log.record(
+                        event_type="prism_check", action=action_text,
+                        decision="FLAGGED" if risky else "AUTO_APPROVED",
+                        domain="desktop", risk_probability=res["risk_probability"],
+                        mode="local",
+                    )
+                    return self._json(200, res)
                 try:
-                    return self._json(200, prism.assess_action(action_text))
+                    res = prism.assess_action(action_text)
+                    res["needs_approval"] = bool(res.get("needs_approval") or float(res.get("risk_probability", 0)) >= threshold)
+                    audit_log.record(
+                        event_type="prism_check", action=action_text,
+                        decision="FLAGGED" if res["needs_approval"] else "AUTO_APPROVED",
+                        domain=str(res.get("domain") or "desktop"),
+                        risk_probability=res.get("risk_probability"),
+                        mode="cloud",
+                    )
+                    return self._json(200, res)
                 except (PrismError, BudgetExceeded) as exc:
                     return self._json(400, {"message": str(exc)})
             if self.path == "/api/desktop/action":
@@ -290,7 +366,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 if not action:
                     return self._json(400, {"message": "Action is required."})
                 prism_res = None
-                if not confirmed and not state.offline and prism is not None and kind in ("click", "type"):
+                if not confirmed and not state.offline and prism is not None and kind in ("click", "visual_click", "mouse", "type"):
                     try:
                         prism_res = prism.assess_action(f"{kind}: {action} {value}")
                         if prism_res.get("needs_approval"):
@@ -308,6 +384,18 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     out = desktop_mcp.desktop_read_ui()
                 elif kind == "see_screen":
                     out = desktop_mcp.desktop_see_screen(value or action)
+                elif kind == "visual_click":
+                    out = desktop_mcp.desktop_visual_click(action, confirmed=confirmed)
+                elif kind == "mouse":
+                    coords = body.get("coords") or {}
+                    out = desktop_mcp.desktop_mouse(
+                        action,
+                        x=float(coords.get("x", 500)),
+                        y=float(coords.get("y", 500)),
+                        scroll_delta=int(coords.get("delta", 0)),
+                        target_label=value,
+                        confirmed=confirmed,
+                    )
                 elif kind == "click":
                     out = desktop_mcp.desktop_click_element(action, value, confirmed=confirmed)
                 elif kind == "note":
@@ -316,7 +404,41 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     out = desktop_mcp.desktop_files_notes("find_files", query=value or action)
                 else:
                     out = desktop_mcp.run_system_action(action, value)
+                audit_log.record(
+                    event_type="desktop_action",
+                    action=f"{kind}: {action} {value}".strip(),
+                    decision="MAKER_CHECKER_APPROVED" if confirmed else "EXECUTED",
+                    domain="desktop",
+                    risk_probability=(prism_res or {}).get("risk_probability"),
+                    detail=str(out)[:240],
+                    mode="local" if state.offline else "cloud",
+                )
                 return self._json(200, {"ok": True, "result": out, "prism": prism_res})
+            if self.path == "/api/desktop/stop":
+                desktop_mcp.request_stop()
+                return self._json(200, {"ok": True, "stopped": True})
+            if self.path == "/api/desktop/speed":
+                body = json.loads(self.rfile.read(size) or b"{}")
+                spd = desktop_mcp.set_mouse_speed(str(body.get("speed") or "normal"))
+                return self._json(200, {"ok": True, "mouse_speed": spd})
+            if self.path == "/api/desktop/annotations":
+                body = json.loads(self.rfile.read(size) or b"{}")
+                item = desktop_mcp.add_annotation(
+                    x=float(body.get("x", 500)),
+                    y=float(body.get("y", 500)),
+                    label=str(body.get("label") or ""),
+                    shape=str(body.get("shape") or "circle"),
+                    color=str(body.get("color") or "#f59e0b"),
+                    bg_color=str(body.get("bg_color") or "#0b1220"),
+                    text_color=str(body.get("text_color") or "#f8fafc"),
+                    radius=int(body.get("radius", 38)),
+                )
+                return self._json(200, {"ok": True, "annotation": item, "annotations": desktop_mcp.get_annotations()})
+            if self.path == "/api/desktop/annotations/clear":
+                desktop_mcp.clear_annotations()
+                return self._json(200, {"ok": True, "annotations": []})
+            if self.path == "/api/desktop/skydive":
+                return self._skydive_loop(size)
             if self.path == "/api/bill":
                 return self._bill(size)
             if self.path == "/api/bill/confirm":
@@ -723,6 +845,203 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 return self._json(200, {"ok": True, "jobs": jobs})
             except (ValueError, KeyError) as exc:
                 return self._json(400, {"message": str(exc)})
+
+        def _skydive_loop(self, size: int) -> None:
+            """Skydive real-time multi-step visual computer-use loop (NDJSON stream).
+            Observes live screen -> Gemma 4 Vision grounded action/annotation ->
+            Sarvam Prism real-time safety check -> native mouse/keyboard/app control ->
+            loops until done, stopped (Esc x2 / Stop), or user moves mouse."""
+            import re as _re
+            import time as _time
+            try:
+                body = json.loads(self.rfile.read(size) or b"{}")
+            except Exception:
+                return self._json(400, {"message": "Invalid JSON body."})
+            goal = (body.get("goal") or "").strip()[:800]
+            if not goal:
+                return self._json(400, {"message": "Provide a goal for Skydive."})
+            mode_kind = str(body.get("mode") or "act").strip().lower()
+            if mode_kind not in ("act", "teach"):
+                mode_kind = "act"
+            max_steps = max(1, min(8, int(body.get("max_steps", 5))))
+            speed = desktop_mcp.set_mouse_speed(str(body.get("speed") or desktop_mcp.get_mouse_speed()))
+            confirmed = bool(body.get("confirmed", False))
+            overlay_color = str(body.get("overlay_color") or "#f59e0b")[:32]
+            overlay_bg = str(body.get("overlay_bg") or "#0b1220")[:32]
+            overlay_text = str(body.get("overlay_text") or "#f8fafc")[:32]
+
+            if state.offline or vision is None:
+                return self._json(503, {"message": "Skydive visual loop requires online vision mode."})
+
+            desktop_mcp.clear_stop()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+
+            history: list[str] = []
+            try:
+                self._line({"type": "start", "goal": goal, "mode": mode_kind, "speed": speed, "max_steps": max_steps})
+                for step in range(1, max_steps + 1):
+                    if desktop_mcp.is_stopped():
+                        self._line({"type": "stopped", "step": step, "message": "Skydive stopped immediately."})
+                        return
+                    snap = desktop_mcp.get_system_snapshot()
+                    self._line({
+                        "type": "step", "step": step, "phase": "observing",
+                        "front_app": snap.get("front_app", ""),
+                        "front_window": snap.get("front_window", ""),
+                    })
+                    try:
+                        jpg = desktop_mcp.capture_screen_jpeg(max_side=1200, quality=76, with_grid=True)
+                    except Exception as exc:
+                        self._line({"type": "error", "step": step, "message": str(exc)})
+                        return
+
+                    if desktop_mcp.is_stopped():
+                        self._line({"type": "stopped", "step": step, "message": "Skydive stopped immediately."})
+                        return
+
+                    hist_str = "\n".join(f"- {h}" for h in history[-5:]) or "(none yet)"
+                    if mode_kind == "teach":
+                        instruction = (
+                            f"You are Sasayaku Skydive in TEACH/ANNOTATE mode. User goal: {goal}\n"
+                            f"Active app: {snap.get('front_app')} | Window: {snap.get('front_window')}\n"
+                            f"Steps taken so far:\n{hist_str}\n"
+                            f"Using the yellow 0-1000 coordinate grid, return ONLY a single JSON object to draw a helpful visual annotation "
+                            f"(circle/box/arrow) showing the user where to click, OR return done if already annotated:\n"
+                            f"{{\"action\":\"annotate\",\"x\":500,\"y\":300,\"shape\":\"circle\",\"label\":\"Click here\",\"thought\":\"short reason\"}}\n"
+                            f"or {{\"action\":\"done\",\"summary\":\"concise helpful guide\"}}"
+                        )
+                    else:
+                        instruction = (
+                            f"You are Sasayaku Skydive real-time computer-use agent. User goal: {goal}\n"
+                            f"OS: {snap.get('os')} | Active app: {snap.get('front_app')} | Window: {snap.get('front_window')}\n"
+                            f"Previous steps:\n{hist_str}\n"
+                            f"Look at the screenshot with the yellow 0-1000 coordinate grid (x=0 left..1000 right, y=0 top..1000 bottom). "
+                            f"Choose the single best next atomic action and reply ONLY with ONE JSON object:\n"
+                            f"- {{\"action\":\"open_app\",\"app\":\"Notes\",\"thought\":\"...\"}}\n"
+                            f"- {{\"action\":\"click\",\"x\":500,\"y\":300,\"label\":\"Search bar\",\"thought\":\"...\"}}\n"
+                            f"- {{\"action\":\"double_click\",\"x\":500,\"y\":300,\"label\":\"...\",\"thought\":\"...\"}}\n"
+                            f"- {{\"action\":\"type\",\"text\":\"hello\",\"press_enter\":true,\"thought\":\"...\"}}\n"
+                            f"- {{\"action\":\"shortcut\",\"shortcut\":\"cmd+t\",\"thought\":\"...\"}}\n"
+                            f"- {{\"action\":\"scroll\",\"x\":500,\"y\":500,\"delta\":-5,\"thought\":\"...\"}}\n"
+                            f"- {{\"action\":\"system\",\"sys_action\":\"volume_up\",\"value\":\"\",\"thought\":\"...\"}}\n"
+                            f"- {{\"action\":\"annotate\",\"x\":500,\"y\":300,\"shape\":\"circle\",\"label\":\"Look here\",\"thought\":\"...\"}}\n"
+                            f"- {{\"action\":\"done\",\"summary\":\"What was accomplished\"}}"
+                        )
+
+                    ans = vision.explain(jpg, question=instruction, mime="image/jpeg", citation=f"Skydive Step {step}")
+                    m = _re.search(r"\{[^{}]*\}", ans, _re.S)
+                    if not m:
+                        self._line({"type": "done", "step": step, "summary": ans[:350]})
+                        return
+                    try:
+                        plan = json.loads(m.group(0))
+                    except Exception:
+                        self._line({"type": "done", "step": step, "summary": ans[:350]})
+                        return
+
+                    act = str(plan.get("action") or "done").strip().lower()
+                    thought = str(plan.get("thought") or "").strip()
+                    label = str(plan.get("label") or plan.get("app") or plan.get("text") or plan.get("shortcut") or act).strip()
+
+                    if act == "done":
+                        summary = str(plan.get("summary") or thought or "Completed Skydive task.")
+                        self._line({"type": "done", "step": step, "summary": summary})
+                        return
+
+                    # Draw visual annotation immediately so user sees what Skydive is targeting!
+                    ann = None
+                    if "x" in plan and "y" in plan:
+                        ann = desktop_mcp.add_annotation(
+                            x=float(plan["x"]), y=float(plan["y"]),
+                            label=label[:60],
+                            shape=str(plan.get("shape") or ("circle" if act in ("click", "double_click", "annotate") else "callout")),
+                            color=overlay_color, bg_color=overlay_bg, text_color=overlay_text,
+                        )
+                    self._line({"type": "plan", "step": step, "action": act, "plan": plan, "thought": thought, "annotation": ann})
+
+                    if desktop_mcp.is_stopped():
+                        self._line({"type": "stopped", "step": step, "message": "Skydive stopped immediately."})
+                        return
+
+                    # Real-time Sarvam Prism safety check before acting
+                    if act != "annotate" and not confirmed and audit_log.policy.get("maker_checker_enabled", True):
+                        desc_for_prism = f"desktop {act}: {label} {plan.get('text', '')} {plan.get('shortcut', '')} (goal: {goal})"
+                        threshold = float(audit_log.policy.get("prism_threshold", 0.55))
+                        prism_res = None
+                        if prism is not None:
+                            try:
+                                prism_res = prism.assess_action(desc_for_prism)
+                            except Exception:
+                                prism_res = None
+                        if prism_res is None:
+                            risky = desktop_mcp._is_risky(desc_for_prism)
+                            prism_res = {"model": "local-heuristic", "needs_approval": risky,
+                                         "risk_probability": 0.9 if risky else 0.05, "domain": "desktop"}
+                        needs_app = bool(prism_res.get("needs_approval") or float(prism_res.get("risk_probability", 0)) >= threshold)
+                        prism_res["needs_approval"] = needs_app
+                        self._line({"type": "prism", "step": step, "prism": prism_res})
+                        if needs_app:
+                            audit_log.record(
+                                event_type="skydive_gate", action=f"{act}: {label}",
+                                decision="PAUSED_FOR_APPROVAL", domain=str(prism_res.get("domain") or "desktop"),
+                                risk_probability=prism_res.get("risk_probability"), detail=goal,
+                                mode="local" if state.offline else "cloud",
+                            )
+                            self._line({
+                                "type": "approval_required", "step": step,
+                                "action": act, "plan": plan, "prism": prism_res,
+                                "message": f"Sarvam Prism paused before '{act}: {label}' — approve to continue.",
+                            })
+                            return
+
+                    # Execute the action
+                    if act == "annotate":
+                        res = f"Highlighted '{label}' on screen."
+                        history.append(f"Step {step}: annotated {label}")
+                        self._line({"type": "executed", "step": step, "action": act, "result": res, "annotation": ann})
+                        if mode_kind == "teach":
+                            self._line({"type": "done", "step": step, "summary": thought or res})
+                            return
+                    elif act == "open_app":
+                        res = desktop_mcp.desktop_open_app(str(plan.get("app") or label))
+                    elif act in ("click", "double_click", "right_click", "move"):
+                        res = desktop_mcp.native_mouse(act, float(plan.get("x", 500)), float(plan.get("y", 500)), speed=speed)
+                    elif act == "scroll":
+                        res = desktop_mcp.native_mouse("scroll", float(plan.get("x", 500)), float(plan.get("y", 500)),
+                                                       scroll_delta=int(plan.get("delta", -5)), speed=speed)
+                    elif act == "type":
+                        res = desktop_mcp.desktop_type_and_shortcut(
+                            text=str(plan.get("text") or ""),
+                            press_enter=bool(plan.get("press_enter", False)),
+                            confirmed=True,
+                        )
+                    elif act == "shortcut":
+                        res = desktop_mcp.desktop_type_and_shortcut(shortcut=str(plan.get("shortcut") or ""), confirmed=True)
+                    elif act == "system":
+                        res = desktop_mcp.run_system_action(str(plan.get("sys_action") or label), str(plan.get("value") or ""))
+                    else:
+                        res = f"Skipped unknown action '{act}'."
+
+                    if str(res).startswith(("USER_TAKEOVER:", "STOPPED:")):
+                        self._line({"type": "takeover", "step": step, "message": res})
+                        return
+
+                    history.append(f"Step {step}: {act}({label}) -> {res}")
+                    audit_log.record(
+                        event_type="skydive_step", action=f"{act}: {label}",
+                        decision="MAKER_CHECKER_APPROVED" if confirmed else "AUTO_APPROVED",
+                        domain="desktop", detail=str(res)[:240],
+                        mode="local" if state.offline else "cloud",
+                    )
+                    self._line({"type": "executed", "step": step, "action": act, "result": res})
+                    _time.sleep(0.35)
+
+                self._line({"type": "done", "step": max_steps, "summary": f"Completed {max_steps} Skydive steps for: {goal}"})
+            except Exception as exc:
+                self._line({"type": "error", "message": str(exc)})
 
         def _line(self, event: dict) -> None:
             self.wfile.write(json.dumps(event, ensure_ascii=False).encode()

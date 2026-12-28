@@ -12,7 +12,7 @@ from pathlib import Path
 
 import httpx
 
-from sarvam_voice.expression import Script, clean
+from sarvam_voice.expression import Script, clean, sanitize_for_tts, split_marked_pieces
 from sarvam_voice.ledger import (ROOT, TTS_PER_1K_CHARS, Ledger, stt_cost,
                                  tts_cost)
 
@@ -42,6 +42,15 @@ EARLY_LANG_SPEAKERS = {
     "te-IN": "kavitha_te_narration",
     "kn-IN": "suchitra_kn_narration",
     "bn-IN": "bimal_bn_suspense",
+    "gu-IN": "ritu_hi_conversation",
+    "ml-IN": "aparna_en_companion",
+    "od-IN": "aparna_en_companion",
+}
+VOICE_PRESETS = {
+    "companion": ("ritu_hi_social_lively", "aparna_en_companion"),
+    "soft": ("simran_hi_latenight", "neha_en_latenight"),
+    "teacher": ("shruti_hi_edtech", "payal_en_edtech"),
+    "podcast": ("ritu_hi_conversation", "dev_en_conversational"),
 }
 TTS_LANGUAGES = {"bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN",
                  "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
@@ -121,9 +130,12 @@ class SarvamSpeech:
         self.cache_dir = cache_dir
         self.script = Script()
         self.client = client or httpx.Client(timeout=90)
-        # Runtime voice preferences (emotion knob: off | warm | expressive, pace: 0.75..1.35)
+        # Runtime voice preferences (emotion knob: off | warm | expressive, pace: 0.5..2.0)
         self.emotion_level: str = "expressive"
         self.pace: float = 1.0
+        self.pitch: float = 0.0
+        self.loudness: float = 1.0
+        self.voice_preset: str = "default"
         self.language_override: str = "auto"
 
     def _cache_file(self, *parts: bytes | str) -> Path | None:
@@ -179,7 +191,7 @@ class SarvamSpeech:
         raw_clean = speakable(clean(text))
         if not raw_clean:
             raise SpeechError("There is nothing to say.")
-        marked = speakable(self.script.acted(text)) if self.emotion_level != "off" else raw_clean
+        marked = sanitize_for_tts(speakable(self.script.acted(text))) if self.emotion_level != "off" else raw_clean
         override = (self.language_override or "auto").strip()
         language = override if override in TTS_LANGUAGES else spoken_language(raw_clean, heard)
         if language not in TTS_LANGUAGES:
@@ -187,7 +199,10 @@ class SarvamSpeech:
         early = early_voice()
         if early and self.emotion_level != "off":
             if language in VOICES:
-                return marked, language, early[0], early[1 if language == "hi-IN" else 2]
+                preset = VOICE_PRESETS.get(self.voice_preset)
+                hi_spk = preset[0] if preset else early[1]
+                en_spk = preset[1] if preset else early[2]
+                return marked, language, early[0], hi_spk if language == "hi-IN" else en_spk
             if language in EARLY_LANG_SPEAKERS:
                 return marked, language, early[0], EARLY_LANG_SPEAKERS[language]
         return raw_clean, language, *VOICES.get(language, FALLBACK_VOICE)
@@ -196,14 +211,19 @@ class SarvamSpeech:
         """Raw sound (STREAM_RATE), each piece as soon as Bulbul has it.
         Any length: long text is several requests, one after the other."""
         text, language, model, speaker = self._voice(text, heard)
-        limit = MAX_CHARS if model in TTS_PER_1K_CHARS else EARLY_CHARS
-        for part in in_pieces(text, limit):
+        known = model in TTS_PER_1K_CHARS
+        limit = MAX_CHARS if known else EARLY_CHARS
+        parts = in_pieces(text, limit) if known else split_marked_pieces(text, limit)
+        for part in parts:
             yield from self._stream(part, language, model, speaker)
 
     def _stream(self, text: str, language: str, model: str,
                 speaker: str) -> Iterator[bytes]:
         pace = max(0.5, min(2.0, round(float(self.pace), 2)))
-        cache = self._cache_file("stream", model, speaker, language, f"p{pace}", text)
+        pitch = max(-0.5, min(0.5, round(float(self.pitch), 2)))
+        loudness = max(0.1, min(2.5, round(float(self.loudness), 2)))
+        cache = self._cache_file("stream", model, speaker, language,
+                                 f"p{pace}:pi{pitch}:l{loudness}", text)
         if cache and cache.exists():
             yield cache.read_bytes()
             return
@@ -217,6 +237,10 @@ class SarvamSpeech:
         }
         if pace != 1.0:
             body["pace"] = pace
+        if pitch != 0.0:
+            body["pitch"] = pitch
+        if loudness != 1.0:
+            body["loudness"] = loudness
         try:
             with self.client.stream(
                     "POST", API + "/text-to-speech/stream",

@@ -7,17 +7,94 @@ from __future__ import annotations
 
 import re
 
-MARKS = re.compile(r"</?(?:happy|sad|angry|fear|confused|whisper|shout)>"
+MARKS = re.compile(r"</?(?:happy|sad|angry|fear|confused|lust|whisper|shout)>"
                    r"|\[(?:LAUGH|CRY|SIGH|COUGH)\] ?")
+_BAD_SOUND_CLOSE = re.compile(r"\[/(?:LAUGH|CRY|SIGH|COUGH)\]", re.I)
+_BAD_STAGE_DIR = re.compile(
+    r"\((?:whispering|laughing|sighing|crying|shouting|smiling|chuckling|giggles|pauses?)\)",
+    re.I,
+)
 LONGEST = len("</confused>")
 
 HOW_TO_ACT = """
 
-Your voice can act. When the moment is playful, exciting or sad, or the user
-asks for expression, mark your words like this: <happy>So good!</happy>, and
-likewise <sad>, <confused>, <whisper> or <shout>; and [LAUGH] or [SIGH] where
-the sound belongs. At most one mark on a sentence and two sounds in a reply.
-Plain requests need no marks. The user never sees them, so never mention them."""
+Your voice can act and perform with natural emotion and realistic speech delivery:
+- Tags (always in English, never mention or explain them):
+  Emotion tags (place before the sentence, close with </tag> when returning to normal voice):
+  <happy>, <sad>, <angry>, <fear>, <confused>, <whisper>, <shout>.
+  Sound tags (place at natural pauses, NEVER close them): [LAUGH], [SIGH], [CRY], [COUGH].
+- Use at most ONE emotion tag and ONE or TWO sound tags per sentence. Plain factual answers need no tags.
+- Write the way people actually speak: short expressive sentences, words that match the feeling, commas for short pauses, '...' for hesitation, and '!' for energy.
+- Script & pronunciation rules for crystal-clear speech:
+  1. Write every Indian language in its OWN native script (e.g. आपका order confirm हो गया है — never Romanise Hindi, Punjabi, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, or Odia).
+  2. Write Indian names and places in native script when speaking Indic/Hinglish.
+  3. Write dates and numbers as spoken words (e.g. "3 November", not "3/11").
+  4. Never output Markdown, SSML, HTML, stage directions like (whispering), or unsupported tags like [YAWN] or [/LAUGH]."""
+
+
+def sanitize_for_tts(text: str) -> str:
+    """Remove malformed/unsupported stage directions or closed sound tags so TTS
+    never speaks them out loud, while preserving the 12 valid expression tags."""
+    text = _BAD_SOUND_CLOSE.sub("", text)
+    text = _BAD_STAGE_DIR.sub("", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def split_marked_pieces(text: str, limit: int = 500) -> list[str]:
+    """Split expressive marked text at sentence boundaries under `limit` chars,
+    repeating any open emotion tag at the start of each continuation chunk so
+    emotion never fades and tags stay balanced. Never returns a tag-only chunk."""
+    text = sanitize_for_tts(text)
+    if not text:
+        return []
+    if len(text) <= limit:
+        return [text] if clean(text).strip() else []
+
+    pieces: list[str] = []
+    rest = text
+    active_tags: list[str] = []
+    while rest:
+        prefix = "".join(f"<{t}>" for t in active_tags)
+        budget = max(80, limit - len(prefix) - 24)
+        if len(rest) <= budget:
+            chunk = rest
+            rest = ""
+        else:
+            cut = rest[:budget]
+            # Avoid cutting inside a tag like <happy> or [LAUGH]
+            open_lt = cut.rfind("<")
+            close_gt = cut.rfind(">")
+            if open_lt > close_gt:
+                cut = cut[:open_lt]
+            open_lb = cut.rfind("[")
+            close_rb = cut.rfind("]")
+            if open_lb > close_rb:
+                cut = cut[:open_lb]
+            end = max(cut.rfind(m) for m in ("।", ".", "?", "!"))
+            if end > int(len(cut) * 0.35):
+                chunk = cut[:end + 1]
+            else:
+                sp = cut.rfind(" ")
+                chunk = cut[:sp] if sp > 20 else cut
+            rest = rest[len(chunk):].lstrip()
+
+        full_chunk = (prefix + chunk).strip()
+        # Track emotion tags still open at the end of this chunk
+        open_now = list(active_tags)
+        for m in _TAG_RE.finditer(chunk):
+            closing, tag = bool(m.group(1)), m.group(2)
+            if not closing:
+                if tag not in open_now:
+                    open_now.append(tag)
+            elif tag in open_now:
+                open_now.remove(tag)
+        # Close tags cleanly at end of chunk so each TTS request is self-contained
+        if open_now and rest:
+            full_chunk = full_chunk + "".join(f"</{t}>" for t in reversed(open_now))
+        active_tags = open_now
+        if clean(full_chunk).strip():
+            pieces.append(full_chunk)
+    return pieces
 
 
 def clean(text: str) -> str:
@@ -28,7 +105,7 @@ def _key(text: str) -> str:
     return re.sub(r"\s+", "", clean(text))
 
 
-_TAG_RE = re.compile(r"<(/?)(happy|sad|angry|fear|confused|whisper|shout)>")
+_TAG_RE = re.compile(r"<(/?)(happy|sad|angry|fear|confused|lust|whisper|shout)>")
 
 
 def _extract_marked_slice(marked: str, target_key: str) -> str | None:

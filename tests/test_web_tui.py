@@ -39,9 +39,14 @@ def test_web_tui_serves_terminal_classic_vendor_and_protects_bridge(tmp_path):
     with TestClient(app) as client:
         r_root = client.get("/")
         assert r_root.status_code == 200
-        assert "xterm.js" in r_root.text
-        assert "Private Local" in r_root.text
-        assert r_root.headers["x-frame-options"] == "DENY"
+        assert "Sasayaku" in r_root.text
+        assert "Skydive" in r_root.text
+        assert r_root.headers["x-frame-options"] == "SAMEORIGIN"
+
+        r_tui = client.get("/tui")
+        assert r_tui.status_code == 200
+        assert "xterm.js" in r_tui.text
+        assert "Private Local" in r_tui.text
 
         r_classic = client.get("/classic")
         assert r_classic.status_code == 200

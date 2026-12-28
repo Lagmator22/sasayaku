@@ -18,13 +18,17 @@ Safety:
 """
 from __future__ import annotations
 
+import ctypes
 import io
 import json
+import math
 import os
 import platform
+import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -40,6 +44,75 @@ IS_MAC = sys.platform == "darwin"
 IS_WIN = sys.platform == "win32"
 
 mcp = FastMCP("desktop")
+
+# Shared real-time Skydive runtime state (abort event, cursor speed, visual annotations)
+_STATE_LOCK = threading.Lock()
+_STOP_EVENT = threading.Event()
+_MOUSE_SPEED = "normal"  # "slow" | "normal" | "fast"
+_ANNOTATIONS: list[dict] = []
+_LAST_CURSOR: dict = {"x": 500, "y": 500, "at": 0.0, "label": ""}
+
+
+def set_mouse_speed(speed: str) -> str:
+    global _MOUSE_SPEED
+    s = (speed or "normal").strip().lower()
+    if s not in ("slow", "normal", "fast"):
+        s = "normal"
+    with _STATE_LOCK:
+        _MOUSE_SPEED = s
+    return s
+
+
+def get_mouse_speed() -> str:
+    with _STATE_LOCK:
+        return _MOUSE_SPEED
+
+
+def request_stop() -> None:
+    """Immediately signal any running Skydive loop or cursor glide to stop."""
+    _STOP_EVENT.set()
+
+
+def clear_stop() -> None:
+    _STOP_EVENT.clear()
+
+
+def is_stopped() -> bool:
+    return _STOP_EVENT.is_set()
+
+
+def add_annotation(x: float, y: float, label: str = "", shape: str = "circle",
+                   color: str = "#f59e0b", bg_color: str = "#0b1220",
+                   text_color: str = "#f8fafc", radius: int = 38) -> dict:
+    """Add an on-screen visual overlay annotation (normalized 0..1000 coords)."""
+    item = {
+        "id": int(time.time() * 1000) % 10_000_000,
+        "x": round(max(0.0, min(1000.0, float(x))), 1),
+        "y": round(max(0.0, min(1000.0, float(y))), 1),
+        "label": (label or "").strip()[:140],
+        "shape": shape if shape in ("circle", "box", "arrow", "callout") else "circle",
+        "color": (color or "#f59e0b")[:32],
+        "bg_color": (bg_color or "#0b1220")[:32],
+        "text_color": (text_color or "#f8fafc")[:32],
+        "radius": max(14, min(140, int(radius))),
+        "at": time.time(),
+    }
+    with _STATE_LOCK:
+        _ANNOTATIONS.append(item)
+        if len(_ANNOTATIONS) > 12:
+            del _ANNOTATIONS[:-12]
+        _LAST_CURSOR.update({"x": item["x"], "y": item["y"], "at": item["at"], "label": item["label"]})
+    return item
+
+
+def get_annotations() -> list[dict]:
+    with _STATE_LOCK:
+        return list(_ANNOTATIONS)
+
+
+def clear_annotations() -> None:
+    with _STATE_LOCK:
+        _ANNOTATIONS.clear()
 
 RISKY_WORDS = (
     "delete", "remove", "erase", "trash", "empty", "format", "wipe",
@@ -131,9 +204,13 @@ def _as_escape(s: str) -> str:
     return s.replace("\\", "\\\\").replace('"', '\\"')
 
 
-def capture_screen_jpeg(max_side: int = 1280, quality: int = 80) -> bytes:
-    """Capture the current desktop screen into a compact JPEG (<150 KB)."""
-    from PIL import Image
+def capture_screen_jpeg(max_side: int = 1280, quality: int = 80,
+                        with_grid: bool = False) -> bytes:
+    """Capture the current desktop screen into a compact JPEG (<150 KB).
+    When `with_grid=True`, overlays a crisp 0..1000 normalized coordinate grid
+    (SeeClick / open-skydive visual grounding pattern) so Gemma 4 Vision can
+    return exact normalized (x, y) click coordinates for ANY UI element."""
+    from PIL import Image, ImageDraw
 
     if IS_MAC:
         with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tf:
@@ -158,9 +235,194 @@ def capture_screen_jpeg(max_side: int = 1280, quality: int = 80) -> bytes:
         img = img.convert("RGB")
     if max(img.size) > max_side:
         img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+
+    if with_grid:
+        draw = ImageDraw.Draw(img, "RGBA")
+        w, h = img.size
+        for frac in range(1, 10):
+            gx = int(w * frac / 10)
+            gy = int(h * frac / 10)
+            draw.line([(gx, 0), (gx, h)], fill=(56, 189, 248, 90), width=1)
+            draw.line([(0, gy), (w, gy)], fill=(56, 189, 248, 90), width=1)
+            draw.rectangle([(gx + 2, 2), (gx + 34, 16)], fill=(10, 14, 22, 170))
+            draw.text((gx + 5, 3), str(frac * 100), fill=(250, 204, 21, 255))
+            draw.rectangle([(2, gy + 2), (34, gy + 16)], fill=(10, 14, 22, 170))
+            draw.text((5, gy + 3), str(frac * 100), fill=(250, 204, 21, 255))
+
     out = io.BytesIO()
     img.save(out, format="JPEG", quality=quality, optimize=True)
     return out.getvalue()
+
+
+def _screen_size() -> tuple[int, int]:
+    """Return logical desktop screen (width, height) on macOS or Windows."""
+    if IS_MAC:
+        try:
+            cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+            cg.CGMainDisplayID.restype = ctypes.c_uint32
+            cg.CGDisplayPixelsWide.argtypes = [ctypes.c_uint32]
+            cg.CGDisplayPixelsWide.restype = ctypes.c_size_t
+            cg.CGDisplayPixelsHigh.argtypes = [ctypes.c_uint32]
+            cg.CGDisplayPixelsHigh.restype = ctypes.c_size_t
+            did = cg.CGMainDisplayID()
+            return int(cg.CGDisplayPixelsWide(did)), int(cg.CGDisplayPixelsHigh(did))
+        except Exception:
+            return 1440, 900
+    if IS_WIN:
+        try:
+            u32 = ctypes.windll.user32
+            return int(u32.GetSystemMetrics(0)), int(u32.GetSystemMetrics(1))
+        except Exception:
+            return 1920, 1080
+    return 1440, 900
+
+
+def _get_cursor_pos() -> tuple[float, float] | None:
+    """Read current native OS cursor pixel position (for smooth glide & user-takeover detection)."""
+    if IS_MAC:
+        try:
+            class CGPoint(ctypes.Structure):
+                _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
+            cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+            cg.CGEventCreate.argtypes = [ctypes.c_void_p]
+            cg.CGEventCreate.restype = ctypes.c_void_p
+            cg.CGEventGetLocation.argtypes = [ctypes.c_void_p]
+            cg.CGEventGetLocation.restype = CGPoint
+            cg.CFRelease.argtypes = [ctypes.c_void_p]
+            ev = cg.CGEventCreate(None)
+            if not ev:
+                return None
+            pt = cg.CGEventGetLocation(ev)
+            cg.CFRelease(ev)
+            return float(pt.x), float(pt.y)
+        except Exception:
+            return None
+    if IS_WIN:
+        try:
+            class POINT(ctypes.Structure):
+                _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+            pt = POINT()
+            if ctypes.windll.user32.GetCursorPos(ctypes.byref(pt)):
+                return float(pt.x), float(pt.y)
+        except Exception:
+            return None
+    return None
+
+
+def native_mouse(action: str, x_norm: float, y_norm: float, scroll_delta: int = 0,
+                 speed: str | None = None, detect_takeover: bool = True) -> str:
+    """Zero-dependency native OS mouse control using normalized 0..1000 coordinates
+    (macOS CoreGraphics CGEvent / Windows user32 SetCursorPos + mouse_event).
+    Supports Skydive mouse speeds ('slow', 'normal', 'fast') and instant user-takeover yield."""
+    sw, sh = _screen_size()
+    x_clamped = max(0.0, min(1000.0, float(x_norm)))
+    y_clamped = max(0.0, min(1000.0, float(y_norm)))
+    px = max(0, min(sw - 1, int(round(x_clamped / 1000.0 * sw))))
+    py = max(0, min(sh - 1, int(round(y_clamped / 1000.0 * sh))))
+    act = (action or "click").strip().lower()
+    spd = (speed or get_mouse_speed()).strip().lower()
+    if spd not in ("slow", "normal", "fast"):
+        spd = "normal"
+
+    with _STATE_LOCK:
+        _LAST_CURSOR.update({"x": round(x_clamped, 1), "y": round(y_clamped, 1), "at": time.time(), "label": act})
+
+    def _glide(move_fn) -> str | None:
+        if spd == "fast":
+            move_fn(px, py)
+            return None
+        start = _get_cursor_pos()
+        if not start:
+            move_fn(px, py)
+            return None
+        sx, sy = start
+        steps = 20 if spd == "slow" else 9
+        dt = 0.017 if spd == "slow" else 0.013
+        expected_x, expected_y = sx, sy
+        for i in range(1, steps + 1):
+            if is_stopped():
+                return "STOPPED: Skydive was stopped by the user."
+            if detect_takeover and i > 1:
+                cur = _get_cursor_pos()
+                if cur and math.hypot(cur[0] - expected_x, cur[1] - expected_y) > 48.0:
+                    request_stop()
+                    return "USER_TAKEOVER: You moved the mouse — Skydive yielded control immediately."
+            t = i / steps
+            eased = 1.0 - (1.0 - t) ** 3  # cubic ease-out
+            nx = sx + (px - sx) * eased
+            ny = sy + (py - sy) * eased
+            move_fn(int(round(nx)), int(round(ny)))
+            expected_x, expected_y = nx, ny
+            time.sleep(dt)
+        return None
+
+    if IS_MAC:
+        class CGPoint(ctypes.Structure):
+            _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
+
+        cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+        cg.CGEventCreateMouseEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint32, CGPoint, ctypes.c_uint32]
+        cg.CGEventCreateMouseEvent.restype = ctypes.c_void_p
+        cg.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
+        cg.CGEventSetIntegerValueField.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int64]
+        cg.CFRelease.argtypes = [ctypes.c_void_p]
+
+        def _post_at(mx: float, my: float, ev_type: int, btn: int = 0, clicks: int = 0) -> None:
+            ev = cg.CGEventCreateMouseEvent(None, ev_type, CGPoint(float(mx), float(my)), btn)
+            if ev:
+                if clicks > 1:
+                    cg.CGEventSetIntegerValueField(ev, 1, clicks)
+                cg.CGEventPost(0, ev)
+                cg.CFRelease(ev)
+
+        interrupted = _glide(lambda mx, my: _post_at(mx, my, 5, 0))
+        if interrupted:
+            return interrupted
+        if act == "move":
+            return f"Moved cursor to ({px}, {py}) [{spd}]."
+        if act == "click":
+            _post_at(px, py, 1, 0); time.sleep(0.03); _post_at(px, py, 2, 0)
+            return f"Clicked at ({px}, {py}) [norm {int(x_clamped)}, {int(y_clamped)}, {spd}]."
+        if act == "double_click":
+            _post_at(px, py, 1, 0, 1); _post_at(px, py, 2, 0, 1); time.sleep(0.04)
+            _post_at(px, py, 1, 0, 2); _post_at(px, py, 2, 0, 2)
+            return f"Double-clicked at ({px}, {py}) [{spd}]."
+        if act == "right_click":
+            _post_at(px, py, 3, 1); time.sleep(0.03); _post_at(px, py, 4, 1)
+            return f"Right-clicked at ({px}, {py}) [{spd}]."
+        if act == "scroll":
+            cg.CGEventCreateScrollWheelEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int32]
+            cg.CGEventCreateScrollWheelEvent.restype = ctypes.c_void_p
+            ev = cg.CGEventCreateScrollWheelEvent(None, 0, 1, int(scroll_delta or -4))
+            if ev:
+                cg.CGEventPost(0, ev)
+                cg.CFRelease(ev)
+            return f"Scrolled {scroll_delta or -4} at ({px}, {py})."
+        return f"Unsupported mouse action '{action}'."
+
+    if IS_WIN:
+        u32 = ctypes.windll.user32
+        interrupted = _glide(lambda mx, my: u32.SetCursorPos(int(mx), int(my)))
+        if interrupted:
+            return interrupted
+        if act == "move":
+            return f"Moved cursor to ({px}, {py}) [{spd}]."
+        if act == "click":
+            u32.mouse_event(0x0002, 0, 0, 0, 0); time.sleep(0.03); u32.mouse_event(0x0004, 0, 0, 0, 0)
+            return f"Clicked at ({px}, {py}) [norm {int(x_clamped)}, {int(y_clamped)}, {spd}]."
+        if act == "double_click":
+            for _ in range(2):
+                u32.mouse_event(0x0002, 0, 0, 0, 0); u32.mouse_event(0x0004, 0, 0, 0, 0); time.sleep(0.05)
+            return f"Double-clicked at ({px}, {py}) [{spd}]."
+        if act == "right_click":
+            u32.mouse_event(0x0008, 0, 0, 0, 0); time.sleep(0.03); u32.mouse_event(0x0010, 0, 0, 0, 0)
+            return f"Right-clicked at ({px}, {py}) [{spd}]."
+        if act == "scroll":
+            u32.mouse_event(0x0800, 0, 0, int((scroll_delta or -4) * 120), 0)
+            return f"Scrolled {scroll_delta or -4} at ({px}, {py})."
+        return f"Unsupported mouse action '{action}'."
+
+    return "Mouse control is supported on macOS and Windows."
 
 
 def get_system_snapshot() -> dict:
@@ -599,6 +861,90 @@ def desktop_type_and_shortcut(text: str = "", shortcut: str = "",
             parts.append("pressed Enter")
         return "Done: " + ", ".join(parts) if parts else "Nothing to type or press."
     return "desktop_type_and_shortcut is supported on macOS and Windows."
+
+
+@mcp.tool
+def desktop_mouse(action: str, x: float = 500, y: float = 500,
+                  scroll_delta: int = 0, target_label: str = "",
+                  confirmed: bool = False) -> str:
+    """Native pixel-level OS mouse control (click, double_click, right_click,
+    move, scroll) using normalized 0..1000 coordinates (x=0 left..1000 right,
+    y=0 top..1000 bottom). Works on ANY app including Electron/Chrome/canvas."""
+    if not _enabled():
+        return "Desktop control is disabled on this server."
+    if target_label and _is_risky(target_label) and not confirmed:
+        return (
+            f"APPROVAL_REQUIRED: clicking '{target_label}' looks irreversible/sensitive. "
+            f"Ask the user to confirm by voice, then call desktop_mouse with confirmed=True."
+        )
+    return native_mouse(action, x, y, scroll_delta=scroll_delta)
+
+
+@mcp.tool
+def desktop_visual_click(target_description: str, double_click: bool = False,
+                         confirmed: bool = False) -> str:
+    """Skydive visual grounding: captures live screen with a 0..1000 coordinate
+    grid overlay, asks Gemma 4 Vision for the exact (x, y) center of
+    `target_description`, and clicks it natively on macOS or Windows."""
+    if not _enabled():
+        return "Desktop control is disabled on this server."
+    if _is_risky(target_description) and not confirmed:
+        return (
+            f"APPROVAL_REQUIRED: '{target_description}' looks irreversible/sensitive. "
+            f"Ask the user to confirm by voice, then call desktop_visual_click with confirmed=True."
+        )
+    try:
+        jpg = capture_screen_jpeg(max_side=1280, quality=80, with_grid=True)
+    except Exception as exc:
+        return f"Error capturing screen: {exc}"
+    server = os.environ.get("SARVAM_VOICE_SERVER", "http://127.0.0.1:8791")
+    q = (
+        f"Locate the UI element '{target_description}' using the yellow 0-1000 coordinate grid "
+        f"(x=0 left to 1000 right, y=0 top to 1000 bottom). Reply ONLY with JSON: "
+        f"{{\"found\": true, \"x\": <0-1000>, \"y\": <0-1000>, \"label\": \"...\"}} or {{\"found\": false}}."
+    )
+    try:
+        r = httpx.post(
+            f"{server}/api/vision",
+            content=jpg,
+            headers={
+                "X-Voice-Agent": "1",
+                "X-Vision-Question": quote(q, safe=""),
+                "X-Vision-Citation": "Skydive Grid Grounding",
+                "Content-Type": "image/jpeg",
+            },
+            timeout=90,
+        )
+    except httpx.HTTPError as exc:
+        return f"Error: vision server unreachable ({type(exc).__name__})."
+    if r.status_code != 200:
+        return f"Vision error ({r.status_code}): {r.text[:200]}"
+    ans = r.json().get("answer", "")
+    m = re.search(r"\{[^{}]*\}", ans)
+    if not m:
+        return f"Could not parse coordinates for '{target_description}': {ans[:200]}"
+    try:
+        loc = json.loads(m.group(0))
+    except Exception:
+        return f"Invalid coordinate JSON for '{target_description}': {ans[:200]}"
+    if not loc.get("found") or "x" not in loc or "y" not in loc:
+        return f"Element '{target_description}' was not found on screen."
+    act = "double_click" if double_click else "click"
+    add_annotation(float(loc["x"]), float(loc["y"]), label=loc.get("label", target_description), shape="circle", color="#f59e0b")
+    res = native_mouse(act, float(loc["x"]), float(loc["y"]))
+    return f"Grounded '{loc.get('label', target_description)}' -> {res}"
+
+
+@mcp.tool
+def desktop_annotate(x: float, y: float, label: str = "", shape: str = "circle",
+                     color: str = "#f59e0b", bg_color: str = "#0b1220",
+                     text_color: str = "#f8fafc", radius: int = 38) -> str:
+    """Draw a Skydive visual overlay annotation (circle, box, arrow, or callout)
+    at normalized 0..1000 coordinates on the live screen preview to highlight
+    where to click or teach the user a workflow without clicking for them."""
+    item = add_annotation(x, y, label=label, shape=shape, color=color,
+                          bg_color=bg_color, text_color=text_color, radius=radius)
+    return f"Annotated screen at ({item['x']}, {item['y']}) with {item['shape']} '{item['label']}'."
 
 
 @mcp.tool

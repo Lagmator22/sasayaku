@@ -84,3 +84,64 @@ def test_speech_emotion_knob_and_native_languages(tmp_path, monkeypatch):
     _, lang2, model2, _ = sp._voice("नमस्ते", "hi-IN")
     assert lang2 == "hi-IN"
     assert model2 == "bulbul:v4-flash"
+
+    # Voice preset & Malayalam/Odia expressive support
+    sp.emotion_level = "expressive"
+    sp.voice_preset = "soft"
+    _, _, _, spk_hi = sp._voice("नमस्ते", "hi-IN")
+    assert spk_hi == "simran_hi_latenight"
+    _, lang_ml, model_ml, spk_ml = sp._voice("നമസ്കാരം", "ml-IN")
+    assert lang_ml == "ml-IN" and model_ml == "early-test-model" and spk_ml == "aparna_en_companion"
+
+
+def test_expression_sanitize_and_marked_chunk_splitting():
+    from sarvam_voice.expression import sanitize_for_tts, split_marked_pieces
+
+    cleaned = sanitize_for_tts("<happy>Hello! (whispering) [LAUGH][/LAUGH] <lust>Stay.</lust></happy>")
+    assert "(whispering)" not in cleaned
+    assert "[/LAUGH]" not in cleaned
+    assert "<happy>" in cleaned and "[LAUGH]" in cleaned and "<lust>" in cleaned
+
+    # Long text > 500 chars repeats active emotion tag in each continuation chunk
+    long_txt = "<happy>" + ("This is an expressive sentence for testing. " * 20) + "</happy>"
+    parts = split_marked_pieces(long_txt, limit=260)
+    assert len(parts) >= 3
+    assert all(p.startswith("<happy>") for p in parts)
+    assert all(len(p) <= 270 for p in parts)
+
+
+def test_skydive_annotations_speed_and_stop():
+    desktop_mcp.clear_annotations()
+    ann = desktop_mcp.add_annotation(1200, -50, label="Search Button", shape="circle", color="#38bdf8")
+    assert ann["x"] == 1000.0 and ann["y"] == 0.0
+    assert len(desktop_mcp.get_annotations()) == 1
+    assert desktop_mcp.set_mouse_speed("slow") == "slow"
+    assert desktop_mcp.get_mouse_speed() == "slow"
+    desktop_mcp.set_mouse_speed("normal")
+    desktop_mcp.request_stop()
+    assert desktop_mcp.is_stopped() is True
+    desktop_mcp.clear_stop()
+    assert desktop_mcp.is_stopped() is False
+    desktop_mcp.clear_annotations()
+    assert desktop_mcp.get_annotations() == []
+    assert "APPROVAL_REQUIRED" in desktop_mcp.desktop_mouse("click", 500, 500, target_label="Delete All", confirmed=False)
+
+
+def test_enterprise_audit_sha256_chain_and_tamper_detection(tmp_path):
+    from sarvam_voice.audit import EnterpriseAuditLog
+
+    log = EnterpriseAuditLog(tmp_path / "audit.jsonl")
+    log.update_policy({"role": "Finance & Ops", "prism_threshold": 0.6})
+    e1 = log.record(event_type="prism_check", action="Wire transfer", decision="FLAGGED", risk_probability=0.92)
+    e2 = log.record(event_type="desktop_action", action="click: Approve", decision="MAKER_CHECKER_APPROVED")
+    assert e2["prev_hash"] == e1["entry_hash"]
+    check = log.verify_chain()
+    assert check["valid"] is True and check["count"] == 2
+    csv_out = log.export_csv()
+    assert "Wire transfer" in csv_out and "Finance & Ops" in csv_out
+
+    # Tamper with file and prove SHA-256 chain catches it!
+    raw = (tmp_path / "audit.jsonl").read_text(encoding="utf-8").replace("Wire transfer", "Safe transfer")
+    (tmp_path / "audit.jsonl").write_text(raw, encoding="utf-8")
+    tampered = log.verify_chain()
+    assert tampered["valid"] is False and tampered["broken_at"] == 1
