@@ -575,10 +575,12 @@ def create_app(voice_server: str, bridge_base_url: str,
     )
     salt = secrets.token_hex(12)
     visitor_counts: dict[tuple[str, str], int] = defaultdict(int)
-    # Out-of-band audio clip ring buffer: keeps NDJSON stream lines tiny (<1KB)
-    # so SSH/HTTP reverse tunnels (Serveo, Cloudflare) NEVER truncate chunked
-    # streams mid-WAV and cause Chrome `TypeError: network error`!
+    # Out-of-band audio clip ring buffer + short-poll async job store:
+    # Keeps EVERY HTTP request over reverse tunnels (Serveo / Cloudflare) tiny
+    # and short-lived (<3s, fixed Content-Length) so free tunnel proxies NEVER
+    # truncate chunked streams or throw Chrome `TypeError: network error`!
     audio_clips: OrderedDict[str, tuple[float, bytes]] = OrderedDict()
+    async_jobs: OrderedDict[str, dict] = OrderedDict()
 
     def _stash_audio_clip(b64_wav: str) -> str | None:
         try:
@@ -594,6 +596,16 @@ def create_app(voice_server: str, bridge_base_url: str,
         audio_clips[cid] = (now_t, raw)
         return f"/api/audio/{cid}"
 
+    def _compact_event_dict(ev: dict) -> dict:
+        b64 = ev.get("wav")
+        if isinstance(b64, str) and len(b64) > 16_000:
+            clip_url = _stash_audio_clip(b64)
+            if clip_url:
+                ev = dict(ev)
+                ev.pop("wav", None)
+                ev["audio_url"] = clip_url
+        return ev
+
     async def api_audio_clip(req: Request) -> Response:
         cid = req.path_params["cid"]
         entry = audio_clips.get(cid)
@@ -606,6 +618,47 @@ def create_app(voice_server: str, bridge_base_url: str,
             media_type="audio/wav",
             headers={"Content-Length": str(len(raw))},
         ))
+
+    async def api_job_poll(req: Request) -> Response:
+        jid = req.path_params["jid"]
+        job = async_jobs.get(jid)
+        if not job:
+            return _sec_headers(JSONResponse({"events": [], "cursor": 0, "done": True, "missing": True}, status_code=404))
+        try:
+            after = max(0, int(req.query_params.get("after", "0")))
+        except ValueError:
+            after = 0
+        # Short long-poll (max 2.2s) so response always completes well under tunnel timeouts
+        deadline = time.monotonic() + 2.2
+        while len(job["events"]) <= after and not job["done"]:
+            rem = deadline - time.monotonic()
+            if rem <= 0:
+                break
+            job["notify"].clear()
+            try:
+                await asyncio.wait_for(job["notify"].wait(), timeout=min(rem, 0.5))
+            except asyncio.TimeoutError:
+                pass
+        batch = job["events"][after:]
+        new_cursor = after + len(batch)
+        return _sec_headers(JSONResponse({
+            "events": batch,
+            "cursor": new_cursor,
+            "done": bool(job["done"] and new_cursor >= len(job["events"])),
+        }))
+
+    async def api_job_cancel(req: Request) -> Response:
+        if not _same_origin(req):
+            return JSONResponse({"message": "Not allowed"}, status_code=403)
+        jid = req.path_params["jid"]
+        job = async_jobs.get(jid)
+        if job:
+            t = job.get("task")
+            if t and not t.done():
+                t.cancel()
+            job["done"] = True
+            job["notify"].set()
+        return _sec_headers(JSONResponse({"ok": True}))
 
     def _visitor_id(req: Request) -> str:
         ip = req.client.host if req.client else "unknown"
@@ -1007,20 +1060,67 @@ def create_app(voice_server: str, bridge_base_url: str,
         body = await req.body()
         qs = f"?{req.url.query}" if req.url.query else ""
 
+        # Tunnel-proof Async Job mode (`X-Async-Job: 1`):
+        # Starts the localhost voice/Skydive stream in-process and returns a job_id in <20ms
+        # so the browser polls tiny fixed-length JSON batches via `/api/jobs/<jid>?after=N`
+        # — 100% immune to Serveo/proxy chunked-stream drops and timeouts!
+        if req.headers.get("X-Async-Job") == "1":
+            now_t = time.monotonic()
+            while async_jobs and (len(async_jobs) >= 32 or (now_t - next(iter(async_jobs.values()))["at"]) > 300.0):
+                _, old = async_jobs.popitem(last=False)
+                ot = old.get("task")
+                if ot and not ot.done():
+                    ot.cancel()
+            jid = secrets.token_urlsafe(12)
+            job = {"at": now_t, "events": [], "done": False, "notify": asyncio.Event(), "task": None}
+            async_jobs[jid] = job
+
+            async def _run_job():
+                try:
+                    async with httpx.AsyncClient(timeout=None) as sc:
+                        async with sc.stream(
+                            req.method, f"{voice_server.rstrip('/')}{path}{qs}",
+                            content=body, headers=fwd_headers,
+                        ) as resp:
+                            if resp.status_code >= 400:
+                                txt = (await resp.aread()).decode("utf-8", errors="ignore")
+                                msg = txt[:240] or f"Server error ({resp.status_code})"
+                                try:
+                                    msg = json.loads(txt).get("message", msg)
+                                except Exception:
+                                    pass
+                                job["events"].append({"type": "error", "message": msg})
+                                job["notify"].set()
+                                return
+                            async for line in resp.aiter_lines():
+                                s = line.strip()
+                                if not s:
+                                    continue
+                                try:
+                                    ev = _compact_event_dict(json.loads(s))
+                                    job["events"].append(ev)
+                                    job["notify"].set()
+                                except Exception:
+                                    continue
+                except asyncio.CancelledError:
+                    return
+                except Exception as exc:
+                    job["events"].append({"type": "error", "message": str(exc)})
+                finally:
+                    job["done"] = True
+                    job["notify"].set()
+
+            job["task"] = asyncio.create_task(_run_job())
+            return _sec_headers(JSONResponse({"job_id": jid}))
+
         def _compact_event_line(raw_line: str) -> bytes:
             s = raw_line.strip()
             if not s:
                 return b""
             if len(s) > 20_000 and '"wav"' in s:
                 try:
-                    ev = json.loads(s)
-                    b64 = ev.get("wav")
-                    if isinstance(b64, str) and len(b64) > 16_000:
-                        clip_url = _stash_audio_clip(b64)
-                        if clip_url:
-                            ev.pop("wav", None)
-                            ev["audio_url"] = clip_url
-                            return (json.dumps(ev, ensure_ascii=False) + "\n").encode("utf-8")
+                    ev = _compact_event_dict(json.loads(s))
+                    return (json.dumps(ev, ensure_ascii=False) + "\n").encode("utf-8")
                 except Exception:
                     pass
             return (s + "\n").encode("utf-8")
@@ -1087,6 +1187,8 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/api/tui/inject", api_tui_inject, methods=["POST"]),
         Route("/api/status", api_status, methods=["GET"]),
         Route("/api/audio/{cid:str}", api_audio_clip, methods=["GET"]),
+        Route("/api/jobs/{jid:str}", api_job_poll, methods=["GET"]),
+        Route("/api/jobs/{jid:str}/cancel", api_job_cancel, methods=["POST"]),
         Route("/api/events", api_events, methods=["GET"]),
         Route("/api/mode", api_proxy, methods=["POST"]),
         Route("/api/prefs", api_proxy, methods=["GET", "POST"]),

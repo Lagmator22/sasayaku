@@ -2288,8 +2288,8 @@ def get_system_snapshot(fast: bool = False) -> dict:
             "[DllImport(\"user32.dll\")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int c); "
             "[DllImport(\"user32.dll\")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); }'; "
             "$h=[W]::GetForegroundWindow(); $sb=New-Object System.Text.StringBuilder 256; [void][W]::GetWindowText($h,$sb,256); "
-            "$pid=0; [void][W]::GetWindowThreadProcessId($h,[ref]$pid); "
-            "$proc=(Get-Process -Id $pid -ErrorAction SilentlyContinue).ProcessName; "
+            "$wpid=0; [void][W]::GetWindowThreadProcessId($h,[ref]$wpid); "
+            "$proc=(Get-Process -Id $wpid -ErrorAction SilentlyContinue).ProcessName; "
             "Write-Output \"$proc|||$($sb.ToString())\"",
             timeout=3.0,
         )

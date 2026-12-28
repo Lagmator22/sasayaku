@@ -2364,6 +2364,86 @@ function buildCustomHeaders(base) {
   return base;
 }
 
+async function consumeStreamOrJob(endpoint, fetchOpts, ac, onEvent, onActivity) {
+  const hdrs = {...(fetchOpts.headers || {}), 'X-Async-Job': '1'};
+  let resp = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      resp = await fetch(endpoint, {...fetchOpts, headers: hdrs, signal: ac.signal});
+      if (resp.status >= 500 && attempt < 2) {
+        await new Promise(r => setTimeout(r, 350));
+        continue;
+      }
+      break;
+    } catch (err) {
+      if (err.name === 'AbortError' || attempt >= 2) throw err;
+      await new Promise(r => setTimeout(r, 350));
+    }
+  }
+  if (!resp || !resp.ok) {
+    throw new Error((await resp?.json().catch(()=>({})))?.message || 'Request failed');
+  }
+  const ct = (resp.headers.get('content-type') || '').toLowerCase();
+  if (ct.includes('application/json')) {
+    const startData = await resp.json();
+    const jid = startData.job_id;
+    if (!jid) throw new Error(startData.message || 'Could not start request');
+    const onAbort = () => {
+      fetch(`/api/jobs/${encodeURIComponent(jid)}/cancel`, {method: 'POST', headers: H}).catch(()=>{});
+    };
+    ac.signal.addEventListener('abort', onAbort, {once: true});
+    let cursor = 0;
+    let errStreak = 0;
+    try {
+      while (!ac.signal.aborted) {
+        let pr;
+        try {
+          pr = await fetch(`/api/jobs/${encodeURIComponent(jid)}?after=${cursor}`, {headers: H, signal: ac.signal, cache: 'no-store'});
+        } catch (err) {
+          if (err.name === 'AbortError') return;
+          errStreak++;
+          if (errStreak >= 5) throw err;
+          await new Promise(r => setTimeout(r, 400));
+          continue;
+        }
+        if (pr.status === 404) break;
+        if (!pr.ok) {
+          errStreak++;
+          if (errStreak >= 5) throw new Error(`Server busy (${pr.status})`);
+          await new Promise(r => setTimeout(r, 400));
+          continue;
+        }
+        errStreak = 0;
+        const batch = await pr.json();
+        onActivity?.();
+        const evs = batch.events || [];
+        for (const ev of evs) onEvent(ev);
+        cursor = typeof batch.cursor === 'number' ? batch.cursor : (cursor + evs.length);
+        if (batch.done) break;
+      }
+    } finally {
+      ac.signal.removeEventListener('abort', onAbort);
+    }
+    return;
+  }
+  // Fallback: direct NDJSON streaming (e.g. standalone server.py without web_tui proxy)
+  const reader = resp.body.getReader(), dec = new TextDecoder();
+  let buf = '';
+  while (true) {
+    const {value, done} = await reader.read();
+    if (done) break;
+    onActivity?.();
+    buf += dec.decode(value, {stream: true});
+    let idx;
+    while ((idx = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, idx).trim(); buf = buf.slice(idx + 1);
+      if (!line) continue;
+      let ev; try { ev = JSON.parse(line); } catch { continue; }
+      onEvent(ev);
+    }
+  }
+}
+
 async function streamTurn(fetchOpts, userPreview=null) {
   if (state.turnAbort) abortActiveTurn();
   const ac = new AbortController();
@@ -2379,58 +2459,45 @@ async function streamTurn(fetchOpts, userPreview=null) {
   let heardText = userPreview || '', finalAnswer = '', gotAudio = false;
 
   try {
-    const resp = await fetch('/api/turn', {...fetchOpts, signal: ac.signal});
-    if (!resp.ok) throw new Error((await resp.json().catch(()=>({}))).message || 'Request failed');
-    const reader = resp.body.getReader(), dec = new TextDecoder();
-    let buf = '';
-    while (true) {
-      const {value, done} = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, {stream:true});
-      let idx;
-      while ((idx = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, idx).trim(); buf = buf.slice(idx + 1);
-        if (!line) continue;
-        let ev; try { ev = JSON.parse(line); } catch { continue; }
-        if (ev.type === 'ping') {
-          continue;
-        } else if (ev.type === 'heard' && ev.text) {
-          heardText = ev.text;
-          $('#capUser').classList.remove('interim');
-          morphText($('#capUser'), ev.text);
-          pushTranscript('user', ev.text);
-          setOrbState('normal', 'Thinking');
-        } else if (ev.type === 'silence') {
-          setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
-        } else if (ev.type === 'tool_start' || ev.type === 'tool') {
-          setOrbState('tool', `Using ${(ev.name || 'tool').replace(/_/g, ' ')}`);
-        } else if (ev.type === 'tool_end') {
-          setOrbState('normal', 'Thinking');
-        } else if (ev.type === 'answer' || ev.type === 'reply') {
-          finalAnswer = ev.text || ev.reply || '';
-          if (finalAnswer) {
-            morphText($('#capAi'), cleanCaptionText(finalAnswer));
-            pushTranscript('assistant', finalAnswer);
-            pushRecent(heardText || 'Voice turn', finalAnswer);
-          }
-          if (ev.audio_url) { gotAudio = true; enqueueAudioUrl(ev.audio_url); }
-          else if (ev.wav) { gotAudio = true; enqueueWav(ev.wav); }
-        } else if (ev.type === 'audio' && (ev.audio_url || ev.wav)) {
-          gotAudio = true;
-          if (ev.audio_url) enqueueAudioUrl(ev.audio_url);
-          else enqueueWav(ev.wav);
-        } else if (ev.type === 'audio_local' && ev.text && window.speechSynthesis) {
-          gotAudio = true;
-          const u = new SpeechSynthesisUtterance(ev.text);
-          u.lang = ev.language || 'en-IN';
-          setOrbState('speak');
-          u.onend = () => setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
-          window.speechSynthesis.speak(u);
-        } else if (ev.type === 'error') {
-          throw new Error(ev.message || 'Agent error');
+    await consumeStreamOrJob('/api/turn', fetchOpts, ac, (ev) => {
+      if (ev.type === 'ping') {
+        return;
+      } else if (ev.type === 'heard' && ev.text) {
+        heardText = ev.text;
+        $('#capUser').classList.remove('interim');
+        morphText($('#capUser'), ev.text);
+        pushTranscript('user', ev.text);
+        setOrbState('normal', 'Thinking');
+      } else if (ev.type === 'silence') {
+        setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
+      } else if (ev.type === 'tool_start' || ev.type === 'tool') {
+        setOrbState('tool', `Using ${(ev.name || 'tool').replace(/_/g, ' ')}`);
+      } else if (ev.type === 'tool_end') {
+        setOrbState('normal', 'Thinking');
+      } else if (ev.type === 'answer' || ev.type === 'reply') {
+        finalAnswer = ev.text || ev.reply || '';
+        if (finalAnswer) {
+          morphText($('#capAi'), cleanCaptionText(finalAnswer));
+          pushTranscript('assistant', finalAnswer);
+          pushRecent(heardText || 'Voice turn', finalAnswer);
         }
+        if (ev.audio_url) { gotAudio = true; enqueueAudioUrl(ev.audio_url); }
+        else if (ev.wav) { gotAudio = true; enqueueWav(ev.wav); }
+      } else if (ev.type === 'audio' && (ev.audio_url || ev.wav)) {
+        gotAudio = true;
+        if (ev.audio_url) enqueueAudioUrl(ev.audio_url);
+        else enqueueWav(ev.wav);
+      } else if (ev.type === 'audio_local' && ev.text && window.speechSynthesis) {
+        gotAudio = true;
+        const u = new SpeechSynthesisUtterance(ev.text);
+        u.lang = ev.language || 'en-IN';
+        setOrbState('speak');
+        u.onend = () => setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
+        window.speechSynthesis.speak(u);
+      } else if (ev.type === 'error') {
+        throw new Error(ev.message || 'Agent error');
       }
-    }
+    });
     if (!gotAudio && state.turnAbort === ac) {
       setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
     }
@@ -2739,7 +2806,10 @@ async function loadDesktopStatus() {
   } catch {}
 }
 
+let screenInFlight = false;
 function refreshScreen() {
+  if (screenInFlight) return;
+  screenInFlight = true;
   const img = $('#skyScreenImg'), ph = $('#skyPlaceholder');
   const url = state.skyTarget === 'android'
     ? `/api/android/screen?t=${Date.now()}`
@@ -2756,7 +2826,7 @@ function refreshScreen() {
     const u = URL.createObjectURL(await r.blob());
     if (img.dataset.u) URL.revokeObjectURL(img.dataset.u);
     img.src = img.dataset.u = u; img.classList.add('loaded'); ph.classList.remove('show');
-  }).catch(() => ph.classList.add('show'));
+  }).catch(() => ph.classList.add('show')).finally(() => { screenInFlight = false; });
 }
 
 $$('#skyTargetSeg button').forEach(b => b.onclick = () => {
@@ -2873,8 +2943,8 @@ async function setSkydiveActive(on, switchToView=false) {
     refreshScreen(); loadDesktopStatus();
     if (!state.skyLiveTimer) {
       state.skyLiveTimer = setInterval(() => {
-        if (state.skydiveActive && state.view === 'skydive') { refreshScreen(); loadAnnotations(); }
-      }, 1100);
+        if (state.skydiveActive && state.view === 'skydive' && !document.hidden) { refreshScreen(); }
+      }, 1700);
     }
     if (!state.skyWatchTimer) {
       state.skyWatchTimer = setInterval(() => {
@@ -2955,80 +3025,67 @@ async function runSkydiveStream(fetchOpts, goalForApproval=null) {
   let gotAudio = false;
   let sawDone = false;
   try {
-    const resp = await fetch('/api/desktop/skydive', {...fetchOpts, signal: ac.signal});
-    if (!resp.ok) throw new Error((await resp.json().catch(()=>({}))).message || 'Skydive failed');
-    const reader = resp.body.getReader(), dec = new TextDecoder();
-    let buf = '';
-    while (true) {
-      const {value, done} = await reader.read(); if (done) break;
-      resetGuard();
-      buf += dec.decode(value, {stream:true});
-      let idx;
-      while ((idx = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, idx).trim(); buf = buf.slice(idx + 1);
-        if (!line) continue;
-        let ev; try { ev = JSON.parse(line); } catch { continue; }
-        if (ev.type === 'ping') {
-          continue;
-        } else if (ev.type === 'heard' && ev.text) {
-          heardGoal = ev.text;
-          $('#capUser').classList.remove('interim');
-          morphText($('#capUser'), ev.text);
-          morphText($('#skySubtitle'), `Heard: "${ev.text}"`);
-          pushTranscript('user', ev.text);
-        } else if (ev.type === 'silence') {
-          morphText($('#skySubtitle'), 'Listening — just speak');
-        } else if (ev.type === 'step') {
-          morphText($('#skySubtitle'), `Seeing ${ev.front_app || 'screen'}…`);
-        } else if (ev.type === 'plan') {
-          if (ev.annotation) {
-            if (ev.annotation.shape === 'tap') {
-              flyClickyTo(ev.annotation.x, ev.annotation.y, true);
-            } else {
-              state.annotations.push(ev.annotation);
-              renderAnnotations();
-              showWriteOnBubble(ev.annotation);
-              flyClickyTo(ev.annotation.x, ev.annotation.y, false);
-            }
-          }
-          morphText($('#skySubtitle'), ev.thought || `Acting: ${ev.action}`);
-        } else if (ev.type === 'approval_required') {
-          morphText($('#skySubtitle'), ev.message);
-          openPrismApproval(ev.prism, ev.message, () => runSkydiveGoal(heardGoal, true));
-        } else if (ev.type === 'executed') {
-          if (ev.annotation && ev.annotation.shape !== 'tap' && ev.annotation.label) {
+    await consumeStreamOrJob('/api/desktop/skydive', fetchOpts, ac, (ev) => {
+      if (ev.type === 'ping') {
+        return;
+      } else if (ev.type === 'heard' && ev.text) {
+        heardGoal = ev.text;
+        $('#capUser').classList.remove('interim');
+        morphText($('#capUser'), ev.text);
+        morphText($('#skySubtitle'), `Heard: "${ev.text}"`);
+        pushTranscript('user', ev.text);
+      } else if (ev.type === 'silence') {
+        morphText($('#skySubtitle'), 'Listening — just speak');
+      } else if (ev.type === 'step') {
+        morphText($('#skySubtitle'), `Seeing ${ev.front_app || 'screen'}…`);
+      } else if (ev.type === 'plan') {
+        if (ev.annotation) {
+          if (ev.annotation.shape === 'tap') {
+            flyClickyTo(ev.annotation.x, ev.annotation.y, true);
+          } else {
+            state.annotations.push(ev.annotation);
+            renderAnnotations();
             showWriteOnBubble(ev.annotation);
+            flyClickyTo(ev.annotation.x, ev.annotation.y, false);
           }
-          morphText($('#skySubtitle'), ev.result);
-          refreshScreen();
-        } else if (ev.type === 'done') {
-          sawDone = true;
-          if (ev.annotation && ev.annotation.shape !== 'tap' && ev.annotation.label) {
-            showWriteOnBubble(ev.annotation);
-          }
-          const sum = cleanCaptionText(ev.summary || 'Done.');
-          morphText($('#skySubtitle'), sum);
-          morphText($('#capAi'), sum);
-          pushTranscript('assistant', sum);
-          pushRecent(heardGoal || 'Skydive', sum);
-          refreshScreen();
-        } else if (ev.type === 'audio' && (ev.audio_url || ev.wav)) {
-          gotAudio = true;
-          if (ev.audio_url) enqueueAudioUrl(ev.audio_url);
-          else enqueueWav(ev.wav);
-        } else if (ev.type === 'audio_local' && ev.text && window.speechSynthesis) {
-          gotAudio = true;
-          const u = new SpeechSynthesisUtterance(ev.text);
-          u.lang = ev.language || 'en-IN';
-          setOrbState('speak');
-          u.onend = () => setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
-          window.speechSynthesis.speak(u);
-        } else if (ev.type === 'error' || ev.type === 'stopped' || ev.type === 'takeover') {
-          morphText($('#skySubtitle'), ev.message || 'Paused');
-          toast(ev.message || 'Skydive paused');
         }
+        morphText($('#skySubtitle'), ev.thought || `Acting: ${ev.action}`);
+      } else if (ev.type === 'approval_required') {
+        morphText($('#skySubtitle'), ev.message);
+        openPrismApproval(ev.prism, ev.message, () => runSkydiveGoal(heardGoal, true));
+      } else if (ev.type === 'executed') {
+        if (ev.annotation && ev.annotation.shape !== 'tap' && ev.annotation.label) {
+          showWriteOnBubble(ev.annotation);
+        }
+        morphText($('#skySubtitle'), ev.result);
+        refreshScreen();
+      } else if (ev.type === 'done') {
+        sawDone = true;
+        if (ev.annotation && ev.annotation.shape !== 'tap' && ev.annotation.label) {
+          showWriteOnBubble(ev.annotation);
+        }
+        const sum = cleanCaptionText(ev.summary || 'Done.');
+        morphText($('#skySubtitle'), sum);
+        morphText($('#capAi'), sum);
+        pushTranscript('assistant', sum);
+        pushRecent(heardGoal || 'Skydive', sum);
+        refreshScreen();
+      } else if (ev.type === 'audio' && (ev.audio_url || ev.wav)) {
+        gotAudio = true;
+        if (ev.audio_url) enqueueAudioUrl(ev.audio_url);
+        else enqueueWav(ev.wav);
+      } else if (ev.type === 'audio_local' && ev.text && window.speechSynthesis) {
+        gotAudio = true;
+        const u = new SpeechSynthesisUtterance(ev.text);
+        u.lang = ev.language || 'en-IN';
+        setOrbState('speak');
+        u.onend = () => setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
+        window.speechSynthesis.speak(u);
+      } else if (ev.type === 'error' || ev.type === 'stopped' || ev.type === 'takeover') {
+        morphText($('#skySubtitle'), ev.message || 'Paused');
+        toast(ev.message || 'Skydive paused');
       }
-    }
+    }, resetGuard);
     if (!gotAudio && state.turnAbort === ac) {
       setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
     }
