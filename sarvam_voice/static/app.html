@@ -4,9 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#07080a" id="themeColorMeta">
 <title>Sasayaku</title>
+<link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="icon" type="image/png" href="/static/favicon.png">
-<link rel="apple-touch-icon" href="/static/logo.png">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -240,8 +244,9 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 }
 .shell.nav-collapsed .sidebar .nav-btn{transform:translateX(-10px);opacity:0}
 .side-top{display:flex;align-items:center;justify-content:space-between;padding:2px 6px}
-.brand{display:flex;align-items:center;gap:9px;font-family:var(--font-display);font-size:17px;font-weight:600;letter-spacing:-0.02em}
-.brand-logo{width:24px;height:24px;border-radius:50%;object-fit:cover;display:block;flex-shrink:0;box-shadow:0 0 0 1px var(--border-strong)}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--font-display);font-size:18px;font-weight:600;letter-spacing:-0.02em}
+.brand-logo{width:32px;height:32px;object-fit:contain;display:block;flex-shrink:0;background:transparent;border-radius:0;box-shadow:none}
+:root[data-theme="alpine"] .brand-logo,:root[data-theme="alpine"] .island-logo,:root[data-theme="sage"] .brand-logo,:root[data-theme="sage"] .island-logo{filter:drop-shadow(0 0 1px rgba(11,18,32,0.55))}
 
 .nav-list{display:flex;flex-direction:column;gap:3px}
 .nav-btn{
@@ -338,11 +343,28 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 /* Main Workspace */
 .main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
 
-/* Minimal Aligned Topbar (Pixel-Perfect 36px Row) */
+/* Minimal Aligned Topbar + Dynamic Island / Notch Status Capsule */
 .topbar{
-  height:56px;display:flex;align-items:center;gap:8px;padding:0 16px;
+  min-height:calc(56px + env(safe-area-inset-top, 0px));
+  display:flex;align-items:center;gap:8px;
+  padding:env(safe-area-inset-top, 0px) 16px 0;
   background:transparent;flex-shrink:0;position:relative;z-index:50;
 }
+.island-pill{
+  position:absolute;left:50%;top:calc(50% + env(safe-area-inset-top, 0px) * 0.5);
+  transform:translate(-50%,-50%);
+  display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px 0 6px;
+  border-radius:9999px;background:var(--surface);border:1px solid var(--border-strong);
+  font-size:12px;font-weight:600;letter-spacing:-0.01em;color:var(--ink);
+  pointer-events:auto;cursor:pointer;max-width:44vw;overflow:hidden;white-space:nowrap;
+  transition:border-color 260ms var(--ease),background-color 260ms var(--ease),transform 260ms var(--spring),box-shadow 260ms var(--ease);
+}
+.island-pill:hover{border-color:var(--border-hover)}
+.island-pill.live{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.island-logo{width:22px;height:22px;object-fit:contain;background:transparent;flex-shrink:0;display:block}
+.island-txt{overflow:hidden;text-overflow:ellipsis}
+@media (max-width:430px){.island-txt{display:none}.island-pill{padding:0 6px}}
+@media (max-width:520px){.topbar.has-stop .island-pill{opacity:0;pointer-events:none;transform:translate(-50%,-50%) scale(0.86)}}
 .top-right{display:flex;align-items:center;gap:8px;margin-left:auto}
 .status-led{width:7px;height:7px;border-radius:50%;background:var(--ok)}
 .status-led.local{background:var(--warn)}
@@ -466,15 +488,18 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .dock-capsule.expanded #expandDockBtn .ic{transform:rotate(45deg)}
 #micBtn.is-listening,#voiceSkyBtn.is-on,#skyToggleBtn.is-on{background:var(--accent);color:var(--accent-ink);border-color:transparent}
 #micBtn.is-speaking{background:var(--surface-2);color:var(--ink);border-color:var(--accent)}
-#ccBtn.is-on{background:var(--accent-soft);color:var(--accent);border-color:var(--border-hover)}
+#ccBtn.is-on,#muteBtn.is-on,#skyMuteBtn.is-on{background:var(--accent-soft);color:var(--accent);border-color:var(--border-hover)}
 
-/* Minimal ChatGPT-Skydive Stage */
+/* Clean OpenAI-Skydive Stage & Silky Single-Cursor / Write-On Visuals */
 .sky-stage{
   flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:16px;padding:12px 24px 28px;max-width:980px;width:100%;margin:0 auto;overflow-y:auto;
+  gap:13px;padding:10px 24px 24px;max-width:980px;width:100%;margin:0 auto;overflow-y:auto;
+}
+.sky-top-row{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
 }
 .sky-stage .screen-frame{
-  max-height:min(64dvh,560px);box-shadow:var(--shadow);
+  max-height:min(60dvh,530px);box-shadow:var(--shadow);
   transition:border-color 300ms var(--ease),box-shadow 300ms var(--ease);
 }
 .sky-stage.is-live .screen-frame{
@@ -488,6 +513,41 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   display:inline-flex;align-items:center;gap:9px;min-height:24px;
   font-size:13.5px;color:var(--ink-2);text-align:center;max-width:640px;
 }
+.android-nav{
+  display:none;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;
+}
+.android-nav.show{display:flex}
+
+/* Brief 380ms Tap Pulse (Zero Persistent Radar Rings!) */
+.tap-ring{
+  position:absolute;z-index:3;pointer-events:none;width:14px;height:14px;border-radius:50%;
+  border:2px solid var(--accent);background:var(--accent-soft);
+  transform:translate(-50%,-50%) scale(0.5);opacity:0.95;
+  animation:tapPop 380ms var(--ease) forwards;
+}
+@keyframes tapPop{
+  0%{transform:translate(-50%,-50%) scale(0.45);opacity:0.95}
+  100%{transform:translate(-50%,-50%) scale(3.2);opacity:0}
+}
+
+/* OpenAI-Skydive Write-On Text Card Overlay */
+.sky-bubble{
+  position:absolute;z-index:5;pointer-events:none;max-width:min(380px,78%);
+  padding:12px 16px;border-radius:18px;font-size:14px;font-weight:500;line-height:1.45;
+  background:#ffffff;color:#0b1220;
+  box-shadow:0 12px 32px rgba(0,0,0,0.28);
+  opacity:0;transform:translate3d(0,6px,0) scale(0.96);
+  transition:opacity 200ms var(--ease),transform 260ms var(--spring);
+}
+.sky-bubble.show{opacity:1;transform:none}
+.sky-bubble::after{
+  content:"";position:absolute;right:-16px;top:50%;width:9px;height:9px;border-radius:50%;
+  background:inherit;transform:translateY(-50%);box-shadow:0 2px 8px rgba(0,0,0,0.2);
+}
+
+#connectDialog{width:min(94vw,520px)}
+.conn-box{padding:14px 16px;border-radius:16px;background:var(--surface-2);border:1px solid var(--border);display:flex;flex-direction:column;gap:10px}
+.conn-url{font-family:var(--mono);font-size:12px;color:var(--ink);word-break:break-all;padding:9px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border)}
 
 /* Minimal Floating Draggable Mini-Orb (kept clean on Terminal & other views) */
 .float-orb{
@@ -610,14 +670,9 @@ input[type="range"].knob-range::-moz-range-thumb{
 .screen-ph.show{display:flex}
 .sky-svg,.sky-draw{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .sky-svg{z-index:2}.sky-draw{z-index:3;touch-action:none}.sky-draw.active{pointer-events:auto;cursor:crosshair}
-.clicky-ptr{position:absolute;z-index:4;pointer-events:none;opacity:0;transition:left 400ms var(--ease),top 400ms var(--ease),opacity 180ms}
+.clicky-ptr{position:absolute;z-index:4;pointer-events:none;opacity:0;transform:translate3d(-3px,-2px,0) scale(1);transition:left 320ms var(--ease),top 320ms var(--ease),opacity 180ms,transform 160ms var(--spring)}
 .clicky-ptr.show{opacity:1}
-.clicky-lbl{
-  position:absolute;left:22px;top:-4px;white-space:nowrap;padding:3px 9px;border-radius:var(--r-pill);
-  font-size:11px;font-weight:600;background:#07080a;color:#fff;border:1px solid var(--accent);
-}
-.ring-pulse{fill:none;stroke-width:4;animation:rPulse 1.5s ease-out infinite}
-@keyframes rPulse{0%{stroke-opacity:1;r:16}100%{stroke-opacity:0;r:52}}
+.clicky-ptr.clicking{transform:translate3d(-3px,-2px,0) scale(0.84)}
 
 .disclosure{border:1px solid var(--border);border-radius:var(--r-card);background:var(--surface);overflow:hidden;flex-shrink:0;transition:border-color 200ms var(--ease)}
 .disclosure:hover{border-color:var(--border-hover)}
@@ -767,6 +822,10 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   <symbol id="ic-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/></symbol>
   <symbol id="ic-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></symbol>
   <symbol id="ic-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="ic-vol" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
+  <symbol id="ic-vol-x" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></symbol>
+  <symbol id="ic-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="11" y1="18" x2="13" y2="18"/></symbol>
+  <symbol id="ic-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
 </svg>
 
 <div class="shell" id="shell">
@@ -843,6 +902,12 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
         </div>
       </div>
 
+      <!-- Dynamic Island / Notch Live Status Capsule -->
+      <button type="button" class="island-pill" id="islandPill" aria-label="Sasayaku status">
+        <img class="island-logo" src="/static/logo.png" alt="">
+        <span class="island-txt text-morph" id="islandTxt">Sasayaku</span>
+      </button>
+
       <div class="top-right">
         <button type="button" class="pill pill-danger pill-sm" id="globalStopBtn" style="display:none">
           <svg class="ic ic-sm"><use href="#ic-stop"/></svg><span>Stop</span>
@@ -907,6 +972,10 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
             <svg class="ic ic-sm"><use href="#ic-desktop"/></svg><span id="voiceSkyLbl">Skydive</span>
           </button>
 
+          <button type="button" class="pill pill-ghost pill-icon" id="muteBtn" data-tip="Mute voice reply" aria-label="Mute voice output">
+            <svg class="ic" id="muteIc"><use href="#ic-vol"/></svg>
+          </button>
+
           <button type="button" class="pill pill-ghost pill-icon" id="ccBtn" data-tip="Live Captions" aria-label="Toggle live captions">
             <svg class="ic"><use href="#ic-cc"/></svg>
           </button>
@@ -933,11 +1002,14 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
           </div>
         </div>
 
-        <!-- Slide-up Transcript Drawer -->
+        <!-- Slide-up Transcript Drawer with 1-Click .md Download -->
         <div class="log-drawer" id="transcriptSheet">
           <div class="log-head">
             <span>Transcript</span>
-            <button type="button" class="pill pill-ghost pill-icon pill-sm" id="closeLogBtn" aria-label="Close"><svg class="ic ic-sm"><use href="#ic-x"/></svg></button>
+            <div style="display:flex;align-items:center;gap:4px">
+              <button type="button" class="pill pill-ghost pill-icon pill-sm" id="downloadMdBtn" data-tip="Download .md" aria-label="Download Markdown transcript"><svg class="ic ic-sm"><use href="#ic-download"/></svg></button>
+              <button type="button" class="pill pill-ghost pill-icon pill-sm" id="closeLogBtn" aria-label="Close"><svg class="ic ic-sm"><use href="#ic-x"/></svg></button>
+            </div>
           </div>
           <div class="log-body" id="tsBody">
             <div class="sub-text">Your voice conversation appears here.</div>
@@ -946,20 +1018,37 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
       </div>
     </section>
 
-    <!-- VIEW 2: MINIMAL ONE-BUTTON VOICE SKYDIVE (Just like ChatGPT Skydive!) -->
+    <!-- VIEW 2: MINIMAL ONE-BUTTON VOICE SKYDIVE (Desktop + Native Android + Write-On Overlay) -->
     <section class="view" id="view-skydive">
       <div class="sky-stage" id="skyStage">
+        <div class="sky-top-row">
+          <div class="seg" id="skyTargetSeg">
+            <button type="button" class="active" data-target="desktop" id="skyDeskBtn">Computer</button>
+            <button type="button" data-target="android" id="skyAndBtn">Android</button>
+          </div>
+          <button type="button" class="pill pill-sm" id="connectDevBtn">
+            <svg class="ic ic-sm"><use href="#ic-link"/></svg><span>Connect Device</span>
+          </button>
+        </div>
+
         <div class="screen-frame" id="screenFrame">
-          <img id="skyScreenImg" alt="Live desktop view">
+          <img id="skyScreenImg" alt="Live screen view">
           <svg class="sky-svg" id="skySvg" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
+          <div class="sky-bubble" id="skyBubble"></div>
           <div class="clicky-ptr" id="clickyBuddy">
             <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 3l16 8.5-7 2.2-2.8 7.3z" fill="var(--accent)" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/></svg>
-            <span class="clicky-lbl" id="clickyTag">Skydive</span>
           </div>
           <div class="screen-ph" id="skyPlaceholder">
-            <div id="skyErrDetail" style="max-width:340px">Grant Screen Recording permission to stream your desktop.</div>
+            <div id="skyErrDetail" style="max-width:340px">Grant Screen Recording permission to stream your screen.</div>
             <button type="button" class="pill pill-pri pill-sm" id="skyRetryBtn">Retry</button>
           </div>
+        </div>
+
+        <div class="android-nav" id="androidNavBar">
+          <button type="button" class="pill pill-sm" data-akey="back">Back</button>
+          <button type="button" class="pill pill-sm" data-akey="home">Home</button>
+          <button type="button" class="pill pill-sm" data-akey="recents">Recents</button>
+          <button type="button" class="pill pill-sm" data-akey="notifications">Notifications</button>
         </div>
 
         <div class="sky-whisper">
@@ -967,10 +1056,13 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
           <span id="skySubtitle" class="text-morph">Turn on Skydive and speak naturally — it sees, draws, and clicks in real time.</span>
         </div>
 
-        <!-- ONE Single Minimal Capsule Button (Turn on Skydive <-> Stop Skydive) -->
+        <!-- ONE Single Minimal Capsule Button + Silent Mute Toggle -->
         <div class="sky-bar">
           <button type="button" class="pill pill-pri" id="skyToggleBtn" style="height:42px;padding:0 22px;font-size:14px">
             <svg class="ic ic-sm"><use href="#ic-desktop"/></svg><span id="skyToggleLbl" class="text-morph">Turn on Skydive</span>
+          </button>
+          <button type="button" class="pill pill-ghost pill-icon" id="skyMuteBtn" data-tip="Mute voice reply" aria-label="Mute voice output">
+            <svg class="ic" id="skyMuteIc"><use href="#ic-vol"/></svg>
           </button>
           <button type="button" class="pill pill-ghost pill-icon" id="skyClearAnnBtn" data-tip="Clear drawings" aria-label="Clear drawings" style="display:none">
             <svg class="ic ic-sm"><use href="#ic-x"/></svg>
@@ -1186,6 +1278,47 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   </div>
 </dialog>
 
+<!-- Connect Device Modal (iPhone -> Mac/Windows Pairing + Native Android Wireless ADB) -->
+<dialog id="connectDialog" closedby="any" aria-labelledby="connectTitle">
+  <div class="dlg-body">
+    <div class="dlg-head">
+      <h1 id="connectTitle">Connect Device</h1>
+      <button type="button" class="pill pill-ghost pill-icon pill-sm" id="closeConnectBtn" aria-label="Close">
+        <svg class="ic ic-sm"><use href="#ic-x"/></svg>
+      </button>
+    </div>
+
+    <div class="conn-box">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <strong style="font-size:13.5px" id="connHostTitle">Control This Computer from iPhone / Mobile</strong>
+        <span class="sub-text" id="connHostOs" style="font-family:var(--mono);font-size:11px">Desktop</span>
+      </div>
+      <div class="sub-text">Open this link on your iPhone, iPad, or phone to control this computer by voice — both Skydive and your OVAT Terminal connect automatically.</div>
+      <div class="conn-url" id="connShareUrl"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="pill pill-pri pill-sm" id="copyShareUrlBtn"><svg class="ic ic-sm"><use href="#ic-copy"/></svg><span>Copy Link</span></button>
+        <button type="button" class="pill pill-sm" id="openTermFromConnBtn"><svg class="ic ic-sm"><use href="#ic-terminal"/></svg><span>Open OVAT Terminal</span></button>
+      </div>
+    </div>
+
+    <div class="conn-box">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <strong style="font-size:13.5px">Native Android Voice Control (ADB / Wireless)</strong>
+        <span class="sub-text" id="connAndStatus" style="font-family:var(--mono);font-size:11px">Checking…</span>
+      </div>
+      <div class="sub-text" id="connAndHint">Enable Developer Options → Wireless Debugging on Android, enter IP:port, and control your phone directly by voice.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <input type="text" class="field" id="andHostInput" placeholder="192.168.1.42:37845" style="height:36px">
+        <input type="text" class="field" id="andCodeInput" placeholder="Pair code (optional)" style="height:36px;max-width:165px">
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button type="button" class="pill pill-sm" id="andRefreshBtn">Refresh</button>
+        <button type="button" class="pill pill-pri pill-sm" id="andConnectBtn">Connect Android</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
 <!-- Command Palette (Cmd+K or / slash commands) -->
 <dialog id="cmdDialog" closedby="any" aria-labelledby="cmdTitle">
   <div class="dlg-body">
@@ -1210,7 +1343,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="/static/duplex.js?v=20261228h"></script>
+<script src="/static/duplex.js?v=20261228j"></script>
 <script src="/static/neural-orb.js?v=20261228i"></script>
 <script>
 (()=>{
@@ -1234,6 +1367,7 @@ const state = {
   role: 'Executive',
   lang: 'auto',
   captions: localStorage.getItem('sasayaku_captions') === '1',
+  muted: localStorage.getItem('sasayaku_muted') === '1',
   offline: false,
   orbState: 'idle',
   orbStateAt: performance.now(),
@@ -1248,6 +1382,9 @@ const state = {
   turnAbort: null,
   busyTurn: false,
   skydiveActive: false,
+  skyTarget: 'desktop',
+  hostOs: 'Desktop',
+  androidConnected: false,
   skySpeed: 'fast',
   skyLiveTimer: null,
   annotations: [],
@@ -1327,6 +1464,8 @@ function setTheme(next, ev=null) {
     localStorage.setItem('sasayaku_theme_v3', next);
     const m = $('meta[name="color-scheme"]');
     if (m) m.content = next === 'obsidian' ? 'dark' : 'light';
+    const tc = $('#themeColorMeta');
+    if (tc) tc.content = next === 'alpine' ? '#fafafa' : next === 'sage' ? '#9fb29a' : '#07080a';
     $$('[data-set-theme]').forEach(b => b.classList.toggle('active', b.dataset.setTheme === next));
     try { $('#tuiFrame')?.contentWindow?.postMessage({type:'sasayaku-theme', theme:next}, '*'); } catch {}
   };
@@ -1409,6 +1548,42 @@ function syncCaptionsUI() {
 $('#ccBtn').onclick = () => { state.captions = !state.captions; syncCaptionsUI(); };
 $('#setCaptionsToggle').onchange = (e) => { state.captions = e.target.checked; syncCaptionsUI(); };
 syncCaptionsUI();
+
+function syncMuteUI() {
+  const m = state.muted;
+  localStorage.setItem('sasayaku_muted', m ? '1' : '0');
+  const href = m ? '#ic-vol-x' : '#ic-vol';
+  const tip = m ? 'Unmute voice' : 'Mute voice reply';
+  for (const [btnId, icId] of [['#muteBtn', '#muteIc'], ['#skyMuteBtn', '#skyMuteIc']]) {
+    const b = $(btnId), ic = $(icId);
+    if (b) { b.classList.toggle('is-on', m); b.setAttribute('data-tip', tip); b.setAttribute('aria-label', tip); }
+    if (ic) ic.innerHTML = `<use href="${href}"/>`;
+  }
+}
+function toggleMute() {
+  state.muted = !state.muted;
+  if (state.muted) stopAudio();
+  syncMuteUI();
+  toast(state.muted ? 'Voice muted · silent action mode' : 'Voice unmuted');
+}
+$('#muteBtn').onclick = toggleMute;
+$('#skyMuteBtn').onclick = toggleMute;
+syncMuteUI();
+
+function downloadSessionMarkdown(sess) {
+  const s = sess || getActiveSession();
+  const md = buildChatMarkdown(s);
+  const slug = (s?.title || 'sasayaku-session').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 42) || 'sasayaku-session';
+  const day = new Date().toISOString().slice(0, 10);
+  const blob = new Blob([md], {type:'text/markdown;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `${slug}_${day}.md`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast(`Downloaded ${slug}_${day}.md`);
+}
+$('#downloadMdBtn').onclick = () => downloadSessionMarkdown(getActiveSession());
 
 let dockSettleTimer = null;
 $('#expandDockBtn').onclick = () => {
@@ -1817,6 +1992,14 @@ function setOrbState(s, label=null) {
   mic.classList.toggle('is-listening', s === 'listen' || s === 'hearing' || s === 'wake');
   mic.classList.toggle('is-speaking', s === 'speak');
   morphText($('#micLbl'), (s === 'listen' || s === 'hearing') ? 'Listening' : s === 'speak' ? 'Speaking' : 'Speak');
+  const isl = $('#islandPill');
+  if (isl) {
+    isl.classList.toggle('live', active || state.skydiveActive);
+    const lbl = state.skydiveActive
+      ? (s === 'tool' ? 'Skydive · Acting' : 'Skydive · Live')
+      : (active ? (label || STATE_WORD[s] || 'Active') : 'Sasayaku');
+    morphText($('#islandTxt'), lbl);
+  }
 }
 
 let lastT = performance.now();
@@ -1887,12 +2070,14 @@ function stopAudio() {
   try { player.pause(); if (player.dataset.obj) { URL.revokeObjectURL(player.dataset.obj); player.dataset.obj = ''; } } catch {}
   try { window.speechSynthesis?.cancel(); } catch {}
   state.playing = null;
+  state.duplex?.notifyPlaybackEnd?.();
   if (state.orbState === 'speak') setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
 }
 
 function playNextAudio() {
   if (state.playing || !state.audioQueue.length) {
     if (!state.playing && state.orbState === 'speak') {
+      state.duplex?.notifyPlaybackEnd?.();
       setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
     }
     return;
@@ -2041,6 +2226,7 @@ function buildCustomHeaders(base) {
   if (inst) {
     try { base['X-Custom-Instructions-B64'] = btoa(unescape(encodeURIComponent(inst))); } catch {}
   }
+  if (state.muted) base['X-Mute-TTS'] = '1';
   return base;
 }
 
@@ -2131,13 +2317,15 @@ async function runTextInstruction(text) {
   await streamTurn({
     method:'POST',
     headers:buildCustomHeaders({...H,'Content-Type':'application/json'}),
-    body:JSON.stringify({text:t, speak:true, language:state.lang}),
+    body:JSON.stringify({text:t, speak:!state.muted, language:state.lang}),
   }, t);
 }
 
 async function sendVoiceTurn(wavBlob) {
   if (state.skydiveActive) {
-    await runSkydiveStream({method:'POST', headers:{...H,'Content-Type':'audio/wav'}, body:wavBlob});
+    const hdrs = {...H, 'Content-Type':'audio/wav', 'X-Skydive-Target': state.skyTarget};
+    if (state.muted) hdrs['X-Mute-TTS'] = '1';
+    await runSkydiveStream({method:'POST', headers:hdrs, body:wavBlob});
     return;
   }
   await streamTurn({method:'POST', headers:buildCustomHeaders({...H,'Content-Type':'audio/wav'}), body:wavBlob}, null);
@@ -2234,70 +2422,218 @@ $$('#taskTabSeg button').forEach(b => b.onclick = () => {
   $('#draftsList').style.display = b.dataset.ttab === 'drafts' ? 'flex' : 'none';
 });
 
-/* ---------- Minimal One-Button Voice Skydive + Clicky Overlay ---------- */
-function renderAnnotations() {
-  const svg = $('#skySvg'); svg.innerHTML = '';
-  for (const a of state.annotations) {
-    const x = a.x, y = a.y, r = a.radius || 36, col = a.color || '#e84b2c';
-    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    g.innerHTML = `<circle cx="${x}" cy="${y}" r="${r}" class="ring-pulse" style="stroke:${col}"/><circle cx="${x}" cy="${y}" r="${Math.max(16,r*0.7)}" fill="none" stroke="${col}" stroke-width="4"/><circle cx="${x}" cy="${y}" r="5" fill="${col}"/>`;
-    svg.appendChild(g);
+/* ---------- Clean OpenAI-Skydive Visuals: Single Cursor + Brief Tap Pulse + Write-On Bubble ---------- */
+let clickyHideTimer = null, bubbleHideTimer = null, bubbleTypeTimer = null;
+
+function spawnTapPulse(xNorm, yNorm) {
+  const frame = $('#screenFrame');
+  if (!frame) return;
+  const dot = document.createElement('span');
+  dot.className = 'tap-ring';
+  dot.style.left = (xNorm / 10) + '%';
+  dot.style.top = (yNorm / 10) + '%';
+  frame.appendChild(dot);
+  setTimeout(() => dot.remove(), 420);
+}
+
+function showWriteOnBubble(a) {
+  const bub = $('#skyBubble');
+  const svg = $('#skySvg');
+  if (!bub || !a?.label) return;
+  clearInterval(bubbleTypeTimer); clearTimeout(bubbleHideTimer);
+  bub.style.background = a.bg_color || '#ffffff';
+  bub.style.color = a.text_color || '#0b1220';
+  const leftPct = Math.max(6, Math.min(58, (a.x / 10) + ((a.x < 560) ? 5 : -42)));
+  const topPct = Math.max(8, Math.min(72, (a.y / 10) - 8));
+  bub.style.left = leftPct + '%';
+  bub.style.top = topPct + '%';
+  bub.textContent = '';
+  bub.classList.add('show');
+  let i = 0;
+  const txt = String(a.label);
+  bubbleTypeTimer = setInterval(() => {
+    i += 2;
+    bub.textContent = txt.slice(0, i);
+    if (i >= txt.length) clearInterval(bubbleTypeTimer);
+  }, 24);
+  if (svg && a.shape !== 'bubble') {
+    const col = a.bg_color || '#ffffff';
+    const ax1 = (leftPct * 10) + (a.x < 560 ? -8 : 340);
+    const ay1 = (topPct * 10) + 60;
+    svg.innerHTML = `<defs><marker id="skyArr" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M1,1 L7,4 L1,7" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><line x1="${Math.max(20,Math.min(980,ax1))}" y1="${Math.max(20,Math.min(980,ay1))}" x2="${a.x}" y2="${a.y}" stroke="${col}" stroke-width="6" stroke-linecap="round" marker-end="url(#skyArr)"/>`;
   }
-  $('#skyClearAnnBtn').style.display = state.annotations.length ? 'inline-flex' : 'none';
+  const ttlMs = Math.max(2200, Math.round((a.ttl || 6.0) * 1000));
+  bubbleHideTimer = setTimeout(() => {
+    bub.classList.remove('show');
+    if (svg) svg.innerHTML = '';
+  }, ttlMs);
 }
-function flyClickyTo(xNorm, yNorm, label='Skydive') {
+
+function renderAnnotations() {
+  const nowSec = Date.now() / 1000;
+  state.annotations = state.annotations.filter(a => !a.at || (nowSec - a.at) < (a.ttl || 1.2));
+  const svg = $('#skySvg');
+  const writeAnns = state.annotations.filter(a => a.shape && a.shape !== 'tap' && a.label);
+  if (!writeAnns.length && svg) {
+    svg.innerHTML = '';
+    $('#skyBubble')?.classList.remove('show');
+  }
+  $('#skyClearAnnBtn').style.display = writeAnns.length ? 'inline-flex' : 'none';
+}
+
+function flyClickyTo(xNorm, yNorm, doTap=true) {
   const b = $('#clickyBuddy');
-  b.style.left = (xNorm / 10) + '%'; b.style.top = (yNorm / 10) + '%';
-  $('#clickyTag').textContent = label.slice(0, 26);
+  if (!b) return;
+  b.style.left = (xNorm / 10) + '%';
+  b.style.top = (yNorm / 10) + '%';
   b.classList.add('show');
+  if (doTap) {
+    b.classList.add('clicking');
+    spawnTapPulse(xNorm, yNorm);
+    setTimeout(() => b.classList.remove('clicking'), 170);
+  }
+  clearTimeout(clickyHideTimer);
+  clickyHideTimer = setTimeout(() => b.classList.remove('show'), 1100);
 }
+
 async function loadAnnotations() { try { const r = await fetch('/api/desktop/annotations', {headers:H}); if (r.ok) { state.annotations = (await r.json()).annotations || []; renderAnnotations(); } } catch {} }
+
 async function loadDesktopStatus() {
   try {
     const r = await fetch('/api/desktop/status', {headers:H}); if (!r.ok) return;
     const d = await r.json();
+    state.hostOs = d.host_os || d.os || 'Desktop';
+    $('#skyDeskBtn').textContent = state.hostOs;
+    $('#connHostOs').textContent = state.hostOs;
+    const and = d.android || {};
+    state.androidConnected = Boolean(and.connected);
+    $('#skyAndBtn').textContent = state.androidConnected && and.active_device?.model
+      ? `Android · ${and.active_device.model.slice(0, 12)}`
+      : 'Android';
+    $('#connAndStatus').textContent = state.androidConnected
+      ? `Connected (${and.active_device?.model || and.active_device?.serial || 'ADB'})`
+      : (and.adb_installed ? 'Not connected' : 'ADB not installed');
+    if (and.setup_hint) $('#connAndHint').textContent = and.setup_hint;
+    syncSegThumb($('#skyTargetSeg'));
     if (!state.busyTurn) {
-      const app = d.front_app || d.os || 'Desktop';
+      const app = state.skyTarget === 'android'
+        ? (and.front_app || (state.androidConnected ? 'Android' : 'Android (Connect Device)'))
+        : (d.front_app || state.hostOs);
       morphText($('#skySubtitle'), state.skydiveActive ? `Seeing ${app} · Listening — just speak` : `${app} · Turn on Skydive and speak any command`);
     }
     if (d.annotations) { state.annotations = d.annotations; renderAnnotations(); }
   } catch {}
 }
+
 function refreshScreen() {
   const img = $('#skyScreenImg'), ph = $('#skyPlaceholder');
-  fetch(`/api/desktop/screen?t=${Date.now()}`, {headers:H}).then(async r => {
-    if (!r.ok) { ph.classList.add('show'); return; }
+  const url = state.skyTarget === 'android'
+    ? `/api/android/screen?t=${Date.now()}`
+    : `/api/desktop/screen?t=${Date.now()}`;
+  fetch(url, {headers:H}).then(async r => {
+    if (!r.ok) {
+      let msg = state.skyTarget === 'android'
+        ? 'Connect an Android phone via USB or Wireless Debugging (tap Connect Device).'
+        : 'Grant Screen Recording permission to stream your desktop.';
+      try { const j = await r.json(); if (j.message) msg = j.message; } catch {}
+      $('#skyErrDetail').textContent = msg;
+      ph.classList.add('show'); return;
+    }
     const u = URL.createObjectURL(await r.blob());
     if (img.dataset.u) URL.revokeObjectURL(img.dataset.u);
     img.src = img.dataset.u = u; img.classList.add('loaded'); ph.classList.remove('show');
   }).catch(() => ph.classList.add('show'));
 }
+
+$$('#skyTargetSeg button').forEach(b => b.onclick = () => {
+  state.skyTarget = b.dataset.target;
+  $$('#skyTargetSeg button').forEach(x => x.classList.toggle('active', x === b));
+  syncSegThumb($('#skyTargetSeg'));
+  $('#androidNavBar').classList.toggle('show', state.skyTarget === 'android');
+  refreshScreen(); loadDesktopStatus();
+});
+
+$$('#androidNavBar button').forEach(b => b.onclick = async () => {
+  await fetch('/api/android/action', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({kind:'key', key:b.dataset.akey})}).catch(()=>{});
+  setTimeout(refreshScreen, 250);
+});
+
 $('#skyRetryBtn').onclick = () => { refreshScreen(); loadDesktopStatus(); };
 $('#skyClearAnnBtn').onclick = async () => {
   await fetch('/api/desktop/annotations/clear', {method:'POST', headers:H});
   state.annotations = []; renderAnnotations();
   $('#clickyBuddy').classList.remove('show');
+  $('#skyBubble').classList.remove('show');
+  $('#skySvg').innerHTML = '';
 };
-$$('#speedGroup button').forEach(b => b.onclick = async () => {
-  state.skySpeed = b.dataset.speed;
-  $$('#speedGroup button').forEach(x => x.classList.toggle('active', x === b));
-  syncSegThumb($('#speedGroup'));
-  await fetch('/api/desktop/speed', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({speed:state.skySpeed})});
-  toast(`Skydive speed: ${state.skySpeed}`);
-});
 
-// Direct click on live screen preview clicks the exact normalized coordinate natively
+// Direct click on live screen preview clicks/taps the exact normalized coordinate
 $('#screenFrame').addEventListener('click', async (e) => {
   if (e.target.closest('button')) return;
   const r = $('#screenFrame').getBoundingClientRect();
   const x = Math.round(((e.clientX - r.left) / r.width) * 1000);
   const y = Math.round(((e.clientY - r.top) / r.height) * 1000);
-  flyClickyTo(x, y, 'Click');
-  await fetch('/api/desktop/annotations', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({x, y, label:'Click', shape:'circle'})});
-  loadAnnotations();
-  await fetch('/api/desktop/action', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({kind:'mouse', action:'click', coords:{x, y}, value:`screen (${x},${y})`})});
-  setTimeout(refreshScreen, 260);
+  flyClickyTo(x, y, true);
+  if (state.skyTarget === 'android') {
+    await fetch('/api/android/action', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({kind:'tap', x, y})}).catch(()=>{});
+  } else {
+    await fetch('/api/desktop/action', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({kind:'mouse', action:'click', coords:{x, y}, value:`screen (${x},${y})`})}).catch(()=>{});
+  }
+  setTimeout(refreshScreen, 240);
 });
+
+/* ---------- Connect Device Modal (iPhone->Laptop + Android Wireless ADB) ---------- */
+const connDlg = $('#connectDialog');
+$('#connectDevBtn').onclick = () => {
+  $('#connShareUrl').textContent = location.origin + '/';
+  loadDesktopStatus();
+  connDlg.showModal();
+};
+$('#closeConnectBtn').onclick = () => connDlg.close();
+$('#copyShareUrlBtn').onclick = async () => {
+  const ok = await copyTextToClipboard(location.origin + '/');
+  btnFlash($('#copyShareUrlBtn'));
+  toast(ok ? 'Copied live device link' : 'Copy failed');
+};
+$('#openTermFromConnBtn').onclick = () => { connDlg.close(); switchView('terminal'); };
+$('#andRefreshBtn').onclick = () => { loadDesktopStatus(); toast('Checked Android devices'); };
+$('#andConnectBtn').onclick = async () => {
+  const hp = $('#andHostInput').value.trim();
+  const code = $('#andCodeInput').value.trim();
+  if (!hp) { toast('Enter Android IP:port first'); return; }
+  btnFlash($('#andConnectBtn'), 'loading');
+  try {
+    const r = await fetch('/api/android/connect', {
+      method:'POST', headers:{...H,'Content-Type':'application/json'},
+      body:JSON.stringify({host_port:hp, pair_code:code}),
+    });
+    const d = await r.json();
+    btnFlash($('#andConnectBtn'), 'done');
+    toast(d.message || (d.ok ? 'Android connected' : 'Could not connect'));
+    loadDesktopStatus();
+    if (d.ok && !code) {
+      $('#skyAndBtn').click();
+      connDlg.close();
+    }
+  } catch (err) { toast(err.message || 'Android connection failed'); }
+};
+
+/* Safari Light-Dismiss Fallback for Native <dialog closedby="any"> */
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  [$('#settingsDialog'), $('#cmdDialog'), $('#connectDialog')].forEach(dlg => {
+    if (!dlg) return;
+    dlg.addEventListener('click', (ev) => {
+      if (ev.target !== dlg) return;
+      const r = dlg.getBoundingClientRect();
+      if (ev.clientY < r.top || ev.clientY > r.bottom || ev.clientX < r.left || ev.clientX > r.right) dlg.close();
+    });
+  });
+}
+
+$('#islandPill').onclick = () => {
+  if (state.skydiveActive) switchView('skydive');
+  else toggleMic();
+};
 
 function syncSkydiveUI() {
   const on = state.skydiveActive;
@@ -2308,6 +2644,7 @@ function syncSkydiveUI() {
   morphText($('#skyToggleLbl'), on ? 'Listening · Stop Skydive' : 'Turn on Skydive');
   morphText($('#voiceSkyLbl'), on ? 'Skydive On' : 'Skydive');
   $('#globalStopBtn').style.display = on ? 'inline-flex' : 'none';
+  $('.topbar')?.classList.toggle('has-stop', on);
 }
 
 async function setSkydiveActive(on, switchToView=false) {
@@ -2402,18 +2739,29 @@ async function runSkydiveStream(fetchOpts, goalForApproval=null) {
           morphText($('#skySubtitle'), `Seeing ${ev.front_app || 'screen'}…`);
         } else if (ev.type === 'plan') {
           if (ev.annotation) {
-            state.annotations.push(ev.annotation);
-            renderAnnotations();
-            flyClickyTo(ev.annotation.x, ev.annotation.y, ev.annotation.label || ev.action);
+            if (ev.annotation.shape === 'tap') {
+              flyClickyTo(ev.annotation.x, ev.annotation.y, true);
+            } else {
+              state.annotations.push(ev.annotation);
+              renderAnnotations();
+              showWriteOnBubble(ev.annotation);
+              flyClickyTo(ev.annotation.x, ev.annotation.y, false);
+            }
           }
           morphText($('#skySubtitle'), ev.thought || `Acting: ${ev.action}`);
         } else if (ev.type === 'approval_required') {
           morphText($('#skySubtitle'), ev.message);
           openPrismApproval(ev.prism, ev.message, () => runSkydiveGoal(heardGoal, true));
         } else if (ev.type === 'executed') {
+          if (ev.annotation && ev.annotation.shape !== 'tap' && ev.annotation.label) {
+            showWriteOnBubble(ev.annotation);
+          }
           morphText($('#skySubtitle'), ev.result);
           refreshScreen();
         } else if (ev.type === 'done') {
+          if (ev.annotation && ev.annotation.shape !== 'tap' && ev.annotation.label) {
+            showWriteOnBubble(ev.annotation);
+          }
           const sum = cleanCaptionText(ev.summary || 'Done.');
           morphText($('#skySubtitle'), sum);
           morphText($('#capAi'), sum);
@@ -2453,12 +2801,22 @@ async function runSkydiveStream(fetchOpts, goalForApproval=null) {
 
 async function runSkydiveGoal(goal, confirmed=false) {
   const g = (goal || '').trim(); if (!g) return;
+  const hdrs = {...H, 'Content-Type':'application/json', 'X-Skydive-Target': state.skyTarget};
+  if (state.muted) hdrs['X-Mute-TTS'] = '1';
   await runSkydiveStream({
     method:'POST',
-    headers:{...H,'Content-Type':'application/json'},
-    body:JSON.stringify({goal:g, speed:state.skySpeed, confirmed, speak:true, max_steps:6}),
+    headers:hdrs,
+    body:JSON.stringify({goal:g, target:state.skyTarget, speed:state.skySpeed, confirmed, speak:!state.muted, max_steps:4}),
   }, g);
 }
+
+$$('#speedGroup button').forEach(b => b.onclick = async () => {
+  state.skySpeed = b.dataset.speed;
+  $$('#speedGroup button').forEach(x => x.classList.toggle('active', x === b));
+  syncSegThumb($('#speedGroup'));
+  await fetch('/api/desktop/speed', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({speed:state.skySpeed})});
+  toast(`Skydive speed: ${state.skySpeed}`);
+});
 
 /* ---------- Claude-Style Settings Modal & Dialogs ---------- */
 const setDlg = $('#settingsDialog');
@@ -2525,6 +2883,8 @@ const COMMANDS = [
   {slash:'/terminal', label:'Terminal (OVAT TUI)', run:()=>switchView('terminal')},
   {slash:'/new', label:'New Session', run:()=>$('#newChatBtn').click()},
   {slash:'/copy', label:'Copy Current Chat (.md)', run:async()=>{ const ok = await copyTextToClipboard(buildChatMarkdown(getActiveSession())); toast(ok ? 'Copied chat .md to clipboard' : 'Copy failed'); }},
+  {slash:'/download', label:'Download Transcript (.md)', run:()=>downloadSessionMarkdown(getActiveSession())},
+  {slash:'/mute', label:'Toggle Voice Mute', run:()=>toggleMute()},
   {slash:'/captions', label:'Toggle Live Captions', run:()=>$('#ccBtn').click()},
   {slash:'/settings', label:'Open Settings', run:()=>$('#openSettingsBtn').click()},
   {slash:'/local', label:'Switch to Private Local', run:()=>$$('#engineModeSeg button').find(b=>b.dataset.eng==='local')?.click()},
@@ -2761,7 +3121,7 @@ function connectEvents() {
 
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 
-loadStatus(); loadPrefs(); loadBooks(); loadTasks(); connectEvents();
+loadStatus(); loadDesktopStatus(); loadPrefs(); loadBooks(); loadTasks(); connectEvents();
 requestAnimationFrame(() => { syncAllSegs(); syncAllRanges(); });
 setInterval(loadStatus, 15000);
 })();

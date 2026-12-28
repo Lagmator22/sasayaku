@@ -614,8 +614,14 @@ def create_app(voice_server: str, bridge_base_url: str,
     async def logo_asset(req: Request) -> Response:
         return FileResponse(STATIC_DIR / "logo.png", media_type="image/png")
 
+    async def icon192_asset(req: Request) -> Response:
+        return FileResponse(STATIC_DIR / "icon-192.png", media_type="image/png")
+
     async def favicon_asset(req: Request) -> Response:
         return FileResponse(STATIC_DIR / "favicon.png", media_type="image/png")
+
+    async def manifest_asset(req: Request) -> Response:
+        return FileResponse(STATIC_DIR / "manifest.webmanifest", media_type="application/manifest+json; charset=utf-8")
 
     async def vendor_asset(req: Request) -> Response:
         name = req.path_params["name"]
@@ -908,7 +914,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         fwd_headers = {"X-Voice-Agent": "1"}
         for h in ("Content-Type", "X-Bill-Filename", "X-Bill-Language",
                   "X-Upload-Filename", "X-Book-Filename", "X-Vision-Question",
-                  "X-Custom-Instructions-B64"):
+                  "X-Custom-Instructions-B64", "X-Dictate-Language", "X-Auto-Type"):
             if h in req.headers:
                 fwd_headers[h] = req.headers[h]
         body = await req.body()
@@ -929,7 +935,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         if err:
             return JSONResponse({"message": err}, status_code=429)
         fwd_headers = {"X-Voice-Agent": "1"}
-        for h in ("Content-Type", "X-Custom-Instructions-B64"):
+        for h in ("Content-Type", "X-Custom-Instructions-B64", "X-Mute-TTS", "X-Skydive-Target"):
             if h in req.headers:
                 fwd_headers[h] = req.headers[h]
         body = await req.body()
@@ -959,7 +965,9 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/static/duplex.js", duplex_asset),
         Route("/static/neural-orb.js", orb_asset),
         Route("/static/logo.png", logo_asset),
+        Route("/static/icon-192.png", icon192_asset),
         Route("/static/favicon.png", favicon_asset),
+        Route("/static/manifest.webmanifest", manifest_asset),
         Route("/favicon.ico", favicon_asset),
         Route("/static/vendor/{name:str}", vendor_asset),
         WebSocketRoute("/ws/term", ws_terminal),
@@ -987,6 +995,12 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/api/desktop/stop", api_proxy, methods=["POST"]),
         Route("/api/desktop/speed", api_proxy, methods=["POST"]),
         Route("/api/desktop/skydive", api_stream_proxy, methods=["POST"]),
+        Route("/api/android/status", api_proxy, methods=["GET"]),
+        Route("/api/android/screen", api_proxy, methods=["GET"]),
+        Route("/api/android/connect", api_proxy, methods=["POST"]),
+        Route("/api/android/action", api_proxy, methods=["POST"]),
+        Route("/api/dictate", api_proxy, methods=["POST"]),
+        Route("/api/shell", api_proxy, methods=["POST"]),
         Route("/api/bill", api_proxy, methods=["POST"]),
         Route("/api/bill/confirm", api_proxy, methods=["POST"]),
         Route("/api/tasks", api_proxy, methods=["GET"]),

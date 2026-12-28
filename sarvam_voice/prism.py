@@ -12,7 +12,9 @@ import httpx
 from sarvam_voice.ledger import Ledger
 
 PRISM_URL = "https://api.sarvam.ai/v2/systemone"
+DICTATE_URL = "https://api.sarvam.ai/v2/dictate"
 PRISM_MODEL = "sarvam-prism"
+CLEF_MODEL = "clef"
 PRISM_EST_INR = 0.05
 
 
@@ -27,24 +29,76 @@ class PrismClient:
             "api-subscription-key": api_key,
             "Content-Type": "application/json",
         }
+        self._raw_key = api_key
         self.ledger = ledger
         self.client = client or httpx.Client(timeout=30)
 
-    def decide(self, state: str | dict, questions: dict) -> dict:
+    def decide(self, state: str | dict, questions: dict, model: str = PRISM_MODEL) -> dict:
         self.ledger.check(PRISM_EST_INR)
         try:
             r = self.client.post(
                 PRISM_URL,
                 headers=self._headers,
-                json={"model": PRISM_MODEL, "state": state, "questions": questions},
+                json={"model": model, "state": state, "questions": questions},
             )
         except httpx.HTTPError as exc:
-            raise PrismError(f"Could not reach Sarvam Prism ({type(exc).__name__}).") from exc
+            raise PrismError(f"Could not reach Sarvam Decisions ({type(exc).__name__}).") from exc
         if r.status_code != 200:
-            raise PrismError(f"Sarvam Prism returned {r.status_code}: {r.text[:200]}")
+            raise PrismError(f"Sarvam Decisions ({model}) returned {r.status_code}: {r.text[:200]}")
         body = r.json()
-        self.ledger.record("Sarvam Prism", f"{len(questions)} decisions", PRISM_EST_INR)
+        self.ledger.record(f"Sarvam Decisions ({model})", f"{len(questions)} decisions", PRISM_EST_INR)
         return body
+
+    def check_skydive_done(self, goal: str, history: list[str], front_app: str = "") -> bool:
+        """Ultra-fast System-1 decision (`sarvam-prism` / `clef`): verify whether
+        the user's desktop goal is already satisfied to prevent repeated-action loops."""
+        if not history:
+            return False
+        try:
+            res = self.decide(
+                state=(
+                    f"User goal: {goal}\n"
+                    f"Active app: {front_app}\n"
+                    f"Completed steps:\n" + "\n".join(history[-4:])
+                ),
+                questions={
+                    "goal_completed": {
+                        "type": "noul",
+                        "instructions": "Has the user's goal already been accomplished by the completed steps above?",
+                        "criteria": {
+                            "true": "The requested action is already done (e.g. tab opened, search submitted, text typed, setting toggled)",
+                            "false": "Clearly more steps are still required to finish the user's goal",
+                        },
+                    }
+                },
+                model=PRISM_MODEL,
+            )
+            ans = (res.get("answers") or {}).get("goal_completed") or {}
+            prob = float(ans.get("noul", (ans.get("probabilities") or {}).get("true", 0.0)))
+            return bool(ans.get("answer") in (True, "true", "True") or prob >= 0.65)
+        except Exception:
+            return False
+
+    def dictate(self, wav_bytes: bytes, language_code: str = "unknown") -> str:
+        """Sarvam Dictate API (`POST /v2/dictate`): turn spoken audio into clean,
+        punctuated, formatted text ready to type straight into any desktop app."""
+        self.ledger.check(0.15)
+        try:
+            r = self.client.post(
+                DICTATE_URL,
+                headers={"api-subscription-key": self._raw_key},
+                files={"file": ("dictate.wav", wav_bytes, "audio/wav")},
+                data={"language_code": language_code},
+                timeout=20,
+            )
+            if r.status_code == 200:
+                body = r.json()
+                txt = (body.get("text") or body.get("transcript") or "").strip()
+                self.ledger.record("Sarvam Dictate", f"{len(txt)} chars", 0.10)
+                return txt
+        except Exception:
+            pass
+        return ""
 
     def assess_action(self, action_text: str) -> dict:
         """Score whether a desktop/browser action is safe or requires voice confirmation,

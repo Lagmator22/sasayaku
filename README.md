@@ -1,31 +1,47 @@
 <p align="center">
-  <img src="sarvam_voice/static/logo.png" alt="Sasayaku" width="112" height="112" />
+  <img src="sarvam_voice/static/logo.png" alt="Sasayaku" width="144" height="144" />
 </p>
 
 # Sasayaku
 
-A voice agent for everyday tasks that speaks Indian languages, built for the
-Sarvam Year-End Hackathon ("Stop Procrastinating" track).
+A bilingual Indian-language voice OS and real-time **Skydive** computer-use
+agent for macOS, Windows, and Android — built for the Sarvam Year-End
+Hackathon ("Stop Procrastinating" track).
 
 [Demo video (15 s)](https://drive.google.com/file/d/1yOoNErl4w83LYCIVXOUBPwc_8qmE-pkU/view?usp=sharing) ·
 [Sarvam-30B for OpenVINO](https://huggingface.co/lagmator22/sarvam-30b-int4-ov) ·
 [OVAT](https://github.com/Lagmator22/ovat)
 
+## Sarvam Platform Stack
+
+| Sarvam Product | How Sasayaku uses it |
+|---|---|
+| **Sarvam 105B** | Primary multilingual reasoning & tool-calling LLM (`sarvam-105b`), with local 4-bit OpenVINO **Sarvam-30B** offline fallback |
+| **Token Factory** | Ultra-fast multimodal grounding (`qwen38-27b` non-thinking + `gemma4` Vision via `/v2/chat/completions`) for sub-second Skydive screen perception & diagram explanation |
+| **Sarvam Prism** | Calibrated System-1 Decisions API (`sarvam-prism` / `clef` at `/v2/systemone`, `sarvam_voice/prism.py`) for Maker-Checker safety approvals & loop-free Skydive completion checks |
+| **Saaras** | Live multilingual speech-to-text (`saaras:v4`, `codemix` mode across 11 Indian languages) with browser full-duplex barge-in (`duplex.js`) |
+| **Bulbul** | Expressive streaming text-to-speech (`bulbul:v4-flash` / `bulbul:v3`) with emotion/pace/pitch controls & spoken number/date calibration (`expression.py`) |
+| **Dictate** | Direct speech-to-formatted-text (`POST /v2/dictate`, `/api/dictate`, and `"dictate ..."` in Skydive) piped straight into native OS typing |
+| **Mayura / Sarvam Translate** | Instant cross-lingual message drafting & translation across Indian scripts (`sarvam_voice/translate.py`) |
+| **Document AI** | Invoice, bill & receipt extraction (`/doc-ai/v1/job/extract`, `doc_ai.py`) paired with a 250 MB / 5,000-page PDF Knowledge Vault (`books.py`) |
+| **Voice Agents** | Hands-free full-duplex voice stage with parallel Voice Swarm subagents (`scholar`, `chrome`, `planner` in `swarm_voice.py`) & proactive SSE spoken reminders |
+| **Content Studio** | Expressive narration presets, voice-directed script sanitization, and 1-click `.md` session transcript copy/download |
+| **Cowork** | Cross-device FastMCP automation: **Skydive** for macOS, Windows & Android (`desktop_mcp.py`, `android_mcp.py`, `chrome_mcp.py`, `tasks.py`), live OVAT Terminal with `!` direct OS shell mode, and SHA-256 tamper-evident audit logging (`audit.py`) |
+
 ## What works
 
 | You say or upload | It does |
 |---|---|
-| "मुझे आज दूध और सब्ज़ी लानी है, और बिजली का बिल भरना है।" | Splits the note into separate to-dos |
-| "मुझे कल शाम छह बजे माँ को फ़ोन करने की याद दिलाना।" | Sets a reminder and speaks it when due |
-| "प्रिया को मैसेज लिखो कि मैं दस मिनट देर से पहुँचूँगा।" | Drafts the message; you check and send it from WhatsApp |
-| "Send this to Priya in Tamil: I will be ten minutes late." | Translates the draft into Tamil with Sarvam Translate; does not send |
-| "बिजली का बिल भर दिया है।" | Finds the to-do and marks it done |
+| **Skydive Voice Control (macOS, Windows, Android)** | Sees your screen in real time, runs `<50ms` OS/browser shortcuts, native Set-of-Mark clicks (Apple Vision/AXUIElement/UIAutomation/Android UIAutomator), 200 WPM Unicode write-on typing, click-through screen write-on guidance bubbles (voice-customizable colors), and optional **Mute** silent action mode |
+| **Phone ↔ Laptop & Android Control** | Pair your iPhone/iPad with your Mac/Windows laptop (automatically connecting both Skydive & OVAT Terminal), or connect an Android phone over USB/Wireless ADB for direct hands-free Android control |
+| **OVAT Terminal + `!` Native Shell Mode** | Full browser-hosted OVAT TUI with `/` slash commands AND `!` direct OS shell (`!ls -la`, `!git status`) with 1-click "Ask OVAT" context sharing |
+| **"Dictate ..."** (`Sarvam Dictate`) | Transcribes clean punctuated text via `/v2/dictate` and types it directly into the focused app |
+| "मुझे आज दूध और सब्ज़ी लानी है, और बिजली का बिल भरना है।" | Splits the note into separate to-dos with priority reordering |
+| "मुझे कल शाम छह बजे माँ को फ़ोन करने की याद दिलाना।" | Sets a reminder and speaks it automatically when due |
+| "Send this to Priya in Tamil: I will be ten minutes late." | Translates the draft into Tamil with Sarvam Translate; never sends without confirmation |
 | Photo or PDF of a bill | Reads amount and due date with Sarvam Document AI, says them back, and sets a reminder only after you confirm |
-| PDF textbook or study notes (`Add book`) | Indexes every page locally in SQLite FTS5 (`sarvam_voice/books.py`), answers tough questions citing exact page numbers, and renders book diagrams/pages to Gemma 4 Vision |
-| Voice control in Chrome (`workflow-pro.yml`) | Opens and inspects multiple Chrome tabs via Playwright/CDP (`sarvam_voice/chrome_mcp.py`), fills forms/applications/bills by voice, skips passwords, and asks for voice confirmation before submit/pay |
-| Multi-agent voice & Full-Duplex (`Full-Duplex` button) | Continuous hands-free listening with barge-in interruption; main agent delegates in parallel to `scholar`, `chrome`, and `planner` voice subagents (`sarvam_voice/swarm_voice.py`) that speak back over `/api/events` as tasks or reminders finish |
-| Picture dropped into OVAT | Routes to Gemma 4 on Sarvam Token Factory (Sarvam 105B is text-only) |
-| Offline (`--offline` or no internet) | Listens with local Whisper on GPU, thinks with local Sarvam-30B on GPU, and speaks with macOS `say` (`Lekha` for Hindi, `Vani` for Tamil, `Rishi` for English) |
+| Huge PDF textbook (up to 250 MB / 5,000+ pages) | Indexes every page locally in SQLite FTS5 (`sarvam_voice/books.py`), answers questions citing exact page numbers, and renders book diagrams to Token Factory Vision |
+| Offline (`--offline` or Private Local mode) | Listens with local Whisper on GPU, thinks with local OpenVINO Sarvam-30B on GPU, and speaks locally with zero cloud calls |
 
 ### Languages tested end-to-end
 
@@ -153,7 +169,7 @@ CPU-only mode.
 ## Cost
 
 Every paid Sarvam call is estimated and logged in [CREDITS.md](CREDITS.md).
-Calls stop automatically at Rs 300 (`SARVAM_BUDGET_INR`).
+Calls stop automatically at the configured budget cap (`SARVAM_BUDGET_INR`, default Rs 750).
 
 ## License
 

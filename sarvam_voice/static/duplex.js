@@ -76,6 +76,7 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
   let noiseFloor = 0.004;
   let lastLevelAt = 0;
   let lastFrameAt = 0;
+  let lastPlaybackEndAt = 0;
   let gotNonZero = false;
   let watchdogTimer = null;
   let zeroCheckTimer = null;
@@ -152,11 +153,11 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
     const rms = Math.sqrt(sum / copy.length);
 
     const agentSpeaking = Boolean(opts.isAgentSpeaking?.());
-    // Lower desk-friendly floor (0.006) for normal listening; responsive AEC-calibrated
-    // barge-in threshold (0.028 / 4.2x) so normal human speech interrupts immediately
-    // on iOS Safari, Android Chrome, headphones, and laptop speakers alike.
-    const thresh = agentSpeaking
-      ? Math.max(0.028, noiseFloor * 4.2)
+    // 650ms post-playback acoustic tail guard so laptop/phone speakers never
+    // echo-trigger Sasayaku's own voice right after it stops talking!
+    const inEchoTail = !agentSpeaking && (lastFrameAt - lastPlaybackEndAt) < 650;
+    const thresh = (agentSpeaking || inEchoTail)
+      ? Math.max(0.032, noiseFloor * 4.5)
       : Math.max(0.006, noiseFloor * 2.2);
 
     const nowMs = lastFrameAt;
@@ -459,11 +460,21 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
     }
   }
 
+  function notifyPlaybackEnd() {
+    lastPlaybackEndAt = performance.now();
+    // Flush any residual speaker echo from preRoll
+    preRoll = [];
+    preRollSamples = 0;
+    bargeStreakMs = 0;
+    bargeGapMs = 0;
+  }
+
   return {
     start,
     stop,
     ensureRunning,
     notifyPlaybackStart,
+    notifyPlaybackEnd,
     autoEnable,
     flush: () => flushUtterance(true),
     isActive: () => active,

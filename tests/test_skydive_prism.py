@@ -156,3 +156,56 @@ def test_enterprise_audit_sha256_chain_and_tamper_detection(tmp_path):
     (tmp_path / "audit.jsonl").write_text(raw, encoding="utf-8")
     tampered = log.verify_chain()
     assert tampered["valid"] is False and tampered["broken_at"] == 1
+
+
+def test_prism_check_skydive_done_and_dictate(tmp_path):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url == httpx.URL("https://api.sarvam.ai/v2/systemone"):
+            return httpx.Response(200, json={
+                "model": "sarvam-prism",
+                "answers": {"goal_completed": {"type": "noul", "noul": 0.91}},
+            })
+        if request.url == httpx.URL("https://api.sarvam.ai/v2/dictate"):
+            return httpx.Response(200, json={"text": "Meet me at 5 PM tomorrow."})
+        return httpx.Response(404)
+
+    ledger = Ledger(tmp_path / "log.jsonl", cap=750)
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    prism = PrismClient("test-key", ledger, client=client)
+    assert prism.check_skydive_done("open a tab", ["shortcut(cmd+t) -> Opened"], "Google Chrome") is True
+    assert prism.check_skydive_done("open a tab", [], "Google Chrome") is False
+    assert prism.dictate(b"RIFF....WAVE", language_code="en-IN") == "Meet me at 5 PM tomorrow."
+
+
+def test_android_uiautomator_xml_som_parser_and_find():
+    from sarvam_voice import android_mcp
+
+    sample_xml = """<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+    <hierarchy rotation="0">
+      <node index="0" text="" resource-id="" class="android.widget.FrameLayout" clickable="false" enabled="true" bounds="[0,0][1080,2400]">
+        <node index="1" text="Search chats" resource-id="com.whatsapp:id/search_bar" class="android.widget.EditText" clickable="true" enabled="true" bounds="[40,120][1040,240]" />
+        <node index="2" text="" content-desc="New chat" resource-id="com.whatsapp:id/fab" class="android.widget.ImageButton" clickable="true" enabled="true" bounds="[860,2040][1020,2200]" />
+        <node index="3" text="Disabled" class="android.widget.Button" clickable="true" enabled="false" bounds="[40,300][240,380]" />
+      </node>
+    </hierarchy>"""
+
+    els = android_mcp.parse_uiautomator_xml(sample_xml, screen_w=1080, screen_h=2400)
+    assert len(els) == 2
+    assert els[0]["id"] == 1 and els[0]["text"] == "Search chats"
+    assert els[0]["x"] == 500 and els[0]["y"] == 75
+    hit = android_mcp.android_find_element(els, "new chat")
+    assert hit is not None and hit["x"] == 870 and hit["y"] == 884
+
+
+def test_overlay_style_and_tap_dedup():
+    st = desktop_mcp.set_overlay_style(bg_color="#4ade80", text_color="#0b1220")
+    assert st["bg_color"] == "#4ade80" and st["text_color"] == "#0b1220"
+    desktop_mcp.clear_annotations()
+    desktop_mcp.add_annotation(100, 100, label="First", shape="tap")
+    desktop_mcp.add_annotation(200, 200, label="Second", shape="tap")
+    taps = [a for a in desktop_mcp.get_annotations() if a["shape"] == "tap"]
+    # New tap replaces stale tap so multiple tap circles never pile up
+    assert len(taps) == 1 and taps[0]["x"] == 200.0
+    desktop_mcp.set_overlay_style(bg_color="#ffffff", text_color="#0b1220")
+    desktop_mcp.clear_annotations()
+
