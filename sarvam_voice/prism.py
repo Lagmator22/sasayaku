@@ -91,14 +91,20 @@ class PrismClient:
         urg = ans.get("urgency") or {}
 
         appr_probs = appr.get("probabilities") or {}
-        risk_prob = float(appr_probs.get("true", appr_probs.get(True, 0.0)))
+        if "noul" in appr:
+            risk_prob = float(appr["noul"])
+        else:
+            risk_prob = float(appr_probs.get("true", appr_probs.get(True, 0.0)))
         needs_approval = bool(appr.get("answer") in (True, "true", "True") or risk_prob >= 0.5)
 
         dom_probs = dom.get("probabilities") or {}
-        domain = str(dom.get("answer") or (max(dom_probs, key=dom_probs.get) if dom_probs else "chat"))
-        domain_conf = float(dom_probs.get(domain, 0.0)) if dom_probs else 0.0
+        domain = str(dom.get("choice") or dom.get("answer") or (max(dom_probs, key=dom_probs.get) if dom_probs else "chat"))
+        domain_conf = float(dom_probs.get(domain, dom.get("confidence", 0.0))) if (dom_probs or "confidence" in dom) else 0.0
 
-        urg_label = str(urg.get("answer", "1"))
+        if "score" in urg:
+            urg_label = f"{float(urg['score']):.2f}"
+        else:
+            urg_label = str(urg.get("answer", "1"))
         return {
             "model": res.get("model", PRISM_MODEL),
             "needs_approval": needs_approval,

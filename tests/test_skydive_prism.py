@@ -31,9 +31,9 @@ def test_prism_client_assess_action_and_ledger(tmp_path):
         return httpx.Response(200, json={
             "model": "sarvam-prism",
             "answers": {
-                "needs_approval": {"answer": True, "probabilities": {"true": 0.94, "false": 0.06}},
-                "domain": {"answer": "desktop", "probabilities": {"desktop": 0.88, "chat": 0.12}},
-                "urgency": {"answer": "2", "probabilities": {"0": 0.05, "1": 0.15, "2": 0.80}},
+                "needs_approval": {"type": "noul", "noul": 0.963},
+                "domain": {"type": "choice", "choice": "desktop", "confidence": 0.95, "probabilities": {"desktop": 0.96, "chat": 0.04}},
+                "urgency": {"type": "score", "score": 1.85, "probabilities": {"0": 0.05, "1": 0.15, "2": 0.80}},
             },
             "usage": {"total_tokens": 120},
         })
@@ -43,10 +43,10 @@ def test_prism_client_assess_action_and_ledger(tmp_path):
     prism = PrismClient("test-key", ledger, client=client)
     out = prism.assess_action("Delete everything in Downloads")
     assert out["needs_approval"] is True
-    assert out["risk_probability"] == 0.94
+    assert out["risk_probability"] == 0.963
     assert out["domain"] == "desktop"
-    assert out["domain_confidence"] == 0.88
-    assert out["urgency_level"] == "2"
+    assert out["domain_confidence"] == 0.96
+    assert out["urgency_level"] == "1.85"
     assert ledger.spent() > 0
 
 

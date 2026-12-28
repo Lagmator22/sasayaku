@@ -230,10 +230,13 @@ try {
   }
 
   #starter-row {
-    display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
+    display: flex; gap: 8px; flex-wrap: wrap;
     padding: 4px 20px 8px; max-width: 920px; width: 100%; margin: 0 auto; flex-shrink: 0;
   }
-  #starter-row::-webkit-scrollbar { display: none; }
+  @media (max-width: 860px) {
+    #starter-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 4px 12px 6px; }
+    #starter-row::-webkit-scrollbar { display: none; }
+  }
   .starter-pill {
     flex-shrink: 0; border: 1px solid var(--line); background: var(--card);
     color: var(--soft); border-radius: 999px; padding: 7px 13px;
@@ -583,7 +586,10 @@ try {
             <h2>Live Screen Vision (Gemma 4)</h2>
             <button id="refresh-screen-btn" class="act-btn" type="button">Refresh Screen</button>
           </div>
-          <img id="screen-preview" alt="Live desktop preview" src="">
+          <img id="screen-preview" alt="Live desktop preview" src="" style="display:none">
+          <div id="screen-placeholder" class="mono-out" style="text-align:center;padding:28px 14px">
+            Tap <strong>Refresh Screen</strong> to capture live desktop (requires macOS Screen Recording or active Windows desktop session).
+          </div>
           <div class="inline-form">
             <input id="screen-q" type="text" placeholder="Ask about what is on screen (e.g. explain this error)…">
             <button id="screen-ask-btn" class="act-btn primary" type="button">Explain</button>
@@ -1253,7 +1259,15 @@ async function loadDesktopStatus() {
   refreshScreenPreview();
 }
 function refreshScreenPreview() {
-  $("screen-preview").src = `/api/desktop/screen?t=${Date.now()}`;
+  const img = $("screen-preview");
+  const ph = $("screen-placeholder");
+  img.onload = () => { img.style.display = "block"; ph.style.display = "none"; };
+  img.onerror = () => {
+    img.style.display = "none";
+    ph.style.display = "block";
+    ph.textContent = "Live screen preview unavailable in headless/unpermitted session — all OS controls, UI reader, and Sarvam Prism work normally.";
+  };
+  img.src = `/api/desktop/screen?t=${Date.now()}`;
 }
 $("refresh-screen-btn").onclick = refreshScreenPreview;
 
