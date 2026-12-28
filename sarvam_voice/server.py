@@ -950,7 +950,9 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 return self._json(400, {"message": str(exc)})
 
         def _run_shell(self, size: int) -> None:
-            """Direct native OS shell execution for Terminal `!` mode (`!ls`, `!git status`, etc.)."""
+            """Direct native OS shell execution for Terminal `!` mode (`!ls`, `!git status`, etc.).
+            When PUBLIC_SANDBOX=1 is enabled (for public sharing), strictly sandboxes commands
+            into an isolated workspace directory with a safe read-only/workspace allowlist!"""
             try:
                 body = json.loads(self.rfile.read(size) or b"{}")
             except Exception:
@@ -964,6 +966,88 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 cmd = cmd[1:].strip()
             if not cmd:
                 return self._json(400, {"message": "Command is empty."})
+
+            public_sandbox = os.environ.get("PUBLIC_SANDBOX", "0").strip().lower() in ("1", "true", "yes")
+            host_os = "macOS" if sys.platform == "darwin" else ("Windows" if sys.platform == "win32" else platform.system())
+
+            if public_sandbox:
+                import shlex as _shlex
+                data_root = Path(os.environ.get("SASAYAKU_DATA_DIR") or (ROOT / "work" / "public-data"))
+                sandbox_dir = (data_root / "sandbox").resolve()
+                sandbox_dir.mkdir(parents=True, exist_ok=True)
+                # Reject shell chaining, pipes, redirections, subshells, env dumps, or path traversal
+                if re.search(r"[;|&><`$()\r\n]|\.\.|~|/[a-zA-Z]|[A-Za-z]:\\", cmd):
+                    return self._json(200, {
+                        "ok": False, "command": cmd, "stdout": "",
+                        "stderr": "Public sandbox: shell chaining, pipes, redirections, and host paths outside the sandbox are disabled.",
+                        "exit_code": 126, "cwd": str(sandbox_dir), "os": f"{host_os} Sandbox", "ms": 0,
+                    })
+                try:
+                    parts = _shlex.split(cmd)
+                except ValueError:
+                    parts = cmd.split()
+                prog = (parts[0] if parts else "").lower()
+                safe_progs = {"pwd", "ls", "dir", "echo", "date", "whoami", "uname", "cat", "head", "wc", "mkdir", "touch", "python", "python3"}
+                if prog not in safe_progs:
+                    return self._json(200, {
+                        "ok": False, "command": cmd, "stdout": "",
+                        "stderr": "Public sandbox: only safe workspace commands (pwd, ls, echo, date, uname, python3 --version, mkdir, touch, cat, head, wc) are allowed.",
+                        "exit_code": 126, "cwd": str(sandbox_dir), "os": f"{host_os} Sandbox", "ms": 0,
+                    })
+                if prog in ("python", "python3") and parts[1:] not in (["--version"], ["-V"]):
+                    return self._json(200, {
+                        "ok": False, "command": cmd, "stdout": "",
+                        "stderr": "Public sandbox: python only permits '--version' here (use OVAT assistant for code!).",
+                        "exit_code": 126, "cwd": str(sandbox_dir), "os": f"{host_os} Sandbox", "ms": 0,
+                    })
+                cwd = sandbox_dir
+                # Execute Python-native portable handlers for ls/pwd/echo/date/cat/mkdir/touch so Windows & macOS behave identically!
+                t0 = time.monotonic()
+                out_s, err_s, rc_s = "", "", 0
+                try:
+                    if prog == "pwd":
+                        out_s = str(sandbox_dir)
+                    elif prog in ("ls", "dir"):
+                        entries = sorted(p.name + ("/" if p.is_dir() else "") for p in sandbox_dir.iterdir())
+                        out_s = "\n".join(entries) if entries else "(sandbox workspace is empty)"
+                    elif prog == "echo":
+                        out_s = " ".join(parts[1:])
+                    elif prog == "date":
+                        from sarvam_voice.tasks import now as _now
+                        out_s = _now().strftime("%Y-%m-%d %H:%M:%S IST")
+                    elif prog == "whoami":
+                        out_s = "sasayaku-sandbox"
+                    elif prog == "uname":
+                        out_s = f"{platform.system()} {platform.machine()} (Sasayaku Public Sandbox)"
+                    elif prog in ("python", "python3"):
+                        out_s = f"Python {platform.python_version()}"
+                    elif prog == "mkdir" and len(parts) == 2 and re.fullmatch(r"[A-Za-z0-9._-]{1,48}", parts[1]):
+                        (sandbox_dir / parts[1]).mkdir(exist_ok=True)
+                        out_s = f"Created directory {parts[1]}/"
+                    elif prog == "touch" and len(parts) == 2 and re.fullmatch(r"[A-Za-z0-9._-]{1,48}", parts[1]):
+                        (sandbox_dir / parts[1]).touch()
+                        out_s = f"Touched {parts[1]}"
+                    elif prog in ("cat", "head", "wc") and len(parts) == 2 and re.fullmatch(r"[A-Za-z0-9._-]{1,48}", parts[1]):
+                        fp = (sandbox_dir / parts[1]).resolve()
+                        if fp.parent != sandbox_dir or not fp.is_file():
+                            err_s, rc_s = f"File not found in sandbox: {parts[1]}", 1
+                        else:
+                            txt = fp.read_text("utf-8", errors="replace")[:8000]
+                            if prog == "head":
+                                out_s = "\n".join(txt.splitlines()[:20])
+                            elif prog == "wc":
+                                out_s = f"{len(txt.splitlines())} lines, {len(txt.split())} words, {len(txt)} chars"
+                            else:
+                                out_s = txt
+                    else:
+                        err_s, rc_s = "Public sandbox: specify a simple filename inside the sandbox.", 1
+                except Exception as exc:
+                    err_s, rc_s = str(exc), 1
+                dt_ms = round((time.monotonic() - t0) * 1000)
+                return self._json(200, {
+                    "ok": rc_s == 0, "command": cmd, "stdout": out_s, "stderr": err_s,
+                    "exit_code": rc_s, "cwd": str(sandbox_dir), "os": f"{host_os} Sandbox", "ms": dt_ms,
+                })
 
             dangerous_re = re.compile(
                 r"(?:^|\s|;|&|\|)(?:rm\s+-[a-z]*r[a-z]*f|rm\s+-rf|mkfs\b|dd\s+if=|shutdown\b|reboot\b|halt\b|format\s+[a-z]:|del\s+/s|remove-item\s+.*-recurse.*-force|sudo\s+rm|:\(\)\s*\{)",
@@ -992,11 +1076,10 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 except Exception:
                     pass
 
-            host_os = "macOS" if sys.platform == "darwin" else ("Windows" if sys.platform == "win32" else platform.system())
             # Strip secrets from shell child env
             clean_env = {
                 k: v for k, v in os.environ.items()
-                if not any(s in k.upper() for s in ("SARVAM_API_KEY", "SECRET", "TOKEN", "PASSWORD"))
+                if not any(s in k.upper() for s in ("SARVAM_API_KEY", "SECRET", "TOKEN", "PASSWORD", "CREDENTIAL"))
             }
             t0 = time.monotonic()
             try:
@@ -1869,7 +1952,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                                 f"   - Ignore macOS Stage Manager mini-thumbnails along the far right edge (x > 880) and NEVER click blank desktop wallpaper (clicking wallpaper hides the active window in Stage Manager!). If the browser window is hidden/minimized, call `open_app('Chrome')` or `open_url(...)`.\n"
                                 f"   - For a specific browser (e.g. Safari), pass `browser='Safari'` to `open_url`.\n"
                                 f"6. If the user asks to scroll AND highlight/annotate something, `scroll` on Step 1, then on Step 2 inspect the newly scrolled screen and call `annotate` on the exact visible target.\n"
-                                f"7. Return ONLY ONE compact JSON object (no markdown, no actions array):\n"
+                                f"7. Write `summary` in the user's spoken language ({heard_lang or 'en-IN'} — English if English, Hindi Devanagari if Hindi, Punjabi Gurmukhi if Punjabi, etc.).\n"
+                                f"8. Return ONLY ONE compact JSON object (no markdown, no actions array):\n"
                                 f"   Example click: {{\"thought\":\"Click the search box first to focus it\",\"action\":\"click_id\",\"id\":18,\"label\":\"Search\"}}\n"
                                 f"   Example type:  {{\"thought\":\"Editor is focused and ready; enter the code\",\"action\":\"type\",\"text\":\"def foo():\\n    return 1\",\"press_enter\":false}}\n"
                                 f"   Example done:  {{\"thought\":\"Verified the binary search function is visible in the editor\",\"action\":\"done\",\"summary\":\"Wrote the binary search function in VS Code.\"}}\n"

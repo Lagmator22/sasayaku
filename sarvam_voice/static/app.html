@@ -1214,7 +1214,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
         </div>
       </div>
       <div class="set-row">
-        <div class="set-row-lbl"><strong>Session Budget</strong><span id="setBudgetLbl" class="text-morph">0 / 750 INR</span></div>
+        <div class="set-row-lbl"><strong>Session Budget</strong><span id="setBudgetLbl" class="text-morph">0 / 850 INR</span></div>
       </div>
     </div>
 
@@ -3168,7 +3168,7 @@ async function loadStatus() {
     state.offline = Boolean(d.offline);
     $$('#engineModeSeg button').forEach(b => b.classList.toggle('active', (b.dataset.eng === 'local') === state.offline));
     syncSegThumb($('#engineModeSeg'));
-    const spent = Number(d.spent || 0), cap = Number(d.cap || 750);
+    const spent = Number(d.spent || 0), cap = Number(d.cap || 850);
     morphText($('#setBudgetLbl'), `${spent.toFixed(2)} / ${cap.toFixed(0)} INR`);
   } catch {}
 }
@@ -3220,30 +3220,51 @@ async function loadTasks() {
 
     const tl = $('#todosList');
     tl.innerHTML = todos.length ? '' : '<div class="sub-text">No tasks yet.</div>';
-    todos.forEach(t => {
+    todos.forEach((t, idx) => {
       const el = document.createElement('div'); el.className = 'list-row';
       const chk = document.createElement('button'); chk.type='button'; chk.className='pill pill-icon pill-sm';
-      chk.setAttribute('data-tip', t.done ? 'Mark incomplete' : 'Mark done');
-      chk.setAttribute('aria-label', t.done ? 'Mark incomplete' : 'Mark done');
-      chk.innerHTML = t.done ? '<svg class="ic ic-sm" style="color:var(--ok)"><use href="#ic-check"/></svg>' : '';
-      chk.onclick = async () => {
-        await fetch(`/api/done/${t.id}`, {
+      const txt = document.createElement('div'); txt.className='txt';
+      txt.textContent = t.text;
+      const paintRow = () => {
+        const done = Boolean(t.done);
+        chk.setAttribute('data-tip', done ? 'Mark incomplete' : 'Mark done');
+        chk.setAttribute('aria-label', done ? 'Mark incomplete' : 'Mark done');
+        chk.innerHTML = done ? '<svg class="ic ic-sm" style="color:var(--ok)"><use href="#ic-check"/></svg>' : '';
+        txt.style.textDecoration = done ? 'line-through' : 'none';
+        txt.style.opacity = done ? '0.5' : '1';
+      };
+      paintRow();
+      chk.onclick = () => {
+        // 0ms instant optimistic toggle (never waits 2s for tunnel roundtrip!)
+        t.done = !t.done;
+        paintRow();
+        $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.length;
+        fetch(`/api/done/${t.id}`, {
           method:'POST',
           headers:{...H, 'Content-Type':'application/json'},
-          body: JSON.stringify({done: !t.done}),
-        });
-        loadTasks();
+          body: JSON.stringify({done: Boolean(t.done)}),
+        }).then(r => { if (!r.ok) loadTasks(); }).catch(() => loadTasks());
       };
-      const txt = document.createElement('div'); txt.className='txt';
-      txt.style.textDecoration = t.done ? 'line-through' : 'none'; txt.style.opacity = t.done ? '0.5' : '1';
-      txt.textContent = t.text;
       const acts = document.createElement('div'); acts.className = 'row-acts';
       const up = document.createElement('button'); up.type='button'; up.className='pill pill-ghost pill-icon pill-sm'; up.setAttribute('data-tip','Move up'); up.innerHTML='<svg class="ic ic-sm"><use href="#ic-up"/></svg>';
-      up.onclick = async () => { await fetch(`/api/todos/${t.id}/move`, {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({direction:'up'})}); loadTasks(); };
+      up.onclick = () => {
+        if (el.previousElementSibling) tl.insertBefore(el, el.previousElementSibling);
+        fetch(`/api/todos/${t.id}/move`, {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({direction:'up'})}).then(() => loadTasks()).catch(() => loadTasks());
+      };
       const dn = document.createElement('button'); dn.type='button'; dn.className='pill pill-ghost pill-icon pill-sm'; dn.setAttribute('data-tip','Move down'); dn.innerHTML='<svg class="ic ic-sm"><use href="#ic-down"/></svg>';
-      dn.onclick = async () => { await fetch(`/api/todos/${t.id}/move`, {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({direction:'down'})}); loadTasks(); };
+      dn.onclick = () => {
+        if (el.nextElementSibling) tl.insertBefore(el.nextElementSibling, el);
+        fetch(`/api/todos/${t.id}/move`, {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({direction:'down'})}).then(() => loadTasks()).catch(() => loadTasks());
+      };
       const del = document.createElement('button'); del.type='button'; del.className='pill pill-ghost pill-icon pill-sm'; del.setAttribute('data-tip','Delete'); del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
-      del.onclick = async () => { await fetch(`/api/todos/${t.id}/delete`, {method:'POST', headers:H}); loadTasks(); };
+      del.onclick = () => {
+        el.remove();
+        const remIdx = todos.indexOf(t);
+        if (remIdx >= 0) todos.splice(remIdx, 1);
+        $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.length;
+        if (!todos.length) tl.innerHTML = '<div class="sub-text">No tasks yet.</div>';
+        fetch(`/api/todos/${t.id}/delete`, {method:'POST', headers:H}).catch(() => loadTasks());
+      };
       acts.append(up, dn, del); el.append(chk, txt, acts); tl.appendChild(el);
     });
 

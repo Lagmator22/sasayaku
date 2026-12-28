@@ -1393,7 +1393,7 @@ const SLASH_COMMANDS = [
   { cmd: "/status", desc: "Check active model & budget", run: async () => {
       try {
         const s = await (await fetch("/api/status")).json();
-        toast(`${s.mode === "offline" ? "Private Local" : "Cloud"} · ${Number(s.spent||0).toFixed(2)}/${Number(s.cap||750).toFixed(0)} INR`);
+        toast(`${s.mode === "offline" ? "Private Local" : "Cloud"} · ${Number(s.spent||0).toFixed(2)}/${Number(s.cap||850).toFixed(0)} INR`);
       } catch { toast("Status unavailable"); }
     } },
   { cmd: "/theme", desc: "Switch Obsidian / Intel White / Sage Ink", run: () => {

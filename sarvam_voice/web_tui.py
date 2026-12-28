@@ -94,28 +94,48 @@ def _safe_filename(name: str) -> str:
     return cleaned[:100] or "upload.bin"
 
 
+def _is_public_sandbox() -> bool:
+    return os.environ.get("PUBLIC_SANDBOX", "0").strip().lower() in ("1", "true", "yes")
+
+
 def _build_runtime_workflow(base_workflow: Path, voice_server: str,
                             dest_dir: Path, custom_instructions: str = "") -> Path:
     """Create a session-local workflow YAML pointing ovms_url and every
-    mcp_stdio tool's SARVAM_VOICE_SERVER env var at voice_server."""
+    mcp_stdio tool's SARVAM_VOICE_SERVER env var at voice_server.
+    When PUBLIC_SANDBOX=1, removes host desktop control tools and adds sandbox boundaries."""
     import yaml
 
     cfg = yaml.safe_load(base_workflow.read_text(encoding="utf-8"))
     srv = voice_server.rstrip("/")
     cfg.setdefault("model", {})["ovms_url"] = srv + "/v3"
+    sandbox = _is_public_sandbox()
     passthrough = {
         k: os.environ[k]
         for k in ("VOICE_TASKS_DB", "VOICE_BOOKS_DB", "VOICE_BOOKS_DIR",
                   "CHROME_HEADLESS", "CHROME_NO_SANDBOX", "CHROME_PROFILE_DIR",
-                  "CHROME_CDP_URL", "DESKTOP_CONTROL")
+                  "CHROME_CDP_URL", "DESKTOP_CONTROL", "PUBLIC_SANDBOX", "SASAYAKU_DATA_DIR")
         if os.environ.get(k)
     }
+    if sandbox:
+        passthrough["DESKTOP_CONTROL"] = "0"
+    filtered_tools = []
     for tool in cfg.get("tools") or []:
         if isinstance(tool, dict) and tool.get("type") == "mcp_stdio":
+            if sandbox and tool.get("name") in ("desktop",):
+                continue
             env = dict(tool.get("env") or {})
             env.update(passthrough)
             env["SARVAM_VOICE_SERVER"] = srv
             tool["env"] = env
+        filtered_tools.append(tool)
+    cfg["tools"] = filtered_tools
+    if sandbox:
+        prompt = cfg.setdefault("agent", {}).get("system_prompt", "")
+        cfg["agent"]["system_prompt"] = (
+            prompt.rstrip()
+            + "\nPUBLIC SANDBOX MODE: You are running inside an isolated public demo sandbox. "
+              "Never modify or inspect host system files outside the current sandbox workspace."
+        )
     custom = (custom_instructions or "").strip()[:4000]
     if custom:
         prompt = cfg.setdefault("agent", {}).get("system_prompt", "")
@@ -273,12 +293,20 @@ class PtySession:
             self.base_workflow, self.voice_server, self.tempdir,
             self.custom_instructions,
         )
+        sandbox = _is_public_sandbox()
+        if sandbox:
+            work_cwd = self.tempdir / "workspace"
+            work_cwd.mkdir(exist_ok=True)
+        else:
+            work_cwd = ROOT
         # Strip SARVAM_API_KEY and any sensitive tokens from child environment!
         env = {
             k: v for k, v in os.environ.items()
             if k not in ("COLUMNS", "LINES")
-            and not any(s in k.upper() for s in ("SARVAM_API_KEY", "SECRET", "TOKEN", "PASSWORD"))
+            and not any(s in k.upper() for s in ("SARVAM_API_KEY", "SECRET", "TOKEN", "PASSWORD", "CREDENTIAL", "SSH_", "AWS_", "GITHUB_"))
         }
+        existing_py = env.get("PYTHONPATH", "")
+        py_path = f"{ROOT}{os.pathsep}{existing_py}" if existing_py else str(ROOT)
         env.update({
             "TERM": "xterm-256color",
             "COLORTERM": "truecolor",
@@ -286,16 +314,20 @@ class PtySession:
             "LC_ALL": "en_US.UTF-8",
             "PYTHONUTF8": "1",
             "PYTHONIOENCODING": "utf-8",
+            "PYTHONPATH": py_path,
             "SARVAM_VOICE_SERVER": self.voice_server,
             "OVAT_WEB_AUDIO_URL": f"{self.bridge_base_url}/_bridge/{self.sid}",
             "OVAT_WEB_AUDIO_TOKEN": self.token,
             "PATH": f"{Path(sys.executable).parent}{os.pathsep}{env.get('PATH', '')}",
         })
+        if sandbox:
+            env["DESKTOP_CONTROL"] = "0"
+            env["PUBLIC_SANDBOX"] = "1"
         if IS_WIN:
             from winpty import PtyProcess
             self._win_proc = PtyProcess.spawn(
                 [sys.executable, "-X", "utf8", "-m", "sarvam_voice.tui", str(wf)],
-                cwd=str(ROOT),
+                cwd=str(work_cwd),
                 env=env,
                 dimensions=(max(10, int(rows)), max(20, int(cols))),
             )
@@ -306,7 +338,7 @@ class PtySession:
             try:
                 # Set slave PTY size BEFORE exec so Textual reads exact dimensions immediately
                 _set_winsize(0, rows, cols)
-                os.chdir(ROOT)
+                os.chdir(work_cwd)
                 os.execvpe(
                     sys.executable,
                     [sys.executable, "-m", "sarvam_voice.tui", str(wf)],

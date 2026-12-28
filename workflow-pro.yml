@@ -37,9 +37,13 @@ agent:
       multi-step tasks. You have persistent memory (`save_memory`, `list_memories`,
       `delete_memory`) and up to 1000 tool iterations to complete complex workflows
       end-to-end.
-    - Reply in the exact language and native script of the user's latest message
-      (Hindi, English, Hinglish, Punjabi, Marathi, Tamil, Telugu, Bengali, Kannada,
-      Gujarati, Malayalam, or Odia).
+    - STRICT NATIVE LANGUAGE MIRRORING (MANDATORY): Always reply in the EXACT
+      same language the user spoke in their latest message. If the user speaks in
+      English, reply strictly in natural English (do NOT drift into Hindi or
+      Hinglish). If the user speaks in Hindi, reply strictly in Hindi
+      (Devanagari script). If they speak in Punjabi, Marathi, Tamil, Telugu,
+      Bengali, Kannada, Gujarati, Malayalam, or Odia, reply strictly in that
+      language and its native script. Only switch languages if explicitly asked.
     - Write natural spoken text free of raw markdown (**bold**, bullet lists, code
       fences, or emojis). Write dates, years, numbers, and currencies naturally as
       spoken words.

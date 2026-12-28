@@ -482,6 +482,61 @@ def test_locate_question_never_opens_tab_and_replaces_old_boxes(tmp_path, monkey
     desktop_mcp.clear_annotations()
 
 
+def test_native_language_mirroring_budget_850_and_public_sandbox(tmp_path, monkeypatch):
+    import json
+    import threading
+    from http.server import ThreadingHTTPServer
+    from sarvam_voice import server as web
+    from sarvam_voice.agent import with_clock
+    from sarvam_voice.ledger import DEFAULT_CAP, ROOT
+    from sarvam_voice.local_speech import ModeState
+    from sarvam_voice.web_tui import _build_runtime_workflow
+
+    # 1. Default budget cap is Rs 850
+    assert DEFAULT_CAP == 850.0
+
+    # 2. Strict per-turn native language mirroring in prompt
+    p_en = with_clock("Base.", memory_block="", reply_language="en-IN")
+    p_hi = with_clock("Base.", memory_block="", reply_language="hi-IN")
+    assert "English (Latin script)" in p_en and "en-IN" in p_en
+    assert "Hindi (Devanagari script)" in p_hi and "hi-IN" in p_hi
+
+    # 3. Public sandbox strips desktop MCP tool from OVAT workflow
+    monkeypatch.setenv("PUBLIC_SANDBOX", "1")
+    monkeypatch.setenv("SASAYAKU_DATA_DIR", str(tmp_path / "pubdata"))
+    wf_out = _build_runtime_workflow(ROOT / "workflow-pro.yml", "http://127.0.0.1:8793", tmp_path)
+    wf_txt = wf_out.read_text("utf-8")
+    assert "sarvam_voice.desktop_mcp" not in wf_txt
+    assert "PUBLIC SANDBOX MODE" in wf_txt
+
+    # 4. Public sandbox /api/shell allows safe workspace commands and blocks host escapes / chaining
+    class FakeVoice:
+        store = TaskStore(tmp_path / "sb.db")
+        ledger = Ledger(tmp_path / "sbl.jsonl", cap=850)
+        speech = None
+
+    class FakeGate:
+        def models(self):
+            return []
+
+    handler = web.make_handler(FakeVoice(), FakeGate(), mode=ModeState(forced=True))
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    port = srv.server_address[1]
+    monkeypatch.setattr(web, "LOCAL_HOSTS", web.LOCAL_HOSTS | {f"127.0.0.1:{port}"})
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        hdrs = {"Host": f"127.0.0.1:{port}", "X-Voice-Agent": "1"}
+        r_ok = httpx.post(f"http://127.0.0.1:{port}/api/shell", headers=hdrs, json={"command": "echo hello sandbox"}).json()
+        assert r_ok["ok"] is True and r_ok["stdout"] == "hello sandbox"
+        for bad in ("rm -rf /", "cat /etc/passwd", "ls; whoami", "python3 -c 'print(1)'", "curl https://evil.test"):
+            r_bad = httpx.post(f"http://127.0.0.1:{port}/api/shell", headers=hdrs, json={"command": bad}).json()
+            assert r_bad["ok"] is False and r_bad["exit_code"] == 126, f"Should have blocked: {bad} -> {r_bad}"
+    finally:
+        srv.shutdown()
+
+
+
 
 
 

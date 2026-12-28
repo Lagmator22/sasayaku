@@ -28,16 +28,33 @@ REMINDER_INTRO = {"hi-IN": "याद दिला रही हूँ: ", "en-I
 CLOCK = "Current time in India: "
 CUSTOM_MARK = "User custom instructions: "
 MEMORY_MARK = "Persistent user memory (reference automatically; never claim you lack memory):\n"
+LANG_MARK = "MANDATORY reply language for THIS turn: "
+
+LANG_LABELS: dict[str, str] = {
+    "en-IN": "English (Latin script)",
+    "hi-IN": "Hindi (Devanagari script)",
+    "pa-IN": "Punjabi (Gurmukhi script)",
+    "mr-IN": "Marathi (Devanagari script)",
+    "bn-IN": "Bengali (Bengali script)",
+    "ta-IN": "Tamil (Tamil script)",
+    "te-IN": "Telugu (Telugu script)",
+    "gu-IN": "Gujarati (Gujarati script)",
+    "kn-IN": "Kannada (Kannada script)",
+    "ml-IN": "Malayalam (Malayalam script)",
+    "od-IN": "Odia (Odia script)",
+}
 
 
 def with_clock(prompt: str, custom_instructions: str = "",
-               memory_block: str | None = None) -> str:
+               memory_block: str | None = None,
+               reply_language: str | None = None) -> str:
     """The instructions, ending with optional custom instructions, persistent user
-    memory from SQLite, and the live clock."""
+    memory from SQLite, mandatory reply language, and the live clock."""
     base = (
         prompt
         .split(f"\n\n{CUSTOM_MARK}")[0]
         .split(f"\n\n{MEMORY_MARK}")[0]
+        .split(f"\n\n{LANG_MARK}")[0]
         .split(f"\n\n{CLOCK}")[0]
     )
     custom = (custom_instructions or "").strip()
@@ -51,6 +68,13 @@ def with_clock(prompt: str, custom_instructions: str = "",
             mem = ""
     if mem and mem.strip():
         base += f"\n\n{MEMORY_MARK}{mem.strip()[:3500]}"
+    lang_code = (reply_language or "").strip()
+    if lang_code and lang_code != "auto":
+        lbl = LANG_LABELS.get(lang_code, lang_code)
+        base += (
+            f"\n\n{LANG_MARK}Reply STRICTLY in {lbl} ({lang_code}) to match the user's "
+            f"spoken language. Do NOT switch to another language unless the user explicitly asks to translate."
+        )
     return base + f"\n\n{CLOCK}{now().strftime('%A %Y-%m-%d %H:%M')}"
 
 
@@ -141,7 +165,8 @@ class VoiceAgent:
         self.agent.llm = self._get_local_llm() if offline else self._cloud_llm
         return self.agent.run(text)
 
-    def _answer(self, text: str, custom_instructions: str = "") -> str:
+    def _answer(self, text: str, custom_instructions: str = "",
+                reply_language: str | None = None) -> str:
         offline = self._use_offline_llm()
         if not offline:
             self.ledger.check(TURN_RESERVE_INR)
@@ -152,6 +177,7 @@ class VoiceAgent:
             first["content"],
             custom_instructions,
             memory_block=self.store.memory_prompt_block(),
+            reply_language=reply_language,
         )
         used_offline = offline
         try:
@@ -226,6 +252,12 @@ class VoiceAgent:
                 yield {"type": "error", "message": "I did not hear any words."}
             return
 
+        # Determine exact target reply language: honor Settings override if set,
+        # otherwise mirror the user's detected spoken/written language!
+        sp_online = getattr(self.speech, "online", self.speech)
+        pref_lang = getattr(sp_online, "language_override", "auto") or "auto"
+        target_lang = pref_lang if pref_lang != "auto" else (heard.get("language") or "en-IN")
+
         mark = time.monotonic()
         batch = list(images or [])
         if not batch and image_bytes:
@@ -235,6 +267,8 @@ class VoiceAgent:
                 yield {"type": "tool_start", "name": "gemma4_vision",
                        "args": {"images": len(batch), "question": heard["text"][:120]}}
             question = heard["text"]
+            lang_lbl = LANG_LABELS.get(target_lang, target_lang)
+            question = f"{question}\n(Reply strictly in {lang_lbl}.)"
             if custom_instructions.strip():
                 question = f"{question}\n(Instructions: {custom_instructions.strip()[:300]})"
             if len(batch) > 1 and hasattr(vision, "explain_many"):
@@ -252,7 +286,9 @@ class VoiceAgent:
 
             def _run() -> None:
                 try:
-                    box["answer"] = self._answer(heard["text"], custom_instructions)
+                    box["answer"] = self._answer(
+                        heard["text"], custom_instructions, reply_language=target_lang
+                    )
                 except BaseException as exc:
                     box["error"] = exc
                 finally:
@@ -274,7 +310,9 @@ class VoiceAgent:
                 raise box["error"]
             answer = box["answer"]
         else:
-            answer = self._answer(heard["text"], custom_instructions)
+            answer = self._answer(
+                heard["text"], custom_instructions, reply_language=target_lang
+            )
 
         mode_name = "offline" if (self.mode and self.mode.offline) else "online"
         yield {"type": "answer", "text": answer, "tools": list(self._used),
