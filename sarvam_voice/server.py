@@ -68,7 +68,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
         if not raw:
             return ""
         try:
-            return base64.b64decode(raw).decode("utf-8", errors="ignore").strip()[:500]
+            return base64.b64decode(raw).decode("utf-8", errors="ignore").strip()[:4000]
         except Exception:
             return ""
 

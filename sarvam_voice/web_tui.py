@@ -116,7 +116,7 @@ def _build_runtime_workflow(base_workflow: Path, voice_server: str,
             env.update(passthrough)
             env["SARVAM_VOICE_SERVER"] = srv
             tool["env"] = env
-    custom = (custom_instructions or "").strip()[:500]
+    custom = (custom_instructions or "").strip()[:4000]
     if custom:
         prompt = cfg.setdefault("agent", {}).get("system_prompt", "")
         cfg["agent"]["system_prompt"] = (
@@ -634,7 +634,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         await ws.accept()
         cols = int(ws.query_params.get("cols", 100))
         rows = int(ws.query_params.get("rows", 32))
-        custom = ws.query_params.get("custom", "")[:500]
+        custom = ws.query_params.get("custom", "")[:4000]
         req_sid = ws.query_params.get("sid", "").strip()
         loop = asyncio.get_running_loop()
 
