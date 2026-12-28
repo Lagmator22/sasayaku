@@ -469,6 +469,31 @@ def android_open_app(app_name: str, serial: str = "") -> str:
     return f"Opened {app_name} ({pkg}) on Android."
 
 
+def android_long_press(x_norm: float, y_norm: float, duration_ms: int = 650, serial: str = "") -> str:
+    """Long-press at normalized 0..1000 Android coordinates via zero-delta swipe."""
+    return android_swipe(x_norm, y_norm, x_norm, y_norm, duration_ms=duration_ms, serial=serial)
+
+
+def android_open_url(url: str, serial: str = "") -> str:
+    """Open any URL directly on Android via ACTION_VIEW intent."""
+    ser = _resolve_serial(serial)
+    u = (url or "").strip()
+    if not u:
+        return "Empty URL."
+    if not u.startswith(("http://", "https://")):
+        u = "https://" + u
+    _run_adb(["shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", u], serial=ser, timeout=5.0)
+    return f"Opened {u} on Android."
+
+
+def android_clear_field(count: int = 36, serial: str = "") -> str:
+    """Select all and clear the currently focused Android input field."""
+    ser = _resolve_serial(serial)
+    _run_adb(["shell", "input", "keyevent", "123"], serial=ser, timeout=2.0)  # MOVE_END
+    _run_adb(["shell", "input", "keyevent", "--longpress", "67"], serial=ser, timeout=3.0)
+    return "Cleared Android input field."
+
+
 # --- FastMCP tools for OVAT Terminal / Cowork integration ---
 
 @mcp.tool()

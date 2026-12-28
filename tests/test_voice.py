@@ -129,7 +129,9 @@ def test_a_spoken_turn_goes_through_ovat(sarvam, llm, make_voice):
     assert body["messages"][-1]["content"] == "नमस्ते"
     assert "Current time in India: " in body["messages"][0]["content"]
     assert {t["function"]["name"] for t in body["tools"]} == {
-        "add_todos", "list_tasks", "complete_todo", "set_reminder",
+        "add_todos", "list_tasks", "complete_todo", "edit_todo", "delete_todo",
+        "set_todo_priority", "set_reminder", "delete_reminder",
+        "save_memory", "list_memories", "delete_memory",
         "draft_message", "read_bill"}
     assert b"codemix" in seen[0].content
     spoken = json.loads(seen[1].content)

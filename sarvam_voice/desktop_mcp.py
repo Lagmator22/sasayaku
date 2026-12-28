@@ -54,7 +54,7 @@ _LAST_CURSOR: dict = {"x": 500, "y": 500, "at": 0.0, "label": ""}
 _SOM_BUILD_LOCK = threading.Lock()
 _OVERLAY_PROC: subprocess.Popen | None = None
 _OVERLAY_LOCK = threading.Lock()
-_OVERLAY_STYLE: dict = {"bg_color": "#ffffff", "text_color": "#0b1220", "color": "#e84b2c"}
+_OVERLAY_STYLE: dict = {"bg_color": "#ffffff", "text_color": "#0b1220", "color": "#111318"}
 
 
 def set_overlay_style(bg_color: str | None = None, text_color: str | None = None,
@@ -79,8 +79,11 @@ import AppKit
 import Foundation
 
 struct Ann: Codable {
+    let id: Int?
     let x: Double
     let y: Double
+    let w: Double?
+    let h: Double?
     let label: String
     let shape: String
     let color: String
@@ -102,116 +105,174 @@ func hexColor(_ hex: String, alpha: CGFloat = 1.0) -> NSColor {
     return NSColor(calibratedRed: r, green: g, blue: b, alpha: alpha)
 }
 
-func drawArrow(from p1: NSPoint, to p2: NSPoint, color: NSColor, width: CGFloat) {
-    let path = NSBezierPath()
-    path.lineWidth = width
-    path.lineCapStyle = .round
-    path.lineJoinStyle = .round
-    path.move(to: p1)
-    path.line(to: p2)
-    let angle = atan2(p2.y - p1.y, p2.x - p1.x)
-    let headLen: CGFloat = 13.0
-    let spread: CGFloat = 0.48
-    let left = NSPoint(x: p2.x - headLen * cos(angle - spread), y: p2.y - headLen * sin(angle - spread))
-    let right = NSPoint(x: p2.x - headLen * cos(angle + spread), y: p2.y - headLen * sin(angle + spread))
-    path.move(to: left)
-    path.line(to: p2)
-    path.line(to: right)
+func drawProArrow(from p1: NSPoint, to p2: NSPoint, color: NSColor, width: CGFloat, fade: CGFloat) {
+    let dx = p2.x - p1.x
+    let dy = p2.y - p1.y
+    let dist = max(1.0, hypot(dx, dy))
+    // Subtle organic curve control point (sleek Skydive editorial feel)
+    let mid = NSPoint(x: (p1.x + p2.x) * 0.5, y: (p1.y + p2.y) * 0.5)
+    let nx = -dy / dist, ny = dx / dist
+    let bend: CGFloat = min(22.0, dist * 0.14)
+    let ctrl = NSPoint(x: mid.x + nx * bend, y: mid.y + ny * bend)
+
+    let shaft = NSBezierPath()
+    shaft.lineCapStyle = .round
+    shaft.lineJoinStyle = .round
+    shaft.move(to: p1)
+    shaft.curve(to: p2, controlPoint1: ctrl, controlPoint2: ctrl)
+
+    // Angle tangent at tip
+    let angle = atan2(p2.y - ctrl.y, p2.x - ctrl.x)
+    let headLen: CGFloat = 12.5
+    let spread: CGFloat = 0.46
+    let head = NSBezierPath()
+    head.lineCapStyle = .round
+    head.lineJoinStyle = .round
+    head.move(to: NSPoint(x: p2.x - headLen * cos(angle - spread), y: p2.y - headLen * sin(angle - spread)))
+    head.line(to: p2)
+    head.line(to: NSPoint(x: p2.x - headLen * cos(angle + spread), y: p2.y - headLen * sin(angle + spread)))
+
+    // Soft dark casing behind arrow so white arrows stay crisp over light pages too
+    NSColor.black.withAlphaComponent(0.28 * fade).setStroke()
+    shaft.lineWidth = width + 2.4
+    shaft.stroke()
+    head.lineWidth = width + 2.4
+    head.stroke()
+
     color.setStroke()
-    path.stroke()
+    shaft.lineWidth = width
+    shaft.stroke()
+    head.lineWidth = width
+    head.stroke()
 }
 
 class OverlayView: NSView {
     var items: [Ann] = []
-    var phase: CGFloat = 0
+    var holdUntil: [Int: Double] = [:]
 
     override func draw(_ dirtyRect: NSRect) {
         NSColor.clear.set()
         dirtyRect.fill()
         let now = Date().timeIntervalSince1970
-        let active = items.filter { now - $0.at < ($0.ttl ?? 0.42) }
-        if active.isEmpty { return }
+        let mousePt = NSEvent.mouseLocation
         let w = bounds.width
         let h = bounds.height
 
-        for a in active {
-            let ttl = max(0.32, a.ttl ?? 0.42)
+        for a in items {
+            let aid = a.id ?? Int(a.at * 1000)
+            let baseTtl = max(0.32, a.ttl ?? 0.42)
+            let baseEnd = a.at + baseTtl
+            let effEnd = max(baseEnd, holdUntil[aid] ?? 0.0)
+            if now >= effEnd { continue }
+
             let age = CGFloat(max(0.0, now - a.at))
-            let prog = min(1.0, age / CGFloat(ttl))
             let cx = CGFloat(a.x / 1000.0) * w
             let cy = h - CGFloat(a.y / 1000.0) * h
 
-            // 1. Minimal silky brief tap ripple (0.38s) — clean, never cluttered!
+            // 1. Sleek Monochrome Pro Tap Ripple (0.38s, zero neon red clutter!)
             if a.shape == "tap" {
+                let prog = min(1.0, age / CGFloat(baseTtl))
                 let eased = 1.0 - pow(1.0 - prog, 3.0)
                 let fade = max(0.0, 1.0 - prog)
-                let ringR: CGFloat = 7.0 + eased * 24.0
-                let col = hexColor(a.color, alpha: 0.92 * fade)
-                let fillRing = NSBezierPath(ovalIn: NSRect(x: cx - ringR, y: cy - ringR, width: ringR * 2, height: ringR * 2))
-                col.withAlphaComponent(0.18 * fade).setFill()
-                fillRing.fill()
-                fillRing.lineWidth = 2.4
-                col.setStroke()
-                fillRing.stroke()
-                let dotR: CGFloat = 4.2 * (1.0 - eased * 0.4)
+                let ringR: CGFloat = 6.0 + eased * 22.0
+                let ring = NSBezierPath(ovalIn: NSRect(x: cx - ringR, y: cy - ringR, width: ringR * 2, height: ringR * 2))
+                NSColor.black.withAlphaComponent(0.28 * fade).setStroke()
+                ring.lineWidth = 3.2
+                ring.stroke()
+                NSColor.white.withAlphaComponent(0.92 * fade).setStroke()
+                ring.lineWidth = 1.8
+                ring.stroke()
+                let dotR: CGFloat = 3.6 * (1.0 - eased * 0.45)
                 let dot = NSBezierPath(ovalIn: NSRect(x: cx - dotR, y: cy - dotR, width: dotR * 2, height: dotR * 2))
-                col.setFill()
+                NSColor(calibratedRed: 0.07, green: 0.08, blue: 0.11, alpha: 0.85 * fade).setFill()
                 dot.fill()
                 continue
             }
 
-            // 2. OpenAI Skydive Write-On Text Bubble + Crisp Vector Arrow (teach / guide / highlight)
-            let fadeWin = min(0.55, CGFloat(ttl) * 0.25)
-            let fadeIn = min(1.0, age / 0.16)
-            let fadeOut: CGFloat = age > (CGFloat(ttl) - fadeWin) ? max(0.0, (CGFloat(ttl) - age) / fadeWin) : 1.0
-            let fade = fadeIn * fadeOut
-            let bgCol = hexColor(a.bg_color ?? "#ffffff", alpha: 0.96 * fade)
-            let txtCol = hexColor(a.text_color ?? "#0b1220", alpha: fade)
-            let accentCol = hexColor(a.color, alpha: fade)
-
-            // Subtle target highlight ring/box if requested
-            if a.shape == "circle" || a.shape == "box" {
-                let r = max(18.0, CGFloat(a.radius) * 0.85)
-                let rect = NSRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
-                let hp = a.shape == "box"
-                    ? NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10)
-                    : NSBezierPath(ovalIn: rect)
-                hp.lineWidth = 2.8
-                accentCol.withAlphaComponent(0.88 * fade).setStroke()
-                hp.stroke()
+            // 2. Pro OpenAI-Skydive Write-On Card + Highlight Box + Arrow + Hover-to-Pin!
+            let targetRect: NSRect
+            if let bwNorm = a.w, let bhNorm = a.h, bwNorm > 4, bhNorm > 4 {
+                let rw = max(28.0, CGFloat(bwNorm / 1000.0) * w + 12.0)
+                let rh = max(24.0, CGFloat(bhNorm / 1000.0) * h + 10.0)
+                targetRect = NSRect(x: cx - rw * 0.5, y: cy - rh * 0.5, width: rw, height: rh)
+            } else {
+                let r = max(20.0, CGFloat(a.radius) * 0.85)
+                targetRect = NSRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
             }
 
-            // Character-by-character write-on reveal (~52 chars/sec)
+            var cardRect = NSRect.zero
+            let bgHex = a.bg_color ?? "#ffffff"
+            let txtHex = a.text_color ?? "#0b1220"
+
+            // Precompute card rect so hover-to-keep-alive checks BOTH card & target highlight!
+            var placeRight = true
+            var fullBounds = NSRect.zero
+            let padX: CGFloat = 20.0, padY: CGFloat = 14.0
+            let maxBoxW: CGFloat = 410.0
+            let para = NSMutableParagraphStyle()
+            para.lineBreakMode = .byWordWrapping
+            para.lineSpacing = 3.2
             if !a.label.isEmpty {
-                let charsToShow = max(1, min(a.label.count, Int(age * 52.0) + 1))
+                let measureAttrs: [NSAttributedString.Key: Any] = [
+                    .font: NSFont.systemFont(ofSize: 16.0, weight: .medium),
+                    .paragraphStyle: para
+                ]
+                fullBounds = NSAttributedString(string: a.label, attributes: measureAttrs)
+                    .boundingRect(with: NSSize(width: maxBoxW, height: 240), options: [.usesLineFragmentOrigin, .usesFontLeading])
+                let boxW = min(maxBoxW + padX * 2, ceil(fullBounds.width) + padX * 2 + 8)
+                let boxH = ceil(fullBounds.height) + padY * 2
+                placeRight = (targetRect.maxX + 66 + boxW) < (w - 24)
+                let bx = placeRight ? (targetRect.maxX + 58) : max(24, targetRect.minX - 58 - boxW)
+                let by = max(24, min(h - boxH - 24, cy - boxH * 0.5))
+                cardRect = NSRect(x: bx, y: by, width: boxW, height: boxH)
+            }
+
+            // HOVER-TO-KEEP-ALIVE: while cursor hovers over card OR drawn target shape, keep pinned!
+            let isHovered = cardRect.insetBy(dx: -10, dy: -10).contains(mousePt)
+                || targetRect.insetBy(dx: -12, dy: -12).contains(mousePt)
+            if isHovered {
+                holdUntil[aid] = now + 1.25
+            }
+            let liveEnd = max(baseEnd, holdUntil[aid] ?? 0.0)
+            let remaining = CGFloat(max(0.0, liveEnd - now))
+            let fadeIn = min(1.0, age / 0.16)
+            let fadeOut: CGFloat = isHovered ? 1.0 : min(1.0, remaining / 0.55)
+            let fade = fadeIn * fadeOut
+
+            let bgCol = hexColor(bgHex, alpha: 0.96 * fade)
+            let txtCol = hexColor(txtHex, alpha: fade)
+
+            // Crisp Target Highlight Box / Pill (sleek white + obsidian casing, zero neon red!)
+            if a.shape == "box" || a.shape == "circle" || a.shape == "callout" || a.shape == "arrow" {
+                let hp = a.shape == "circle"
+                    ? NSBezierPath(ovalIn: targetRect)
+                    : NSBezierPath(roundedRect: targetRect, xRadius: 11, yRadius: 11)
+                NSColor.black.withAlphaComponent((isHovered ? 0.36 : 0.24) * fade).setStroke()
+                hp.lineWidth = 4.6
+                hp.stroke()
+                bgCol.withAlphaComponent((isHovered ? 1.0 : 0.92) * fade).setStroke()
+                hp.lineWidth = 2.4
+                hp.stroke()
+                if isHovered {
+                    bgCol.withAlphaComponent(0.10 * fade).setFill()
+                    hp.fill()
+                }
+            }
+
+            if !a.label.isEmpty {
+                let charsToShow = max(1, min(a.label.count, Int(age * 58.0) + 1))
                 let visibleStr = String(a.label.prefix(charsToShow))
-                let para = NSMutableParagraphStyle()
-                para.lineBreakMode = .byWordWrapping
-                para.lineSpacing = 3.0
                 let attrs: [NSAttributedString.Key: Any] = [
-                    .font: NSFont.systemFont(ofSize: 16.5, weight: .medium),
+                    .font: NSFont.systemFont(ofSize: 16.0, weight: .medium),
                     .foregroundColor: txtCol,
                     .paragraphStyle: para
                 ]
-                let fullAttr = NSAttributedString(string: a.label, attributes: attrs)
                 let visAttr = NSAttributedString(string: visibleStr, attributes: attrs)
-                let maxBoxW: CGFloat = 420.0
-                let fullBounds = fullAttr.boundingRect(with: NSSize(width: maxBoxW, height: 220), options: [.usesLineFragmentOrigin, .usesFontLeading])
-                let padX: CGFloat = 20.0, padY: CGFloat = 14.0
-                let boxW = min(maxBoxW + padX * 2, ceil(fullBounds.width) + padX * 2 + 8)
-                let boxH = ceil(fullBounds.height) + padY * 2
 
-                // Position cleanly next to target without overflowing screen
-                let placeRight = (cx + 64 + boxW) < (w - 24)
-                let bx = placeRight ? (cx + 58) : max(24, cx - 58 - boxW)
-                let by = max(24, min(h - boxH - 24, cy - boxH * 0.5))
-                let cardRect = NSRect(x: bx, y: by, width: boxW, height: boxH)
-
-                // Soft elevation shadow
                 let shadow = NSShadow()
                 shadow.shadowColor = NSColor.black.withAlphaComponent(0.24 * fade)
                 shadow.shadowOffset = NSSize(width: 0, height: -6)
-                shadow.shadowBlurRadius = 18
+                shadow.shadowBlurRadius = 20
                 NSGraphicsContext.saveGraphicsState()
                 shadow.set()
                 let card = NSBezierPath(roundedRect: cardRect, xRadius: 18, yRadius: 18)
@@ -219,25 +280,27 @@ class OverlayView: NSView {
                 card.fill()
                 NSGraphicsContext.restoreGraphicsState()
 
-                // Crisp vector arrow pointing from card edge directly to target (cx, cy)
+                // Subtle hairline edge (intensifies slightly when hovered/pinned)
+                NSColor.black.withAlphaComponent((isHovered ? 0.22 : 0.10) * fade).setStroke()
+                let border = NSBezierPath(roundedRect: cardRect, xRadius: 18, yRadius: 18)
+                border.lineWidth = isHovered ? 1.5 : 1.0
+                border.stroke()
+
+                // Crisp vector arrow from card to exact target box edge
                 if a.shape != "bubble" {
-                    let ax1 = placeRight ? (bx - 8) : (bx + boxW + 8)
-                    let ay1 = by + boxH * 0.5
-                    let dx = cx - ax1, dy = cy - ay1
-                    let dist = max(1.0, hypot(dx, dy))
-                    let stopDist: CGFloat = (a.shape == "circle" || a.shape == "box") ? (max(18.0, CGFloat(a.radius) * 0.85) + 6) : 10
-                    let ax2 = cx - (dx / dist) * min(dist * 0.65, stopDist)
-                    let ay2 = cy - (dy / dist) * min(dist * 0.65, stopDist)
-                    drawArrow(from: NSPoint(x: ax1, y: ay1), to: NSPoint(x: ax2, y: ay2), color: bgCol.alphaComponent > 0.5 ? bgCol : accentCol, width: 3.4)
+                    let ax1 = placeRight ? (cardRect.minX - 6) : (cardRect.maxX + 6)
+                    let ay1 = cardRect.midY
+                    let ax2 = placeRight ? (targetRect.maxX + 8) : (targetRect.minX - 8)
+                    let ay2 = targetRect.midY
+                    drawProArrow(from: NSPoint(x: ax1, y: ay1), to: NSPoint(x: ax2, y: ay2), color: bgCol, width: 3.0, fade: fade)
                 }
 
-                // Draw smooth write-on text
-                visAttr.draw(in: NSRect(x: bx + padX, y: by + padY - 1, width: boxW - padX * 2, height: boxH - padY * 2 + 4))
+                visAttr.draw(in: NSRect(x: cardRect.minX + padX, y: cardRect.minY + padY - 1, width: cardRect.width - padX * 2, height: cardRect.height - padY * 2 + 4))
 
-                // Subtle trailing status dot (matching OpenAI Skydive's sleek bubble dot)
-                let dotX = bx + boxW + 10
+                // Sleek OpenAI-Skydive trailing status dot
+                let dotX = cardRect.maxX + 10
                 if dotX + 10 < w {
-                    let sdot = NSBezierPath(ovalIn: NSRect(x: dotX, y: by + boxH * 0.5 - 5, width: 10, height: 10))
+                    let sdot = NSBezierPath(ovalIn: NSRect(x: dotX, y: cardRect.midY - 5, width: 10, height: 10))
                     bgCol.setFill()
                     sdot.fill()
                 }
@@ -263,7 +326,6 @@ win.contentView = view
 win.orderFrontRegardless()
 
 Timer.scheduledTimer(withTimeInterval: 0.033, repeats: true) { _ in
-    view.phase += 0.033
     if let data = try? Data(contentsOf: URL(fileURLWithPath: jsonPath)),
        let parsed = try? JSONDecoder().decode([Ann].self, from: data) {
         view.items = parsed
@@ -284,11 +346,14 @@ def _sync_native_overlay(items: list[dict]) -> None:
         json_path = cache_dir / "skydive_overlay.json"
         payload = [
             {
+                "id": int(a.get("id", 0)),
                 "x": float(a.get("x", 500)),
                 "y": float(a.get("y", 500)),
-                "label": str(a.get("label", ""))[:140],
+                "w": float(a["w"]) if a.get("w") is not None else None,
+                "h": float(a["h"]) if a.get("h") is not None else None,
+                "label": str(a.get("label", ""))[:160],
                 "shape": str(a.get("shape", "tap")),
-                "color": str(a.get("color", "#e84b2c")),
+                "color": str(a.get("color", "#111318")),
                 "bg_color": str(a.get("bg_color", "#ffffff")),
                 "text_color": str(a.get("text_color", "#0b1220")),
                 "radius": float(a.get("radius", 30)),
@@ -385,18 +450,21 @@ def is_stopped() -> bool:
 def add_annotation(x: float, y: float, label: str = "", shape: str = "tap",
                    color: str | None = None, bg_color: str | None = None,
                    text_color: str | None = None, radius: int = 34,
-                   ttl: float | None = None) -> dict:
+                   ttl: float | None = None, w: float | None = None,
+                   h: float | None = None) -> dict:
     """Add an on-screen visual overlay annotation (normalized 0..1000 coords).
-    - shape='tap': brief 0.40s click pulse (silky, zero clutter)
-    - shape='bubble'/'callout'/'arrow'/'circle'/'box': OpenAI Skydive write-on text card (~6.5s)"""
+    - shape='tap': brief 0.38s sleek monochrome click pulse (zero clutter)
+    - shape='bubble'/'callout'/'arrow'/'circle'/'box': OpenAI Skydive write-on text card + hover-to-pin"""
     st = get_overlay_style()
     valid_shapes = ("tap", "bubble", "circle", "box", "arrow", "callout")
     sh = shape if shape in valid_shapes else "tap"
-    eff_ttl = float(ttl) if ttl is not None else (0.42 if sh == "tap" else 6.5)
+    eff_ttl = float(ttl) if ttl is not None else (0.38 if sh == "tap" else 6.5)
     item = {
         "id": int(time.time() * 1000) % 10_000_000,
         "x": round(max(0.0, min(1000.0, float(x))), 1),
         "y": round(max(0.0, min(1000.0, float(y))), 1),
+        "w": round(max(8.0, min(900.0, float(w))), 1) if w is not None else None,
+        "h": round(max(8.0, min(900.0, float(h))), 1) if h is not None else None,
         "label": (label or "").strip()[:160],
         "shape": sh,
         "color": (color or st["color"])[:32],
@@ -448,6 +516,7 @@ MAC_APP_ALIASES = {
     "terminal": "Terminal",
     "vscode": "Visual Studio Code",
     "vs code": "Visual Studio Code",
+    "visual studio code": "Visual Studio Code",
     "code": "Visual Studio Code",
     "spotify": "Spotify",
     "music": "Music",
@@ -476,6 +545,7 @@ WIN_APP_ALIASES = {
     "files": "explorer",
     "vscode": "code",
     "vs code": "code",
+    "visual studio code": "code",
     "code": "code",
     "terminal": "wt",
     "cmd": "cmd",
@@ -523,9 +593,534 @@ def _as_escape(s: str) -> str:
 
 _LAST_GOOD_SCREEN: bytes | None = None
 
+KNOWN_WEB_DESTINATIONS: dict[str, str] = {
+    "chatgpt": "https://chatgpt.com",
+    "chat gpt": "https://chatgpt.com",
+    "gpt": "https://chatgpt.com",
+    "claude": "https://claude.ai",
+    "perplexity": "https://www.perplexity.ai",
+    "google": "https://www.google.com",
+    "youtube": "https://www.youtube.com",
+    "gmail": "https://mail.google.com",
+    "github": "https://github.com",
+    "monkeytype": "https://monkeytype.com",
+    "x": "https://x.com",
+    "twitter": "https://x.com",
+    "whatsapp web": "https://web.whatsapp.com",
+    "linkedin": "https://www.linkedin.com",
+    "notion": "https://www.notion.so",
+    "drive": "https://drive.google.com",
+    "google drive": "https://drive.google.com",
+    "calendar": "https://calendar.google.com",
+    "maps": "https://maps.google.com",
+    "sarvam": "https://www.sarvam.ai",
+}
+
+_CHROMIUM_MAC_BROWSERS = ("Google Chrome", "Arc", "Brave Browser", "Microsoft Edge")
+
+
+def frame_diff_score(jpg_a: bytes | None, jpg_b: bytes | None) -> float:
+    """Ultra-fast (<3ms) 16x16 perceptual visual delta between two screenshots (0.0..1.0).
+    Lets Skydive detect instantly if an action actually changed the screen without API waste."""
+    if not jpg_a or not jpg_b:
+        return 1.0
+    try:
+        from PIL import Image
+        a = Image.open(io.BytesIO(jpg_a)).convert("L").resize((16, 16)).tobytes()
+        b = Image.open(io.BytesIO(jpg_b)).convert("L").resize((16, 16)).tobytes()
+        return round(sum(abs(x - y) for x, y in zip(a, b)) / (len(a) * 255.0), 4)
+    except Exception:
+        return 1.0
+
+
+_MAC_WIN_SWIFT = r'''
+import AppKit
+import ApplicationServices
+import CoreGraphics
+import Foundation
+
+func axAttr(_ el: AXUIElement, _ attr: String) -> AnyObject? {
+    var val: AnyObject?
+    if AXUIElementCopyAttributeValue(el, attr as CFString, &val) == .success { return val }
+    return nil
+}
+
+let cmd = CommandLine.arguments.count >= 2 ? CommandLine.arguments[1] : "list"
+let query = CommandLine.arguments.count >= 3 ? CommandLine.arguments[2].lowercased() : ""
+let opts = CGWindowListOption([.optionAll, .excludeDesktopElements])
+let winList = (CGWindowListCopyWindowInfo(opts, kCGNullWindowID) as? [[String: Any]]) ?? []
+
+var items: [[String: Any]] = []
+var seenPidWin = Set<String>()
+
+for w in winList {
+    let layer = (w[kCGWindowLayer as String] as? Int) ?? 99
+    if layer != 0 { continue }
+    let owner = (w[kCGWindowOwnerName as String] as? String) ?? ""
+    let title = (w[kCGWindowName as String] as? String) ?? ""
+    let pid = (w[kCGWindowOwnerPID as String] as? Int32) ?? 0
+    if owner.isEmpty || title.isEmpty || pid <= 0 { continue }
+    let key = "\(pid):\(title)"
+    if seenPidWin.contains(key) { continue }
+    seenPidWin.insert(key)
+    let isBrowser = owner.contains("Chrome") || owner.contains("Safari") || owner.contains("Arc") || owner.contains("Brave") || owner.contains("Edge")
+    items.append(["pid": pid, "browser": owner, "title": String(title.prefix(90)), "url": "", "window": 1, "index": 0, "active": false, "is_browser": isBrowser])
+}
+
+// Inspect AXTab / AXRadioButton tab strips of every running browser PID that owns windows!
+var browserPids = Set<Int32>()
+for it in items {
+    if (it["is_browser"] as? Bool) == true, let p = it["pid"] as? Int32 { browserPids.insert(p) }
+}
+
+var tabItems: [[String: Any]] = []
+var focusTargetPid: Int32 = 0
+var focusTargetTab: AXUIElement? = nil
+var focusTargetWin: AXUIElement? = nil
+var focusTitle = ""
+
+for pid in browserPids {
+    let appEl = AXUIElementCreateApplication(pid)
+    let owner = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "Chrome"
+    let wins = (axAttr(appEl, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+    for (wi, win) in wins.enumerated() {
+        let wTitle = (axAttr(win, kAXTitleAttribute) as? String) ?? ""
+        if !query.isEmpty && focusTargetPid == 0 && wTitle.lowercased().contains(query) {
+            focusTargetPid = pid
+            focusTargetWin = win
+            focusTitle = wTitle
+        }
+        // BFS up to depth 5 to find AXTabGroup tabs cleanly
+        var q: [(AXUIElement, Int)] = [(win, 0)]
+        var qi = 0
+        var tabIdx = 0
+        while qi < q.count && qi < 180 {
+            let (el, d) = q[qi]; qi += 1
+            let role = (axAttr(el, kAXRoleAttribute) as? String) ?? ""
+            let sub = (axAttr(el, kAXSubroleAttribute) as? String) ?? ""
+            if sub == "AXTabButton" || role == "AXTab" {
+                let t = ((axAttr(el, kAXTitleAttribute) as? String) ?? (axAttr(el, kAXDescriptionAttribute) as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !t.isEmpty {
+                    tabIdx += 1
+                    let sel = (axAttr(el, kAXValueAttribute) as? Int) == 1
+                    tabItems.append(["pid": pid, "browser": owner, "window": wi + 1, "index": tabIdx, "active": sel, "title": String(t.prefix(90)), "url": ""])
+                    if !query.isEmpty && t.lowercased().contains(query) {
+                        focusTargetPid = pid
+                        focusTargetWin = win
+                        focusTargetTab = el
+                        focusTitle = t
+                    }
+                }
+                continue
+            }
+            if d < 5, let kids = axAttr(el, kAXChildrenAttribute) as? [AXUIElement] {
+                for k in kids.prefix(40) { q.append((k, d + 1)) }
+            }
+        }
+    }
+}
+
+if cmd == "focus" {
+    if focusTargetPid == 0 {
+        for it in items {
+            let t = ((it["title"] as? String) ?? "").lowercased()
+            let b = ((it["browser"] as? String) ?? "").lowercased()
+            if !query.isEmpty && (t.contains(query) || b.contains(query)), let p = it["pid"] as? Int32 {
+                focusTargetPid = p
+                focusTitle = (it["title"] as? String) ?? b
+                break
+            }
+        }
+    }
+    if focusTargetPid > 0 {
+        NSRunningApplication(processIdentifier: focusTargetPid)?.activate(options: [.activateIgnoringOtherApps])
+        if let win = focusTargetWin {
+            AXUIElementPerformAction(win, kAXRaiseAction as CFString)
+        }
+        if let tab = focusTargetTab {
+            AXUIElementPerformAction(tab, kAXPressAction as CFString)
+        }
+        let out: [String: Any] = ["ok": true, "pid": focusTargetPid, "title": focusTitle]
+        if let data = try? JSONSerialization.data(withJSONObject: out), let s = String(data: data, encoding: .utf8) { print(s) }
+    } else {
+        print("{\"ok\":false}")
+    }
+} else {
+    let combined = tabItems.isEmpty ? items.filter { ($0["is_browser"] as? Bool) == true } : tabItems
+    if let data = try? JSONSerialization.data(withJSONObject: combined), let s = String(data: data, encoding: .utf8) { print(s) } else { print("[]") }
+}
+'''
+
+_WIN_BUILD_LOCK = threading.Lock()
+
+
+def _ensure_mac_win_binary() -> Path | None:
+    if not IS_MAC:
+        return None
+    cache_dir = ROOT / ".cache"
+    cache_dir.mkdir(exist_ok=True)
+    bin_path = cache_dir / "skydive_win"
+    src_path = cache_dir / "skydive_win.swift"
+    with _WIN_BUILD_LOCK:
+        if bin_path.exists() and src_path.exists() and src_path.read_text("utf-8") == _MAC_WIN_SWIFT:
+            return bin_path
+        try:
+            src_path.write_text(_MAC_WIN_SWIFT, encoding="utf-8")
+            rc, _, _ = _run(["swiftc", "-Onone", str(src_path), "-o", str(bin_path)], timeout=20.0)
+            return bin_path if rc == 0 and bin_path.exists() else None
+        except Exception:
+            return None
+
+
+def list_browser_tabs() -> list[dict]:
+    """Comet-style native browser tab discovery (<80ms, zero Vision tokens).
+    Uses compiled macOS CGWindowList/AXUIElement helper (handles multiple Chrome
+    PIDs & Spaces cleanly without 2s AppleScript stalls!) or Windows UIAutomation."""
+    tabs: list[dict] = []
+    if IS_MAC:
+        # 1. Fast native CGWindowList + AXUIElement multi-PID tab & window scanner (~70ms!)
+        win_bin = _ensure_mac_win_binary()
+        if win_bin:
+            rc_w, out_w, _ = _run([str(win_bin), "list"], timeout=2.0)
+            if rc_w == 0 and out_w:
+                try:
+                    parsed = json.loads(out_w)
+                    if isinstance(parsed, list):
+                        return parsed[:25]
+                except Exception:
+                    pass
+        # 2. Fallback to AppleScript only if compiled Swift helper isn't built yet
+        rc, procs, _ = _osascript(
+            'tell application "System Events" to get name of every process whose background only is false',
+            timeout=2.0,
+        )
+        running = {p.strip() for p in procs.split(",") if p.strip()} if rc == 0 else set()
+        for br in _CHROMIUM_MAC_BROWSERS:
+            if br not in running:
+                continue
+            script = f'''
+            tell application "{br}"
+                set out to ""
+                set wi to 0
+                repeat with w in windows
+                    set wi to wi + 1
+                    set actIdx to active tab index of w
+                    set ti to 0
+                    repeat with t in tabs of w
+                        set ti to ti + 1
+                        set isAct to (ti is actIdx)
+                        set out to out & wi & "||" & ti & "||" & isAct & "||" & (title of t) & "||" & (URL of t) & linefeed
+                    end repeat
+                end repeat
+                return out
+            end tell
+            '''
+            rc2, out, _ = _osascript(script, timeout=2.0)
+            if rc2 == 0 and out:
+                for line in out.splitlines():
+                    parts = line.split("||")
+                    if len(parts) >= 5:
+                        tabs.append({
+                            "browser": br,
+                            "window": int(parts[0]) if parts[0].isdigit() else 1,
+                            "index": int(parts[1]) if parts[1].isdigit() else 1,
+                            "active": parts[2].strip().lower() == "true",
+                            "title": parts[3].strip()[:80],
+                            "url": parts[4].strip()[:140],
+                        })
+        if "Safari" in running:
+            script = '''
+            tell application "Safari"
+                set out to ""
+                set wi to 0
+                repeat with w in windows
+                    set wi to wi + 1
+                    set curUrl to ""
+                    try
+                        set curUrl to URL of current tab of w
+                    end try
+                    set ti to 0
+                    repeat with t in tabs of w
+                        set ti to ti + 1
+                        set u to ""
+                        try
+                            set u to URL of t
+                        end try
+                        set isAct to (u is curUrl and curUrl is not "")
+                        set out to out & wi & "||" & ti & "||" & isAct & "||" & (name of t) & "||" & u & linefeed
+                    end repeat
+                end repeat
+                return out
+            end tell
+            '''
+            rc3, out, _ = _osascript(script, timeout=2.0)
+            if rc3 == 0 and out:
+                for line in out.splitlines():
+                    parts = line.split("||")
+                    if len(parts) >= 5:
+                        tabs.append({
+                            "browser": "Safari",
+                            "window": int(parts[0]) if parts[0].isdigit() else 1,
+                            "index": int(parts[1]) if parts[1].isdigit() else 1,
+                            "active": parts[2].strip().lower() == "true",
+                            "title": parts[3].strip()[:80],
+                            "url": parts[4].strip()[:140],
+                        })
+    elif IS_WIN:
+        ps = r"""
+        Add-Type -AssemblyName UIAutomationClient
+        $root = [System.Windows.Automation.AutomationElement]::RootElement
+        $wins = $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+        $out = @()
+        foreach ($w in $wins) {
+            try {
+                $n = $w.Current.Name
+                if ($n -match "Chrome|Edge|Firefox|Brave") {
+                    $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::TabItem)
+                    $ts = $w.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)
+                    $i = 0
+                    foreach ($t in $ts) {
+                        $i++
+                        $tn = $t.Current.Name
+                        if ($tn) { $out += [PSCustomObject]@{ browser=$n; window=1; index=$i; active=$false; title=$tn.Substring(0,[Math]::Min(80,$tn.Length)); url="" } }
+                    }
+                }
+            } catch {}
+        }
+        if ($out.Count -eq 0) { "[]" } else { $out | ConvertTo-Json -Compress }
+        """
+        rc, out, _ = _powershell(ps, timeout=3.5)
+        if rc == 0 and out:
+            try:
+                parsed = json.loads(out)
+                tabs = parsed if isinstance(parsed, list) else ([parsed] if isinstance(parsed, dict) else [])
+            except Exception:
+                pass
+    return tabs[:30]
+
+
+def switch_browser_tab(query: str, open_if_missing: bool = True) -> dict:
+    """Instantly switch to an existing browser tab matching `query` (by title OR URL,
+    e.g. 'chatgpt', 'monkeytype', 'hackathon') and bring that browser to the foreground.
+    If not open and `query` is a known web app, opens it cleanly in the browser."""
+    q_raw = (query or "").strip().lower()
+    q_clean = re.sub(r"[^a-z0-9.]+", " ", q_raw).strip()
+    if not q_clean:
+        return {"ok": False, "message": "Specify a tab or website name."}
+    q_compact = q_clean.replace(" ", "")
+    tabs = list_browser_tabs()
+
+    best_tab = None
+    best_score = 0.0
+    for t in tabs:
+        hay_title = (t.get("title") or "").lower()
+        hay_url = (t.get("url") or "").lower()
+        hay_compact = re.sub(r"[^a-z0-9]+", "", hay_title + " " + hay_url)
+        score = 0.0
+        if q_compact in hay_url or q_clean in hay_url:
+            score = 1.0
+        elif q_clean in hay_title or q_compact in hay_compact:
+            score = 0.9
+        else:
+            toks = [w for w in q_clean.split() if len(w) >= 3]
+            if toks and all(w in (hay_title + " " + hay_url) for w in toks):
+                score = 0.8
+        if score > best_score:
+            best_score = score
+            best_tab = t
+
+    if best_tab and best_score >= 0.75:
+        br = best_tab["browser"]
+        wi = int(best_tab.get("window", 1))
+        ti = int(best_tab.get("index", 1))
+        if IS_MAC:
+            # First try direct PID + AXTab press via Swift helper (handles multi-Chrome PIDs & Spaces!)
+            win_bin = _ensure_mac_win_binary()
+            if win_bin:
+                rc_f, out_f, _ = _run([str(win_bin), "focus", q_clean], timeout=3.5)
+                if rc_f == 0 and '"ok":true' in out_f.replace(" ", ""):
+                    time.sleep(0.22)
+                    return {"ok": True, "switched": True, "tab": best_tab, "message": f"Switched to {best_tab['title']} in {br}."}
+            if br == "Safari":
+                script = f'''
+                tell application "Safari"
+                    activate
+                    set current tab of window {wi} to tab {ti} of window {wi}
+                    set index of window {wi} to 1
+                end tell
+                '''
+            else:
+                script = f'''
+                tell application "{_as_escape(br)}"
+                    activate
+                    set active tab index of window {wi} to {ti}
+                    set index of window {wi} to 1
+                end tell
+                '''
+            rc, _, err = _osascript(script, timeout=4.0)
+            if rc == 0:
+                time.sleep(0.22)
+                return {"ok": True, "switched": True, "tab": best_tab, "message": f"Switched to {best_tab['title']} in {br}."}
+            return {"ok": False, "message": f"Could not switch tab: {err}"}
+        if IS_WIN:
+            t_esc = best_tab["title"].replace("'", "''")
+            ps = f"""
+            Add-Type -AssemblyName UIAutomationClient
+            $root = [System.Windows.Automation.AutomationElement]::RootElement
+            $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, '{t_esc}')
+            $el = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+            if ($el -ne $null) {{
+                try {{ $el.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() }} catch {{}}
+                try {{ $el.SetFocus() }} catch {{}}
+                Write-Output "OK"
+            }}
+            """
+            rc, out, _ = _powershell(ps, timeout=4.0)
+            if rc == 0 and "OK" in out:
+                time.sleep(0.22)
+                return {"ok": True, "switched": True, "tab": best_tab, "message": f"Switched to {best_tab['title']}."}
+
+    if open_if_missing:
+        dest_url = KNOWN_WEB_DESTINATIONS.get(q_clean) or KNOWN_WEB_DESTINATIONS.get(q_compact)
+        if not dest_url and "." in q_compact and " " not in q_raw:
+            dest_url = q_raw if q_raw.startswith(("http://", "https://")) else f"https://{q_raw}"
+        if dest_url:
+            res_open = open_url_in_browser(dest_url, new_tab=True)
+            time.sleep(0.45)
+            return {"ok": True, "opened": True, "url": dest_url, "message": res_open}
+    return {"ok": False, "message": f"No open browser tab matching '{query}'."}
+
+
+def open_url_in_browser(url: str, new_tab: bool = True, browser: str = "") -> str:
+    """Open a URL directly in the requested or currently frontmost browser (Safari,
+    Chrome, Arc, Brave, Edge) and bring it cleanly to front — never hijacking Safari
+    into Chrome when Safari is requested or active!"""
+    if not _enabled():
+        return "Desktop control is disabled."
+    u = (url or "").strip()
+    if not u:
+        return "Empty URL."
+    if not u.startswith(("http://", "https://")):
+        u = "https://" + u
+    if IS_MAC:
+        br_hint = (browser or "").strip().lower()
+        if not br_hint:
+            snap = get_system_snapshot(fast=True)
+            fa = (snap.get("front_app") or "").lower()
+            if "safari" in fa:
+                br_hint = "safari"
+            elif "chrome" in fa:
+                br_hint = "google chrome"
+            elif "arc" in fa:
+                br_hint = "arc"
+            elif "brave" in fa:
+                br_hint = "brave browser"
+            elif "edge" in fa:
+                br_hint = "microsoft edge"
+
+        if "safari" in br_hint:
+            if new_tab:
+                script = f'''
+                tell application "Safari"
+                    activate
+                    if (count of windows) is 0 then
+                        make new document with properties {{URL:"{_as_escape(u)}"}}
+                    else
+                        tell front window
+                            set current tab to (make new tab with properties {{URL:"{_as_escape(u)}"}})
+                        end tell
+                    end if
+                end tell
+                '''
+            else:
+                script = f'''
+                tell application "Safari"
+                    activate
+                    if (count of windows) is 0 then
+                        make new document with properties {{URL:"{_as_escape(u)}"}}
+                    else
+                        set URL of current tab of front window to "{_as_escape(u)}"
+                    end if
+                end tell
+                '''
+            rc, _, _ = _osascript(script, timeout=4.5)
+            if rc == 0:
+                return f"Opened {u} in Safari."
+
+        rc, procs, _ = _osascript(
+            'tell application "System Events" to get name of every process whose background only is false',
+            timeout=2.0,
+        )
+        running = {p.strip() for p in procs.split(",") if p.strip()} if rc == 0 else set()
+        ordered_br = list(_CHROMIUM_MAC_BROWSERS)
+        for br in ordered_br:
+            if br_hint and br_hint not in br.lower():
+                continue
+            if br in running:
+                script = f'''
+                tell application "{br}"
+                    activate
+                    if (count of windows) is 0 then make new window
+                    tell front window
+                        make new tab with properties {{URL:"{_as_escape(u)}"}}
+                    end tell
+                end tell
+                '''
+                rc2, _, _ = _osascript(script, timeout=4.0)
+                if rc2 == 0:
+                    return f"Opened {u} in {br}."
+        _run(["open", u], timeout=4.0)
+        return f"Opened {u}."
+    if IS_WIN:
+        _powershell(f"Start-Process '{u.replace(chr(39), chr(39)*2)}'", timeout=4.0)
+        return f"Opened {u}."
+    return "Browser URL open is supported on macOS and Windows."
+
+
+def window_manage(action: str) -> str:
+    """Native macOS/Windows window tiling: tile_left, tile_right, maximize, center, minimize."""
+    if not _enabled():
+        return "Desktop control is disabled."
+    act = (action or "").strip().lower()
+    sw, sh = _screen_size()
+    if IS_MAC:
+        top = 28
+        usable_h = max(400, sh - top)
+        if act == "tile_left":
+            x, y, w, h = 0, top, sw // 2, usable_h
+        elif act == "tile_right":
+            x, y, w, h = sw // 2, top, sw // 2, usable_h
+        elif act == "maximize":
+            x, y, w, h = 0, top, sw, usable_h
+        elif act == "center":
+            w, h = int(sw * 0.78), int(usable_h * 0.84)
+            x, y = (sw - w) // 2, top + (usable_h - h) // 2
+        elif act == "minimize":
+            _osascript('tell application "System Events" to keystroke "m" using {command down}', timeout=3.0)
+            return "Minimized the front window."
+        else:
+            return f"Unknown window action '{act}'."
+        script = f'''
+        tell application "System Events"
+            set fp to first application process whose frontmost is true
+            tell fp
+                set position of front window to {{{x}, {y}}}
+                set size of front window to {{{w}, {h}}}
+            end tell
+        end tell
+        '''
+        rc, _, err = _osascript(script, timeout=4.0)
+        return f"Arranged window ({act})." if rc == 0 else f"Window arrange failed: {err}"
+    if IS_WIN:
+        key_map = {"tile_left": "#{LEFT}", "tile_right": "#{RIGHT}", "maximize": "#{UP}", "minimize": "#{DOWN}"}
+        if act in key_map:
+            desktop_type_and_shortcut(shortcut="win+" + act.replace("tile_", ""), confirmed=True)
+            return f"Arranged window ({act})."
+    return f"Window control '{act}' not supported on this OS."
+
 
 def capture_screen_jpeg(max_side: int = 1280, quality: int = 80,
-                        with_grid: bool = False) -> bytes:
+                        with_grid: bool = False, fresh: bool = True) -> bytes:
     """Capture the current desktop screen into a compact JPEG (<150 KB) with
     automatic retry on transient OS capture hiccups so Skydive never loses sight."""
     global _LAST_GOOD_SCREEN
@@ -547,7 +1142,7 @@ def capture_screen_jpeg(max_side: int = 1280, quality: int = 80,
                 tmp_path.unlink(missing_ok=True)
             time.sleep(0.08)
         if not raw:
-            if _LAST_GOOD_SCREEN and not with_grid:
+            if not fresh and _LAST_GOOD_SCREEN and not with_grid:
                 return _LAST_GOOD_SCREEN
             raise RuntimeError(
                 f"Screen capture failed ({last_err or 'grant Screen Recording permission in macOS System Settings'})."
@@ -1372,8 +1967,9 @@ def desktop_read_ui() -> str:
 
 @mcp.tool
 def desktop_open_app(app_name: str) -> str:
-    """Open or focus a native desktop application (e.g. Chrome, Notes, Spotify,
-    VS Code, WhatsApp, Calculator, Finder/Explorer, Terminal, Settings)."""
+    """Open or focus a native desktop application (e.g. Chrome, Safari, Notes, Spotify,
+    VS Code, WhatsApp, Calculator, Finder/Explorer, Terminal, Settings) and wait until
+    its window is genuinely frontmost before returning."""
     if not _enabled():
         return "Desktop control is disabled on this server."
     raw = (app_name or "").strip()
@@ -1383,10 +1979,29 @@ def desktop_open_app(app_name: str) -> str:
     if IS_MAC:
         target = MAC_APP_ALIASES.get(key, raw)
         rc, _, err = _run(["open", "-a", target], timeout=5.0)
-        return f"Opened {target}." if rc == 0 else f"Could not open '{target}': {err}"
+        if rc != 0:
+            return f"Could not open '{target}': {err}"
+        # Explicitly activate & ensure Safari/Chrome have a visible window on current Space
+        if target == "Safari":
+            _osascript(
+                'tell application "Safari"\nactivate\nif (count of windows) is 0 then make new document\nend tell',
+                timeout=3.0,
+            )
+        else:
+            _osascript(f'tell application "{_as_escape(target)}" to activate', timeout=2.5)
+        # Poll briefly (up to 1.1s) until macOS actually raises the window to frontmost
+        match_tok = "code" if "studio code" in target.lower() else target.lower().split()[0]
+        deadline = time.monotonic() + 1.1
+        while time.monotonic() < deadline:
+            snap = get_system_snapshot(fast=True)
+            if match_tok in (snap.get("front_app") or "").lower():
+                break
+            time.sleep(0.11)
+        return f"Opened {target}."
     if IS_WIN:
         target = WIN_APP_ALIASES.get(key, raw)
         rc, _, err = _run(["cmd", "/c", "start", "", target], timeout=5.0)
+        time.sleep(0.35)
         return f"Opened {target}." if rc == 0 else f"Could not open '{target}': {err}"
     return "desktop_open_app is supported on macOS and Windows."
 
@@ -1579,7 +2194,8 @@ def desktop_type_and_shortcut(text: str = "", shortcut: str = "",
                 elif m == "shift":
                     mods.append("shift down")
             keycodes = {"enter": 36, "return": 36, "escape": 53, "esc": 53, "tab": 48,
-                        "space": 49, "up": 126, "down": 125, "left": 123, "right": 124, "backspace": 51}
+                        "space": 49, "up": 126, "down": 125, "left": 123, "right": 124,
+                        "backspace": 51, "`": 50, "backtick": 50, "grave": 50, "-": 27, "=": 24}
             using_clause = f" using {{{', '.join(mods)}}}" if mods else ""
             if key in keycodes:
                 _osascript(f'tell application "System Events" to key code {keycodes[key]}{using_clause}', timeout=4.0)

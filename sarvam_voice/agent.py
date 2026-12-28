@@ -27,14 +27,30 @@ REMINDER_INTRO = {"hi-IN": "याद दिला रही हूँ: ", "en-I
 
 CLOCK = "Current time in India: "
 CUSTOM_MARK = "User custom instructions: "
+MEMORY_MARK = "Persistent user memory (reference automatically; never claim you lack memory):\n"
 
 
-def with_clock(prompt: str, custom_instructions: str = "") -> str:
-    """The instructions, ending with optional custom instructions and the clock."""
-    base = prompt.split(f"\n\n{CUSTOM_MARK}")[0].split(f"\n\n{CLOCK}")[0]
+def with_clock(prompt: str, custom_instructions: str = "",
+               memory_block: str | None = None) -> str:
+    """The instructions, ending with optional custom instructions, persistent user
+    memory from SQLite, and the live clock."""
+    base = (
+        prompt
+        .split(f"\n\n{CUSTOM_MARK}")[0]
+        .split(f"\n\n{MEMORY_MARK}")[0]
+        .split(f"\n\n{CLOCK}")[0]
+    )
     custom = (custom_instructions or "").strip()
     if custom:
-        base += f"\n\n{CUSTOM_MARK}{custom[:500]}"
+        base += f"\n\n{CUSTOM_MARK}{custom[:4000]}"
+    mem = memory_block
+    if mem is None:
+        try:
+            mem = TaskStore().memory_prompt_block()
+        except Exception:
+            mem = ""
+    if mem and mem.strip():
+        base += f"\n\n{MEMORY_MARK}{mem.strip()[:3500]}"
     return base + f"\n\n{CLOCK}{now().strftime('%A %Y-%m-%d %H:%M')}"
 
 
@@ -132,7 +148,11 @@ class VoiceAgent:
         before = len(self.agent.session.snapshot())
         self._used.clear()
         first = self.agent.session.messages[0]
-        first["content"] = with_clock(first["content"], custom_instructions)
+        first["content"] = with_clock(
+            first["content"],
+            custom_instructions,
+            memory_block=self.store.memory_prompt_block(),
+        )
         used_offline = offline
         try:
             answer = self._run_llm(text, offline)

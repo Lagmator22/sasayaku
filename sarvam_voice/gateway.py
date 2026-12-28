@@ -46,7 +46,7 @@ class Gateway:
         self.script = script            # set when the voice can act
         self.mode = mode                # shared online/offline state
         self._lock = threading.Lock()       # one local answer at a time
-        self.client = client or httpx.Client(timeout=httpx.Timeout(90, connect=10))
+        self.client = client or httpx.Client(timeout=httpx.Timeout(300, connect=15))
 
     @staticmethod
     def _load():

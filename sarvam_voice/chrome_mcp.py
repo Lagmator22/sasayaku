@@ -590,12 +590,147 @@ def _search_bing_rss(query: str, max_results: int = 6, site: str = "") -> list[d
     return out
 
 
+_INDIA_STATE_CITIES = {
+    "punjab": "Chandigarh, Punjab, India",
+    "haryana": "Gurugram, Haryana, India",
+    "rajasthan": "Jaipur, Rajasthan, India",
+    "maharashtra": "Mumbai, Maharashtra, India",
+    "karnataka": "Bengaluru, Karnataka, India",
+    "tamil nadu": "Chennai, Tamil Nadu, India",
+    "telangana": "Hyderabad, Telangana, India",
+    "kerala": "Kochi, Kerala, India",
+    "gujarat": "Ahmedabad, Gujarat, India",
+    "west bengal": "Kolkata, West Bengal, India",
+    "uttar pradesh": "Lucknow, Uttar Pradesh, India",
+    "bihar": "Patna, Bihar, India",
+    "madhya pradesh": "Bhopal, Madhya Pradesh, India",
+    "odisha": "Bhubaneswar, Odisha, India",
+    "assam": "Guwahati, Assam, India",
+    "delhi": "New Delhi, India",
+    "new delhi": "New Delhi, India",
+}
+
+
+def _fetch_live_weather(query: str) -> list[dict]:
+    """Instant (<250ms) live weather lookup via Open-Meteo (with Indian city preference)
+    and wttr.in fallback — works 100% standalone on AI PC, Mac, Windows, or Linux."""
+    import httpx
+
+    low = (query or "").strip().lower()
+    if not re.search(r"\b(weather|temperature|temp|forecast|rain|humidity|mausam|ता[पप]मान|मौसम)\b", low):
+        return []
+    m = re.search(
+        r"\b(?:in|at|for|of)\s+([a-zA-Z\s,]{2,40}?)(?:\s+(?:today|now|right now|currently|tomorrow|this week)\b|[?.!]*$)",
+        query.strip(),
+        re.I,
+    )
+    place = (m.group(1) if m else re.sub(r"\b(what|is|the|current|live|today|now|weather|temperature|temp|forecast|in|at|of|for)\b", " ", low)).strip(" ,?.!")
+    if not place or len(place) < 2:
+        return []
+    p_low = place.lower()
+    want_india = "india" in low or any(k in p_low for k in _INDIA_STATE_CITIES)
+    search_name = place
+    for state_key, rep_city in _INDIA_STATE_CITIES.items():
+        if re.fullmatch(rf"{re.escape(state_key)}(?:\s*,?\s*india)?", p_low):
+            search_name = rep_city.split(",")[0]
+            want_india = True
+            break
+
+    # Primary: Open-Meteo Geocoding + Forecast (fast, structured, zero CAPTCHA)
+    try:
+        geo_name = re.sub(r",?\s*india\s*$", "", search_name, flags=re.I).strip()
+        g = httpx.get(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            params={"name": geo_name, "count": 6, "language": "en", "format": "json"},
+            timeout=5,
+        ).json()
+        results = g.get("results") or []
+        loc = None
+        if want_india:
+            loc = next((x for x in results if str(x.get("country_code", "")).upper() == "IN"), None)
+        if loc is None and results:
+            loc = results[0]
+        if loc:
+            w = httpx.get(
+                "https://api.open-meteo.com/v1/forecast",
+                params={
+                    "latitude": loc["latitude"],
+                    "longitude": loc["longitude"],
+                    "current": "temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,precipitation",
+                    "daily": "temperature_2m_max,temperature_2m_min",
+                    "timezone": "auto",
+                    "forecast_days": 1,
+                },
+                timeout=5,
+            ).json()
+            cur = w.get("current") or {}
+            daily = w.get("daily") or {}
+            hi = (daily.get("temperature_2m_max") or [None])[0]
+            lo = (daily.get("temperature_2m_min") or [None])[0]
+            loc_lbl = ", ".join(p for p in (loc.get("name"), loc.get("admin1"), loc.get("country")) if p)
+            body = (
+                f"Live temperature in {loc_lbl}: {cur.get('temperature_2m')}°C "
+                f"(feels like {cur.get('apparent_temperature')}°C), humidity {cur.get('relative_humidity_2m')}%, "
+                f"wind {cur.get('wind_speed_10m')} km/h"
+                + (f", today's high {hi}°C / low {lo}°C." if hi is not None and lo is not None else ".")
+            )
+            return [{"title": f"Live Weather: {loc_lbl}", "href": "https://open-meteo.com/", "body": body}]
+    except Exception:
+        pass
+
+    # Fallback: wttr.in JSON
+    try:
+        q_loc = f"{search_name},India" if want_india and "india" not in search_name.lower() else search_name
+        r = httpx.get(f"https://wttr.in/{quote_plus(q_loc)}?format=j1", timeout=6)
+        if r.status_code == 200:
+            cc = (r.json().get("current_condition") or [{}])[0]
+            desc = ((cc.get("weatherDesc") or [{}])[0]).get("value", "")
+            body = (
+                f"Live weather for {q_loc}: {cc.get('temp_C')}°C (feels like {cc.get('FeelsLikeC')}°C), "
+                f"{desc}, humidity {cc.get('humidity')}%, wind {cc.get('windspeedKmph')} km/h."
+            )
+            return [{"title": f"Live Weather: {q_loc}", "href": f"https://wttr.in/{quote_plus(q_loc)}", "body": body}]
+    except Exception:
+        pass
+    return []
+
+
+def _search_google_news_rss(query: str, max_results: int = 5) -> list[dict]:
+    import httpx
+    import xml.etree.ElementTree as ET
+
+    r = httpx.get(
+        "https://news.google.com/rss/search",
+        params={"q": query, "hl": "en-IN", "gl": "IN", "ceid": "IN:en"},
+        headers={"User-Agent": "SasayakuVoiceAgent/1.0"},
+        timeout=7,
+    )
+    if r.status_code != 200 or "<item>" not in r.text:
+        return []
+    root = ET.fromstring(r.text)
+    out = []
+    for it in root.findall(".//item")[:max_results]:
+        title = (it.findtext("title") or "").strip()
+        href = (it.findtext("link") or "").strip()
+        pub = (it.findtext("pubDate") or "").strip()
+        if title and href:
+            out.append({"title": title, "href": href, "body": f"Published {pub}." if pub else title})
+    return out
+
+
 def _search_wikipedia(query: str, max_results: int = 3) -> list[dict]:
     import httpx
 
+    cleaned_q = re.sub(
+        r"\b(current|live|today|now|latest|news|weather|temperature|temp|price|cost|what|is|the|in)\b",
+        " ",
+        query,
+        flags=re.I,
+    )
+    cleaned_q = re.sub(r"\s+", " ", cleaned_q).strip() or query
     r = httpx.get(
         "https://en.wikipedia.org/w/api.php",
-        params={"action": "query", "list": "search", "srsearch": query, "format": "json", "srlimit": max_results},
+        params={"action": "query", "list": "search", "srsearch": cleaned_q, "format": "json", "srlimit": max_results},
         headers={"User-Agent": "SasayakuVoiceAgent/1.0"},
         timeout=6,
     )
@@ -615,40 +750,62 @@ def _search_wikipedia(query: str, max_results: int = 3) -> list[dict]:
 
 
 def _run_ddgs(query: str, max_results: int = 6, site: str = "") -> list[dict]:
-    # Tier 1: Fast Bing RSS (0.4s, direct https URLs, zero CAPTCHA)
-    try:
-        rows = _search_bing_rss(query, max_results=max_results, site=site)
-        if rows:
-            return rows
-    except Exception:
-        pass
-    # Tier 2: Open-source DDGS metasearch (direct https URLs only)
+    results: list[dict] = []
+    # Tier 0: Instant Live Weather API (Open-Meteo + wttr.in) — 100% standalone, zero browser!
+    if not site:
+        try:
+            wx = _fetch_live_weather(query)
+            if wx:
+                results.extend(wx)
+        except Exception:
+            pass
+
+    # Tier 1: Multi-engine DDGS (Google / Bing / Yahoo — works standalone on AI PC without Chrome!)
     try:
         from ddgs import DDGS
-        raw = DDGS(timeout=6).text(query, region="in-en", max_results=max_results + 4, backend="auto")
-        clean = [
-            r for r in (raw or [])
-            if str(r.get("href") or r.get("url") or "").startswith(("http://", "https://"))
-        ]
-        if clean:
-            return clean[:max_results]
+        for bk in ("google", "bing", "yahoo", "auto"):
+            try:
+                raw = DDGS(timeout=6).text(query, region="in-en", max_results=max_results + 2, backend=bk)
+                clean = [
+                    r for r in (raw or [])
+                    if str(r.get("href") or r.get("url") or "").startswith(("http://", "https://"))
+                ]
+                if clean:
+                    results.extend(clean[:max_results])
+                    break
+            except Exception:
+                continue
     except Exception:
         pass
-    # Tier 3: Wikipedia REST API (great for medical, science, MBBS concepts)
-    if not site:
+
+    # Tier 2: Fast Bing RSS fallback
+    if len(results) < 2:
+        try:
+            rows = _search_bing_rss(query, max_results=max_results, site=site)
+            if rows:
+                results.extend(rows)
+        except Exception:
+            pass
+
+    # Tier 3: Google News RSS (instant live India & world news)
+    if not site and (len(results) < 2 or re.search(r"\b(news|latest|today|breaking|match|score|update|election|stock)\b", query, re.I)):
+        try:
+            gnews = _search_google_news_rss(query, max_results=min(4, max_results))
+            if gnews:
+                results.extend(gnews)
+        except Exception:
+            pass
+
+    # Tier 4: Cleaned Wikipedia API (science, medicine, concepts)
+    if not results and not site:
         try:
             wiki = _search_wikipedia(query, max_results=min(4, max_results))
             if wiki:
-                return wiki
+                results.extend(wiki)
         except Exception:
             pass
-    # Tier 4: Unfiltered Bing RSS without strict site filter
-    if site:
-        try:
-            return _search_bing_rss(query, max_results=max_results, site="")
-        except Exception:
-            pass
-    return []
+
+    return results[:max_results]
 
 
 @mcp.tool
@@ -719,7 +876,7 @@ def web_fetch(url: str) -> str:
             f"{title} ({r.url}) appears JS-rendered or empty ({len(text)} chars). "
             f"Call chrome_open_tab('{r.url}') to view it in Chrome."
         )
-    return f"Title: {title}\nURL: {r.url}\n\n{text[:3500]}"
+    return f"Title: {title}\nURL: {r.url}\n\n{text[:8000]}"
 
 
 @mcp.tool

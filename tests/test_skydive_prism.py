@@ -206,6 +206,62 @@ def test_overlay_style_and_tap_dedup():
     taps = [a for a in desktop_mcp.get_annotations() if a["shape"] == "tap"]
     # New tap replaces stale tap so multiple tap circles never pile up
     assert len(taps) == 1 and taps[0]["x"] == 200.0
+    box = desktop_mcp.add_annotation(500, 820, label="Ask ChatGPT", shape="box", w=340, h=48)
+    assert box["w"] == 340.0 and box["h"] == 48.0 and box["shape"] == "box"
     desktop_mcp.set_overlay_style(bg_color="#ffffff", text_color="#0b1220")
     desktop_mcp.clear_annotations()
+
+
+def test_frame_diff_score_and_web_destinations():
+    import io
+    from PIL import Image
+
+    buf1, buf2 = io.BytesIO(), io.BytesIO()
+    Image.new("RGB", (64, 64), (10, 10, 10)).save(buf1, format="JPEG")
+    Image.new("RGB", (64, 64), (240, 240, 240)).save(buf2, format="JPEG")
+    b1, b2 = buf1.getvalue(), buf2.getvalue()
+    assert desktop_mcp.frame_diff_score(b1, b1) == 0.0
+    assert desktop_mcp.frame_diff_score(b1, b2) > 0.75
+    assert desktop_mcp.KNOWN_WEB_DESTINATIONS["chatgpt"] == "https://chatgpt.com"
+
+
+def test_persistent_user_memory_and_task_priority_crud(tmp_path):
+    from datetime import timedelta
+    from sarvam_voice.agent import with_clock
+    from sarvam_voice.tasks import now
+
+    store = TaskStore(tmp_path / "tasks.db")
+    # Priority todo creation & updates
+    lo = store.add_todo("Low item", priority="low")
+    hi = store.add_todo("Urgent item", priority="urgent")
+    ordered = store.todos()
+    assert ordered[0]["id"] == hi and ordered[1]["id"] == lo
+    assert store.set_todo_priority(lo, "urgent") is True
+    assert store.delete_todo(hi) is True
+    assert [t["id"] for t in store.todos()] == [lo]
+
+    # Reminder creation & deletion
+    rid = store.add_reminder("Call doctor", now() + timedelta(hours=2))
+    assert any(r["id"] == rid for r in store.reminders())
+    assert store.delete_reminder(rid) is True
+    assert store.reminders() == []
+
+    # Persistent memory: upsert without duplicate errors & automatic prompt injection
+    m1 = store.save_memory("user_role", "MBBS medical student in Delhi", category="profile")
+    assert m1["status"] == "saved"
+    m_dup = store.save_memory("user_role", "MBBS medical student in Delhi", category="profile")
+    assert m_dup["status"] == "unchanged"
+    m_same_content = store.save_memory("other_key", "MBBS medical student in Delhi", category="profile")
+    assert m_same_content["status"] == "already_saved"
+    assert len(store.memories()) == 1
+
+    m_upd = store.save_memory("user_role", "Final-year MBBS student building Sasayaku", category="profile")
+    assert m_upd["status"] == "saved" and len(store.memories()) == 1
+    prompt_out = with_clock("Base system prompt.", memory_block=store.memory_prompt_block())
+    assert "Persistent user memory" in prompt_out
+    assert "Final-year MBBS student building Sasayaku" in prompt_out
+    assert store.delete_memory("user_role") is True
+    assert store.memories() == []
+
+
 
