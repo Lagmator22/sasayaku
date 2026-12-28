@@ -611,6 +611,12 @@ def create_app(voice_server: str, bridge_base_url: str,
     async def orb_asset(req: Request) -> Response:
         return FileResponse(STATIC_DIR / "neural-orb.js", media_type="application/javascript; charset=utf-8")
 
+    async def logo_asset(req: Request) -> Response:
+        return FileResponse(STATIC_DIR / "logo.png", media_type="image/png")
+
+    async def favicon_asset(req: Request) -> Response:
+        return FileResponse(STATIC_DIR / "favicon.png", media_type="image/png")
+
     async def vendor_asset(req: Request) -> Response:
         name = req.path_params["name"]
         if name not in ("xterm.js", "xterm.css", "addon-fit.js", "addon-unicode11.js"):
@@ -952,6 +958,9 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/classic", classic_page),
         Route("/static/duplex.js", duplex_asset),
         Route("/static/neural-orb.js", orb_asset),
+        Route("/static/logo.png", logo_asset),
+        Route("/static/favicon.png", favicon_asset),
+        Route("/favicon.ico", favicon_asset),
         Route("/static/vendor/{name:str}", vendor_asset),
         WebSocketRoute("/ws/term", ws_terminal),
         Route("/_bridge/{sid:str}/speak", bridge_speak, methods=["POST"]),
