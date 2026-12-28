@@ -141,10 +141,13 @@ html.theme-fading .sky-whisper{
 }
 
 html,body{
-  height:100%;width:100%;overflow:hidden;
+  height:100%;width:100%;overflow:hidden;position:fixed;inset:0;overscroll-behavior:none;
   background:var(--bg);color:var(--ink);font-family:var(--font-ui);
   -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
   transition:background-color 480ms var(--ease),color 360ms var(--ease);
+}
+@media (pointer:coarse){
+  input,textarea,select{font-size:16px !important}
 }
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important}
@@ -373,11 +376,6 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   .sidebar{
     padding-top:calc(max(env(safe-area-inset-top, 0px), 12px) + 22px);
   }
-}
-body.kb-open.view-terminal-active .topbar{
-  min-height:calc(46px + env(safe-area-inset-top, 0px));
-  padding-top:calc(env(safe-area-inset-top, 0px) + 6px);
-  padding-bottom:4px;
 }
 .top-left{display:flex;align-items:center;gap:8px;justify-self:start;min-width:0}
 .top-right{display:flex;align-items:center;gap:8px;justify-self:end;min-width:0}
@@ -1556,34 +1554,47 @@ function toggleSidebar(force=null) {
 $('#toggleSideBtn').onclick = () => toggleSidebar();
 $('#mobBackdrop').onclick = () => toggleSidebar(true);
 
-/* ---------- Mobile Virtual Keyboard VisualViewport Sync (Keeps Terminal Above Keyboard!) ---------- */
+/* ---------- Flicker-Free Mobile Virtual Keyboard VisualViewport Sync ---------- */
 let maxShellH = window.innerHeight;
-function syncMobileViewport() {
+let lastShellH = 0;
+let lastKbState = null;
+let vpRaf = 0;
+let kbNotifyTimer = null;
+function applyMobileViewport() {
+  vpRaf = 0;
   const vv = window.visualViewport;
   const h = Math.round(vv ? vv.height : window.innerHeight);
-  const top = Math.round(vv ? vv.offsetTop : 0);
+  if (h <= 0) return;
   if (h > maxShellH) maxShellH = h;
   const kbOpen = (maxShellH - h) > 120;
-  document.documentElement.style.setProperty('--vvh', `${h}px`);
-  const sh = $('#shell');
-  if (sh) {
-    sh.style.height = `${h}px`;
-    sh.style.transform = top ? `translateY(${top}px)` : '';
+  if (Math.abs(h - lastShellH) >= 4) {
+    lastShellH = h;
+    document.documentElement.style.setProperty('--vvh', `${h}px`);
+    const sh = $('#shell');
+    if (sh) sh.style.height = `${h}px`;
   }
-  document.body.classList.toggle('kb-open', kbOpen);
-  document.body.classList.toggle('view-terminal-active', state.view === 'terminal');
+  if (kbOpen !== lastKbState) {
+    lastKbState = kbOpen;
+    document.body.classList.toggle('kb-open', kbOpen);
+  }
   if (window.scrollY !== 0) window.scrollTo(0, 0);
-  try {
-    $('#tuiFrame')?.contentWindow?.postMessage({type: 'sasayaku-kb', kbOpen, height: h}, location.origin);
-  } catch {}
+  // Trailing-edge notify so the terminal performs ONE clean fit after keyboard finishes sliding
+  clearTimeout(kbNotifyTimer);
+  kbNotifyTimer = setTimeout(() => {
+    try {
+      $('#tuiFrame')?.contentWindow?.postMessage({type: 'sasayaku-kb', kbOpen, height: lastShellH}, location.origin);
+    } catch {}
+  }, 180);
+}
+function syncMobileViewport() {
+  if (!vpRaf) vpRaf = requestAnimationFrame(applyMobileViewport);
 }
 window.addEventListener('resize', syncMobileViewport);
-window.addEventListener('orientationchange', () => { maxShellH = 0; setTimeout(syncMobileViewport, 200); });
+window.addEventListener('orientationchange', () => { maxShellH = 0; lastShellH = 0; setTimeout(syncMobileViewport, 240); });
 if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', syncMobileViewport);
-  window.visualViewport.addEventListener('scroll', syncMobileViewport);
 }
-syncMobileViewport();
+applyMobileViewport();
 
 /* ---------- Smooth Custom Dropdowns (Role & Language) ---------- */
 function closeDropdowns() { $$('.dd-wrap.open').forEach(d => d.classList.remove('open')); }

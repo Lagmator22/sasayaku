@@ -98,10 +98,13 @@
     -webkit-font-smoothing: antialiased;
     transition: background-color 260ms var(--ease), color 220ms var(--ease);
   }
-  body { display: flex; flex-direction: column; height: 100%; will-change: height; }
+  body { display: flex; flex-direction: column; height: 100%; }
   body.embedded .standalone-only { display: none !important; }
-  body.embedded.kb-open header { min-height: 36px; padding: 4px 10px; }
-  body.embedded.kb-open #dock-wrap { padding: 4px 8px 6px; }
+  /* Prevent iOS Safari auto-zoom & viewport bounce when focusing /, !, or xterm on mobile */
+  .xterm-helper-textarea { font-size: 16px !important; }
+  @media (pointer: coarse) {
+    input, textarea { font-size: 16px !important; }
+  }
 
   /* Sleek translucent glass top bar */
   header {
@@ -290,10 +293,11 @@
   #bang-menu {
     display: flex; flex-direction: column; gap: 8px;
     width: min(640px, calc(100vw - 24px));
+    max-height: calc(100% - 116px);
     padding: 12px 14px; border-radius: 20px;
     background: var(--dock-bg); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
     border: 1px solid var(--dock-border); box-shadow: var(--shadow);
-    position: fixed; left: 50%; bottom: 76px; z-index: 48;
+    position: fixed; left: 50%; bottom: 68px; z-index: 48;
     transform-origin: bottom center;
     opacity: 0; transform: translateX(-50%) translateY(10px) scale(0.95); pointer-events: none;
     transition: opacity 210ms var(--ease) 25ms, transform 280ms var(--spring) 25ms;
@@ -303,7 +307,7 @@
   .bang-prefix { font: 700 14px/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--accent); flex-shrink: 0; }
   #bang-input {
     flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink);
-    font: 500 13px/1.35 ui-monospace, "SF Mono", Menlo, monospace; outline: none;
+    font: 500 16px/1.35 ui-monospace, "SF Mono", Menlo, monospace; outline: none;
   }
   #bang-input::placeholder { color: var(--soft); }
   .bang-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
@@ -343,10 +347,11 @@
   #slash-menu {
     display: flex; flex-direction: column; gap: 4px;
     width: min(390px, calc(100vw - 24px));
+    max-height: calc(100% - 116px);
     padding: 8px; border-radius: 20px;
     background: var(--dock-bg); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
     border: 1px solid var(--dock-border); box-shadow: var(--shadow);
-    position: fixed; left: 50%; bottom: 76px; z-index: 48;
+    position: fixed; left: 50%; bottom: 68px; z-index: 48;
     transform-origin: bottom center;
     opacity: 0; transform: translateX(-50%) translateY(10px) scale(0.95); pointer-events: none;
     transition: opacity 210ms var(--ease) 25ms, transform 280ms var(--spring) 25ms;
@@ -358,11 +363,11 @@
   }
   #slash-input {
     flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink);
-    font: 500 13px/1.3 ui-monospace, "SF Mono", Menlo, monospace; outline: none;
+    font: 500 16px/1.3 ui-monospace, "SF Mono", Menlo, monospace; outline: none;
   }
   #slash-input::placeholder { color: var(--soft); }
   .slash-hint { font: 500 10.5px/1 ui-monospace, Menlo, monospace; color: var(--soft); white-space: nowrap; }
-  #slash-list { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding-top: 2px; }
+  #slash-list { max-height: min(220px, calc(100vh - 175px)); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding-top: 2px; }
   .slash-item {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
     width: 100%; padding: 8px 11px; border: 0; border-radius: 12px;
@@ -1105,15 +1110,21 @@ function exactFit(forceSend = false) {
 }
 
 let resizeTimer = null;
-function scheduleFit() {
+function scheduleFit(delayMs = 240) {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(exactFit, 70);
+  resizeTimer = setTimeout(() => {
+    exactFit(false);
+    if (parentKbOpen) {
+      try { term.scrollToBottom(); } catch {}
+    }
+  }, delayMs);
 }
-if (document.fonts?.ready) document.fonts.ready.then(scheduleFit);
+if (document.fonts?.ready) document.fonts.ready.then(() => scheduleFit(80));
 
-// --- iOS Safari / Android Virtual Keyboard VisualViewport Sync ---
-// Keeps header, OVAT TUI, and bottom dock 100% visible with proper aspect ratio
-// when the mobile keyboard slides up or down — never lets Safari scroll the page away.
+// --- Flicker-Free Mobile Virtual Keyboard Sync ---
+// Inside the app.html iframe, pure CSS `position:fixed;inset:0;height:100%` tracks
+// the parent shell height with zero JS reflow loops. xterm + OVAT PTY receive a
+// SINGLE trailing-edge resize after the keyboard finishes sliding (~240ms) — zero flicker!
 let maxViewportH = window.innerHeight, lastAppliedH = 0, lastAppliedW = 0;
 let parentKbOpen = false;
 const isEmbeddedFrame = (window.self !== window.top);
@@ -1121,21 +1132,16 @@ function syncViewport() {
   const vv = window.visualViewport;
   const h = Math.round(isEmbeddedFrame ? window.innerHeight : (vv ? vv.height : window.innerHeight));
   const w = Math.round(isEmbeddedFrame ? window.innerWidth : (vv ? vv.width : window.innerWidth));
-  const top = Math.round(isEmbeddedFrame ? 0 : (vv ? vv.offsetTop : 0));
   if (h > maxViewportH) maxViewportH = h;
-  const kbOpen = parentKbOpen || (maxViewportH - h > 130);
+  const kbOpen = isEmbeddedFrame ? parentKbOpen : (maxViewportH - h > 130);
   document.body.classList.toggle("kb-open", kbOpen);
-  if (Math.abs(h - lastAppliedH) > 4) {
+  if (!isEmbeddedFrame && Math.abs(h - lastAppliedH) > 4) {
     document.body.style.height = `${h}px`;
   }
-  document.body.style.transform = top ? `translateY(${top}px)` : "";
   if (window.scrollY !== 0) window.scrollTo(0, 0);
-  const targetFont = isMobile ? (kbOpen ? 11 : 12) : 14;
-  if (term.options.fontSize !== targetFont) term.options.fontSize = targetFont;
-  if (Math.abs(h - lastAppliedH) > 6 || Math.abs(w - lastAppliedW) > 6) {
+  if (Math.abs(h - lastAppliedH) > 8 || Math.abs(w - lastAppliedW) > 8) {
     lastAppliedH = h; lastAppliedW = w;
-    scheduleFit();
-    if (kbOpen) setTimeout(() => { try { term.scrollToBottom(); } catch {} }, 120);
+    scheduleFit(240);
   }
 }
 window.addEventListener("message", (ev) => {
@@ -1143,19 +1149,16 @@ window.addEventListener("message", (ev) => {
   if (ev.data.type === "sasayaku-kb") {
     parentKbOpen = Boolean(ev.data.kbOpen);
     document.body.classList.toggle("kb-open", parentKbOpen);
-    lastAppliedH = 0;
-    syncViewport();
-    setTimeout(() => { exactFit(true); try { term.scrollToBottom(); } catch {} }, 90);
+    scheduleFit(120);
   }
 });
 window.addEventListener("resize", syncViewport);
-window.addEventListener("orientationchange", () => { maxViewportH = 0; lastAppliedH = 0; setTimeout(syncViewport, 180); });
-if (window.visualViewport) {
+window.addEventListener("orientationchange", () => { maxViewportH = 0; lastAppliedH = 0; setTimeout(syncViewport, 260); });
+if (!isEmbeddedFrame && window.visualViewport) {
   window.visualViewport.addEventListener("resize", syncViewport);
-  window.visualViewport.addEventListener("scroll", syncViewport);
 }
 if (typeof ResizeObserver !== "undefined") {
-  new ResizeObserver(scheduleFit).observe($("term-wrap"));
+  new ResizeObserver(() => scheduleFit(240)).observe($("term-wrap"));
 }
 syncViewport();
 
