@@ -130,16 +130,32 @@ html,body{
 .ic{width:16px;height:16px;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 .ic-sm{width:14px;height:14px}
 
-/* Focus & OpenAI Capsule Pill Buttons */
+/* Custom Sleek Scrollbars Everywhere */
+*{scrollbar-width:thin;scrollbar-color:var(--border-strong) transparent}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{
+  background:var(--border-strong);border-radius:99px;
+  transition:background-color 220ms var(--ease);
+}
+::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+
+/* Focus & OpenAI Capsule Pill Buttons with Deliberate Micro-Delay */
 :where(a,button,input,select,textarea,summary,[tabindex]):focus-visible{
   outline:2px solid var(--accent);outline-offset:2px;
 }
 button{
   font:inherit;color:inherit;border:none;background:none;cursor:pointer;
   -webkit-tap-highlight-color:transparent;
-  transition:background-color 180ms var(--ease),border-color 180ms var(--ease),color 180ms var(--ease),transform 160ms var(--spring),box-shadow 180ms var(--ease);
+  transition:
+    background-color 240ms var(--ease) 35ms,
+    border-color 240ms var(--ease) 35ms,
+    color 220ms var(--ease) 35ms,
+    transform 240ms var(--spring) 20ms,
+    box-shadow 260ms var(--ease) 35ms;
 }
-button:active:not(:disabled){transform:scale(0.96)}
+button:hover:not(:disabled){transform:translateY(-1px)}
+button:active:not(:disabled){transform:scale(0.955);transition-delay:0ms}
 button:disabled{opacity:0.42;cursor:not-allowed}
 
 .pill{
@@ -169,17 +185,24 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 /* Claude-style Floating Hover Tooltips for Icon Buttons */
 [data-tip]{position:relative}
 [data-tip]::after{
-  content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 8px);
-  transform:translateX(-50%) translateY(4px);
-  padding:5px 10px;border-radius:9px;font-size:12px;font-weight:500;
+  content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 9px);
+  transform:translateX(-50%) translateY(5px) scale(0.96);
+  padding:5px 11px;border-radius:10px;font-size:12px;font-weight:500;
   background:var(--tip-bg);color:var(--tip-ink);border:1px solid var(--border-strong);
   white-space:nowrap;pointer-events:none;opacity:0;z-index:60;
-  box-shadow:0 8px 22px rgba(0,0,0,0.28);
-  transition:opacity 160ms var(--ease),transform 160ms var(--ease);
+  box-shadow:0 10px 26px rgba(0,0,0,0.3);
+  transition:opacity 200ms var(--ease) 65ms,transform 240ms var(--spring) 65ms;
 }
-[data-tip]:hover::after,[data-tip]:focus-visible::after{opacity:1;transform:translateX(-50%) translateY(0)}
-[data-tip-pos="bottom"]::after{bottom:auto;top:calc(100% + 8px);transform:translateX(-50%) translateY(-4px)}
-[data-tip-pos="bottom"]:hover::after,[data-tip-pos="bottom"]:focus-visible::after{transform:translateX(-50%) translateY(0)}
+[data-tip]:hover::after,[data-tip]:focus-visible::after{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}
+[data-tip-pos="bottom"]::after{bottom:auto;top:calc(100% + 9px);transform:translateX(-50%) translateY(-5px) scale(0.96)}
+[data-tip-pos="bottom"]:hover::after,[data-tip-pos="bottom"]:focus-visible::after{transform:translateX(-50%) translateY(0) scale(1)}
+
+/* Animated Text Morphing */
+.text-morph{
+  display:inline-block;
+  transition:opacity 180ms var(--ease),transform 240ms var(--ease),filter 200ms var(--ease);
+}
+.text-morph.out{opacity:0;transform:translateY(-4px);filter:blur(3px)}
 
 /* App Shell with Smooth Collapsible Sidebar */
 .shell{
@@ -189,11 +212,15 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   width:236px;flex-shrink:0;display:flex;flex-direction:column;gap:14px;
   padding:14px 12px;background:var(--rail);border-right:1px solid var(--border);
   min-height:0;overflow:hidden;
-  transition:width 280ms var(--ease),padding 280ms var(--ease),opacity 220ms var(--ease),border-color 220ms;
+  transition:width 360ms var(--ease) 35ms,padding 360ms var(--ease) 35ms,opacity 260ms var(--ease) 35ms,border-color 260ms;
 }
 .shell.nav-collapsed .sidebar{
   width:0;padding-left:0;padding-right:0;opacity:0;border-right-color:transparent;pointer-events:none;
 }
+.sidebar .nav-btn,.sidebar .rec-btn{
+  transition:background-color 220ms var(--ease) 30ms,border-color 220ms var(--ease) 30ms,color 200ms var(--ease) 30ms,transform 260ms var(--spring) 20ms,opacity 260ms var(--ease);
+}
+.shell.nav-collapsed .sidebar .nav-btn{transform:translateX(-10px);opacity:0}
 .side-top{display:flex;align-items:center;justify-content:space-between;padding:2px 6px}
 .brand{display:flex;align-items:center;gap:9px;font-family:var(--font-display);font-size:17px;font-weight:600;letter-spacing:-0.02em}
 .brand-dot{width:9px;height:9px;border-radius:50%;background:var(--accent)}
@@ -246,22 +273,34 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .status-led{width:7px;height:7px;border-radius:50%;background:var(--ok)}
 .status-led.local{background:var(--warn)}
 
-/* Custom Animated Dropdown Menu */
+/* Custom Animated Dropdown Menu with Staggered Item Reveal */
 .dd-wrap{position:relative}
+.dd-wrap .ic{transition:transform 260ms var(--spring) 30ms}
+.dd-wrap.open > button .ic{transform:rotate(180deg)}
 .dd-menu{
-  position:absolute;top:calc(100% + 6px);right:0;min-width:176px;padding:6px;
-  border-radius:18px;background:var(--surface);border:1px solid var(--border-strong);
+  position:absolute;top:calc(100% + 8px);right:0;min-width:186px;padding:6px;
+  border-radius:20px;background:var(--surface);border:1px solid var(--border-strong);
   box-shadow:var(--shadow);display:flex;flex-direction:column;gap:2px;z-index:40;
-  opacity:0;transform:translateY(-6px) scale(0.96);pointer-events:none;
-  transition:opacity 180ms var(--ease),transform 220ms var(--spring);
+  transform-origin:top right;
+  opacity:0;transform:translateY(-8px) scale(0.95);pointer-events:none;
+  transition:opacity 220ms var(--ease) 35ms,transform 280ms var(--spring) 35ms;
 }
-.dd-wrap.left .dd-menu{right:auto;left:0}
+.dd-wrap.left .dd-menu{right:auto;left:0;transform-origin:top left}
 .dd-wrap.open .dd-menu{opacity:1;transform:none;pointer-events:auto}
 .dd-item{
-  display:flex;align-items:center;justify-content:space-between;padding:8px 12px;
-  border-radius:12px;font-size:13px;font-weight:500;color:var(--ink-2);text-align:left;width:100%;
+  display:flex;align-items:center;justify-content:space-between;padding:9px 13px;
+  border-radius:13px;font-size:13px;font-weight:500;color:var(--ink-2);text-align:left;width:100%;
+  opacity:0;transform:translateY(-4px);
+  transition:background-color 180ms var(--ease) 20ms,color 180ms var(--ease) 20ms,opacity 220ms var(--ease),transform 260ms var(--spring);
 }
-.dd-item:hover{background:var(--surface-hover);color:var(--ink)}
+.dd-wrap.open .dd-item{opacity:1;transform:none}
+.dd-wrap.open .dd-item:nth-child(1){transition-delay:45ms}
+.dd-wrap.open .dd-item:nth-child(2){transition-delay:70ms}
+.dd-wrap.open .dd-item:nth-child(3){transition-delay:95ms}
+.dd-wrap.open .dd-item:nth-child(4){transition-delay:120ms}
+.dd-wrap.open .dd-item:nth-child(5){transition-delay:145ms}
+.dd-wrap.open .dd-item:nth-child(n+6){transition-delay:165ms}
+.dd-item:hover{background:var(--surface-hover);color:var(--ink);transform:translateX(2px)}
 .dd-item.active{background:var(--accent-soft);color:var(--ink);font-weight:600}
 
 /* Views */
@@ -392,11 +431,62 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .field:focus{border-color:var(--border-hover);outline:none}
 
 .seg{
-  display:inline-flex;padding:3px;border-radius:var(--r-pill);
+  position:relative;display:inline-flex;padding:3px;border-radius:var(--r-pill);
   background:var(--surface-2);border:1px solid var(--border);gap:2px;
 }
-.seg button{height:30px;padding:0 13px;border-radius:var(--r-pill);font-size:12.5px;font-weight:500;color:var(--ink-2)}
-.seg button.active{background:var(--pill-pri-bg);color:var(--pill-pri-ink)}
+.seg .seg-thumb{
+  position:absolute;top:3px;bottom:3px;left:0;border-radius:var(--r-pill);
+  background:var(--pill-pri-bg);z-index:0;pointer-events:none;
+  transition:transform 320ms var(--spring) 35ms,width 320ms var(--spring) 35ms;
+}
+.seg button{
+  position:relative;z-index:1;height:30px;padding:0 13px;border-radius:var(--r-pill);
+  font-size:12.5px;font-weight:500;color:var(--ink-2);
+}
+.seg button:hover:not(:disabled){transform:none;color:var(--ink)}
+.seg button.active{color:var(--pill-pri-ink)}
+.seg:not(.has-thumb) button.active{background:var(--pill-pri-bg)}
+
+/* Animated Custom Tactile Toggle Switch (Settings) */
+.sw{
+  position:relative;display:inline-flex;align-items:center;width:46px;height:26px;flex-shrink:0;cursor:pointer;
+}
+.sw input{position:absolute;opacity:0;width:0;height:0}
+.sw-track{
+  width:100%;height:100%;border-radius:999px;background:var(--surface-2);
+  border:1px solid var(--border-strong);position:relative;
+  transition:background-color 280ms var(--ease) 40ms,border-color 280ms var(--ease) 40ms;
+}
+.sw-knob{
+  position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:999px;
+  background:var(--ink);box-shadow:0 2px 6px rgba(0,0,0,0.28);
+  transition:transform 320ms var(--spring) 40ms,width 180ms var(--ease),background-color 240ms var(--ease);
+}
+.sw:active .sw-knob{width:24px}
+.sw input:checked + .sw-track{background:var(--accent);border-color:transparent}
+.sw input:checked + .sw-track .sw-knob{transform:translateX(20px);background:var(--accent-ink)}
+.sw:active input:checked + .sw-track .sw-knob{transform:translateX(16px)}
+.sw input:focus-visible + .sw-track{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Custom Animated Range Knobs & Live Track */
+input[type="range"].knob-range{
+  -webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:999px;
+  background:linear-gradient(to right,var(--accent) var(--pct,50%),var(--surface-2) var(--pct,50%));
+  border:1px solid var(--border);outline:none;cursor:pointer;
+  transition:background 140ms var(--ease);
+}
+input[type="range"].knob-range::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;
+  background:var(--pill-pri-bg);border:2px solid var(--accent);
+  box-shadow:0 2px 8px rgba(0,0,0,0.3);
+  transition:transform 220ms var(--spring) 25ms,box-shadow 220ms var(--ease) 25ms;
+}
+input[type="range"].knob-range:hover::-webkit-slider-thumb{transform:scale(1.18);box-shadow:0 0 0 6px var(--accent-soft)}
+input[type="range"].knob-range:active::-webkit-slider-thumb{transform:scale(1.26)}
+input[type="range"].knob-range::-moz-range-thumb{
+  width:18px;height:18px;border-radius:50%;background:var(--pill-pri-bg);border:2px solid var(--accent);
+  transition:transform 220ms var(--spring) 25ms;
+}
 
 /* Live Skydive Canvas */
 .screen-frame{
@@ -476,7 +566,8 @@ dialog[open]{animation:dlgPop 220ms var(--spring) both}
 .set-shell{flex:1;min-height:0;display:grid;grid-template-columns:196px 1fr;overflow:hidden}
 .set-nav{padding:12px;border-right:1px solid var(--border);display:flex;flex-direction:column;gap:4px;overflow-y:auto}
 .set-pane{padding:20px 24px;overflow-y:auto;overflow-x:hidden;display:none;flex-direction:column;gap:18px}
-.set-pane.active{display:flex}
+.set-pane.active{display:flex;animation:paneIn 280ms var(--ease) 35ms both}
+@keyframes paneIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .set-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--border)}
 .set-row:last-child{border-bottom:none}
 .set-row-lbl strong{display:block;font-size:14px;font-weight:600}
@@ -614,7 +705,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
       <!-- Smooth Custom Animated Role Dropdown (aligned pixel-perfect!) -->
       <div class="dd-wrap left" id="roleDD">
         <button type="button" class="pill" id="roleDDBtn">
-          <span id="roleDDLabel">Executive</span>
+          <span id="roleDDLabel" class="text-morph">Executive</span>
           <svg class="ic ic-sm"><use href="#ic-chevron"/></svg>
         </button>
         <div class="dd-menu" role="menu">
@@ -638,7 +729,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
         <!-- Smooth Custom Animated Language Dropdown -->
         <div class="dd-wrap" id="langDD">
           <button type="button" class="pill" id="langDDBtn">
-            <span id="langDDLabel">Auto</span>
+            <span id="langDDLabel" class="text-morph">Auto</span>
             <svg class="ic ic-sm"><use href="#ic-chevron"/></svg>
           </button>
           <div class="dd-menu" role="menu">
@@ -656,10 +747,6 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
             <button type="button" class="dd-item" data-lang="od-IN">Odia</button>
           </div>
         </div>
-
-        <button type="button" class="pill" id="modeBtn" data-tip="Switch Cloud / Private Local" data-tip-pos="bottom">
-          <span class="status-led" id="modeDot"></span><span id="modeLabel">Cloud</span>
-        </button>
       </div>
     </header>
 
@@ -672,13 +759,13 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 
         <div class="state-whisper" id="stateWhisper">
           <span class="pulse-dot" id="pulseDot"></span>
-          <span id="stateLabel">Ready</span>
+          <span id="stateLabel" class="text-morph">Ready</span>
         </div>
 
         <!-- Real-Time Live Captions (HIDDEN by default; appears smoothly when CC is ON) -->
         <div class="caption-stage" id="captionStage" aria-live="polite">
-          <div class="cap-user" id="capUser"></div>
-          <div class="cap-ai" id="capAi"></div>
+          <div class="cap-user text-morph" id="capUser"></div>
+          <div class="cap-ai text-morph" id="capAi"></div>
         </div>
 
         <div class="attach-row" id="attachBar"></div>
@@ -911,12 +998,18 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
         </div>
       </div>
       <div class="set-row">
-        <div class="set-row-lbl"><strong>Live Captions</strong><span>Show spoken words and replies beneath the orb</span></div>
-        <input type="checkbox" id="setCaptionsToggle">
+        <div class="set-row-lbl"><strong>Inference Engine</strong><span>Cloud for full speed, Private Local for on-device privacy</span></div>
+        <div class="seg" id="engineModeSeg">
+          <button type="button" class="active" data-eng="cloud">Cloud</button>
+          <button type="button" data-eng="local">Private Local</button>
+        </div>
       </div>
       <div class="set-row">
-        <div class="set-row-lbl"><strong>Session Budget</strong><span id="setBudgetLbl">0 / 750 INR</span></div>
-        <button type="button" class="pill pill-sm" id="setModeSwitch">Switch Cloud / Local</button>
+        <div class="set-row-lbl"><strong>Live Captions</strong><span>Show spoken words and replies beneath the orb</span></div>
+        <label class="sw"><input type="checkbox" id="setCaptionsToggle"><span class="sw-track"><span class="sw-knob"></span></span></label>
+      </div>
+      <div class="set-row">
+        <div class="set-row-lbl"><strong>Session Budget</strong><span id="setBudgetLbl" class="text-morph">0 / 750 INR</span></div>
       </div>
     </div>
 
@@ -939,16 +1032,16 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
         </div>
       </div>
       <div>
-        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px"><span>Pace</span><strong id="paceVal">1.00x</strong></div>
-        <input type="range" id="paceRange" min="0.6" max="1.6" step="0.05" value="1.0">
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span>Pace</span><strong id="paceVal" class="text-morph">1.00x</strong></div>
+        <input type="range" class="knob-range" id="paceRange" min="0.6" max="1.6" step="0.05" value="1.0">
       </div>
       <div>
-        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px"><span>Pitch</span><strong id="pitchVal">0.00</strong></div>
-        <input type="range" id="pitchRange" min="-0.3" max="0.3" step="0.05" value="0.0">
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span>Pitch</span><strong id="pitchVal" class="text-morph">0.00</strong></div>
+        <input type="range" class="knob-range" id="pitchRange" min="-0.3" max="0.3" step="0.05" value="0.0">
       </div>
       <div>
-        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px"><span>Loudness</span><strong id="loudVal">1.00</strong></div>
-        <input type="range" id="loudRange" min="0.5" max="1.8" step="0.1" value="1.0">
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span>Loudness</span><strong id="loudVal" class="text-morph">1.00</strong></div>
+        <input type="range" class="knob-range" id="loudRange" min="0.5" max="1.8" step="0.1" value="1.0">
       </div>
       <div><button type="button" class="pill pill-pri" id="savePrefsBtn">Save Voice</button></div>
     </div>
@@ -965,11 +1058,11 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
     <div class="set-pane" id="spane-safety">
       <div class="set-row">
         <div class="set-row-lbl"><strong>Human Approval Gate</strong><span>Pause before destructive or external actions</span></div>
-        <input type="checkbox" id="polMakerChecker" checked>
+        <label class="sw"><input type="checkbox" id="polMakerChecker" checked><span class="sw-track"><span class="sw-knob"></span></span></label>
       </div>
       <div>
-        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px"><span>Safety Threshold</span><strong id="polThreshVal">0.55</strong></div>
-        <input type="range" id="polThresh" min="0.2" max="0.9" step="0.05" value="0.55">
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span>Safety Threshold</span><strong id="polThreshVal" class="text-morph">0.55</strong></div>
+        <input type="range" class="knob-range" id="polThresh" min="0.2" max="0.9" step="0.05" value="0.55">
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <input type="text" class="field" id="prismTestInput" placeholder="Test action risk (e.g. Delete all files in Downloads)…">
@@ -1060,6 +1153,7 @@ const state = {
   playing: null,
   audioUnlocked: false,
   liveSR: null,
+  turnAbort: null,
   busyTurn: false,
   skyMode: 'act',
   skySpeed: 'normal',
@@ -1092,6 +1186,46 @@ function btnFlash(btn, kind='done', ms=900) {
   btn.classList.add('is-done');
   setTimeout(() => btn.classList.remove('is-done'), ms);
 }
+
+/* Smooth Morphing Text Transition (subtle blur + vertical glide) */
+function morphText(el, next) {
+  if (!el) return;
+  const str = String(next ?? '');
+  if (el.textContent === str) return;
+  clearTimeout(el._mt);
+  el.classList.add('out');
+  el._mt = setTimeout(() => {
+    el.textContent = str;
+    el.classList.remove('out');
+  }, 85);
+}
+
+/* Animated Sliding Pill Thumb for Every Segmented Control */
+function syncSegThumb(seg) {
+  if (!seg) return;
+  let thumb = seg.querySelector('.seg-thumb');
+  if (!thumb) {
+    thumb = document.createElement('span');
+    thumb.className = 'seg-thumb';
+    seg.prepend(thumb);
+    seg.classList.add('has-thumb');
+  }
+  const active = seg.querySelector('button.active');
+  if (!active || !active.offsetWidth) return;
+  thumb.style.width = active.offsetWidth + 'px';
+  thumb.style.transform = `translateX(${active.offsetLeft}px)`;
+}
+function syncAllSegs() { $$('.seg').forEach(syncSegThumb); }
+window.addEventListener('resize', syncAllSegs);
+
+/* Animated Range Knob Track Fill */
+function syncRange(inp) {
+  if (!inp) return;
+  const min = parseFloat(inp.min || 0), max = parseFloat(inp.max || 100), val = parseFloat(inp.value || 0);
+  const pct = ((val - min) / Math.max(0.0001, max - min)) * 100;
+  inp.style.setProperty('--pct', pct.toFixed(1) + '%');
+}
+function syncAllRanges() { $$('input.knob-range').forEach(syncRange); }
 
 /* ---------- 3 Signature Themes + Circular Ripple View Transition ---------- */
 function setTheme(next, ev=null) {
@@ -1133,7 +1267,7 @@ $('#langDDBtn').onclick = (e) => { e.stopPropagation(); const w = $('#langDD'); 
 
 function applyRole(role, silent=false) {
   state.role = role;
-  $('#roleDDLabel').textContent = role;
+  morphText($('#roleDDLabel'), role);
   $$('#roleDD .dd-item').forEach(i => i.classList.toggle('active', i.dataset.role === role));
   const savedCustom = localStorage.getItem('sasayaku_custom_prompt_' + role);
   $('#customInst').value = savedCustom || ROLE_PROMPTS[role] || ROLE_PROMPTS.Executive;
@@ -1145,7 +1279,7 @@ applyRole('Executive', true);
 
 $$('#langDD .dd-item').forEach(i => i.onclick = () => {
   state.lang = i.dataset.lang;
-  $('#langDDLabel').textContent = state.lang === 'auto' ? 'Auto' : i.textContent;
+  morphText($('#langDDLabel'), state.lang === 'auto' ? 'Auto' : i.textContent);
   $$('#langDD .dd-item').forEach(x => x.classList.toggle('active', x === i));
   prefs.language = state.lang;
   savePrefs();
@@ -1184,6 +1318,7 @@ function switchView(v) {
   if (v === 'books') { loadBooks(); loadUploads(); }
   if (v === 'tasks') { loadTasks(); }
   if (v === 'terminal' && !state.tuiLoaded) { $('#tuiFrame').src = '/tui'; state.tuiLoaded = true; }
+  requestAnimationFrame(syncAllSegs);
 }
 $$('[data-view]').forEach(b => b.onclick = () => switchView(b.dataset.view));
 $$('[data-jump]').forEach(b => b.onclick = () => switchView(b.dataset.jump));
@@ -1236,13 +1371,13 @@ function setOrbState(s, label=null) {
     if (s === 'wake' || s === 'hearing') state.sinceWake = 0;
     if (s === 'success') state.sinceDone = 0;
   }
-  $('#stateLabel').textContent = label || STATE_WORD[s] || 'Ready';
+  morphText($('#stateLabel'), label || STATE_WORD[s] || 'Ready');
   const active = s === 'listen' || s === 'hearing' || s === 'normal' || s === 'tool' || s === 'speak';
   $('#pulseDot').classList.toggle('active', active);
   const mic = $('#micBtn');
   mic.classList.toggle('is-listening', s === 'listen' || s === 'hearing' || s === 'wake');
   mic.classList.toggle('is-speaking', s === 'speak');
-  $('#micLbl').textContent = (s === 'listen' || s === 'hearing') ? 'Listening' : s === 'speak' ? 'Speaking' : 'Speak';
+  morphText($('#micLbl'), (s === 'listen' || s === 'hearing') ? 'Listening' : s === 'speak' ? 'Speaking' : 'Speak');
 }
 
 let lastT = performance.now();
@@ -1380,21 +1515,34 @@ function stopLiveInterimSR() {
   try { sr.onend = null; sr.stop(); } catch {}
 }
 
-/* ---------- Full-Duplex Voice Engine ---------- */
+/* ---------- Full-Duplex Hands-Free Headphone Voice Engine ---------- */
+function abortActiveTurn() {
+  if (state.turnAbort) {
+    try { state.turnAbort.abort(); } catch {}
+    state.turnAbort = null;
+  }
+  state.busyTurn = false;
+  stopAudio();
+}
+
 function ensureDuplex() {
   if (state.duplex) return state.duplex;
   if (typeof window.createDuplexEngine !== 'function') { toast('Voice engine unavailable'); return null; }
   state.duplex = window.createDuplexEngine({
     unlockAudio,
     isAgentSpeaking: () => Boolean(state.playing),
-    isBusy: () => Boolean(state.busyTurn),
+    // Allow hands-free headphone barge-in EVEN while a long chapter is streaming & playing!
+    isBusy: () => Boolean(state.busyTurn && !state.playing),
     onLevel: (rms) => { state.micLevel = rms; },
     onState: (s) => {
       if (s === 'hearing') setOrbState('hearing');
       else if (s === 'listening' && !state.busyTurn && !state.playing) setOrbState('listen');
       else if (s === 'idle' && !state.busyTurn && !state.playing) setOrbState('idle');
     },
-    onBargeIn: () => stopAudio(),
+    onBargeIn: () => {
+      abortActiveTurn();
+      setOrbState('hearing', 'Listening');
+    },
     onUtterance: (wavBlob) => sendVoiceTurn(wavBlob),
     onError: (msg) => { toast(msg); setOrbState('idle'); },
   });
@@ -1438,19 +1586,21 @@ function buildCustomHeaders(base) {
 }
 
 async function streamTurn(fetchOpts, userPreview=null) {
-  if (state.busyTurn) return;
+  if (state.turnAbort) abortActiveTurn();
+  const ac = new AbortController();
+  state.turnAbort = ac;
   state.busyTurn = true;
   setOrbState('normal');
   if (userPreview) {
     $('#capUser').classList.remove('interim');
-    $('#capUser').textContent = userPreview;
-    $('#capAi').textContent = '';
+    morphText($('#capUser'), userPreview);
+    morphText($('#capAi'), '');
     pushTranscript('user', userPreview);
   }
   let heardText = userPreview || '', finalAnswer = '', gotAudio = false;
 
   try {
-    const resp = await fetch('/api/turn', fetchOpts);
+    const resp = await fetch('/api/turn', {...fetchOpts, signal: ac.signal});
     if (!resp.ok) throw new Error((await resp.json().catch(()=>({}))).message || 'Request failed');
     const reader = resp.body.getReader(), dec = new TextDecoder();
     let buf = '';
@@ -1466,7 +1616,7 @@ async function streamTurn(fetchOpts, userPreview=null) {
         if (ev.type === 'heard' && ev.text) {
           heardText = ev.text;
           $('#capUser').classList.remove('interim');
-          $('#capUser').textContent = ev.text;
+          morphText($('#capUser'), ev.text);
           pushTranscript('user', ev.text);
           setOrbState('normal', 'Thinking');
         } else if (ev.type === 'silence') {
@@ -1478,7 +1628,7 @@ async function streamTurn(fetchOpts, userPreview=null) {
         } else if (ev.type === 'answer' || ev.type === 'reply') {
           finalAnswer = ev.text || ev.reply || '';
           if (finalAnswer) {
-            $('#capAi').textContent = finalAnswer;
+            morphText($('#capAi'), finalAnswer);
             pushTranscript('assistant', finalAnswer);
             pushRecent(heardText || 'Voice turn', finalAnswer);
           }
@@ -1498,16 +1648,20 @@ async function streamTurn(fetchOpts, userPreview=null) {
         }
       }
     }
-    if (!gotAudio) {
+    if (!gotAudio && state.turnAbort === ac) {
       setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
     }
     loadStatus(); loadTasks();
   } catch (err) {
+    if (err.name === 'AbortError') return; // clean hands-free barge-in interruption!
     toast(err.message || 'Turn failed');
     setOrbState('error', 'Paused');
     setTimeout(() => { if (!state.busyTurn && !state.playing) setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle'); }, 1800);
   } finally {
-    state.busyTurn = false;
+    if (state.turnAbort === ac) {
+      state.turnAbort = null;
+      state.busyTurn = false;
+    }
   }
 }
 
@@ -1588,6 +1742,7 @@ dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove('drag'); uploadFile
 /* ---------- Vault & Tasks Tabs ---------- */
 $$('#vaultTabSeg button').forEach(b => b.onclick = () => {
   $$('#vaultTabSeg button').forEach(x => x.classList.toggle('active', x === b));
+  syncSegThumb($('#vaultTabSeg'));
   $('#booksList').style.display = b.dataset.vtab === 'docs' ? 'flex' : 'none';
   $('#uploadsList').style.display = b.dataset.vtab === 'imgs' ? 'flex' : 'none';
 });
@@ -1595,6 +1750,7 @@ $('#refreshVaultBtn').onclick = () => { loadBooks(); loadUploads(); };
 
 $$('#taskTabSeg button').forEach(b => b.onclick = () => {
   $$('#taskTabSeg button').forEach(x => x.classList.toggle('active', x === b));
+  syncSegThumb($('#taskTabSeg'));
   $('#todosList').style.display = b.dataset.ttab === 'todos' ? 'flex' : 'none';
   $('#remindersList').style.display = b.dataset.ttab === 'reminders' ? 'flex' : 'none';
   $('#draftsList').style.display = b.dataset.ttab === 'drafts' ? 'flex' : 'none';
@@ -1666,15 +1822,17 @@ $('#skyClearAnnBtn').onclick = async () => {
   const dc = $('#skyDrawCanvas'); dc.getContext('2d').clearRect(0, 0, dc.width, dc.height);
   $('#clickyBuddy').classList.remove('show');
 };
-$$('[data-skymode]').forEach(b => b.onclick = () => { state.skyMode = b.dataset.skymode; $$('[data-skymode]').forEach(x => x.classList.toggle('active', x === b)); });
+$$('[data-skymode]').forEach(b => b.onclick = () => { state.skyMode = b.dataset.skymode; $$('[data-skymode]').forEach(x => x.classList.toggle('active', x === b)); syncSegThumb(b.parentElement); });
 $$('[data-clickmode]').forEach(b => b.onclick = () => {
   state.clickMode = b.dataset.clickmode;
   $$('[data-clickmode]').forEach(x => x.classList.toggle('active', x === b));
+  syncSegThumb(b.parentElement);
   $('#skyDrawCanvas').classList.toggle('active', state.clickMode === 'draw');
 });
 $$('#speedGroup button').forEach(b => b.onclick = async () => {
   state.skySpeed = b.dataset.speed;
   $$('#speedGroup button').forEach(x => x.classList.toggle('active', x === b));
+  syncSegThumb($('#speedGroup'));
   await fetch('/api/desktop/speed', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({speed:state.skySpeed})});
   toast(`Mouse speed: ${state.skySpeed}`);
 });
@@ -1759,11 +1917,16 @@ $('#skyReadUiBtn').onclick = () => runDesktopAction({kind:'read_ui', action:'rea
 
 /* ---------- Claude-Style Settings Modal & Dialogs ---------- */
 const setDlg = $('#settingsDialog');
-$('#openSettingsBtn').onclick = () => { loadPrefs(); loadAudit(); loadStatus(); setDlg.showModal(); };
+$('#openSettingsBtn').onclick = () => {
+  loadPrefs(); loadAudit(); loadStatus();
+  setDlg.showModal();
+  requestAnimationFrame(() => { syncAllSegs(); syncAllRanges(); });
+};
 $('#closeSettingsBtn').onclick = () => setDlg.close();
 $$('[data-spane]').forEach(b => b.onclick = () => {
   $$('[data-spane]').forEach(x => x.classList.toggle('active', x === b));
   $$('.set-pane').forEach(p => p.classList.toggle('active', p.id === 'spane-' + b.dataset.spane));
+  requestAnimationFrame(() => { syncAllSegs(); syncAllRanges(); });
 });
 $('#savePromptBtn').onclick = () => {
   localStorage.setItem('sasayaku_custom_prompt_' + state.role, $('#customInst').value);
@@ -1866,7 +2029,7 @@ async function loadAudit() {
     `).join('') : '<tr><td colspan="5" class="sub-text">No audit records yet.</td></tr>';
   } catch {}
 }
-$('#polThresh').oninput = (e) => { $('#polThreshVal').textContent = Number(e.target.value).toFixed(2); };
+$('#polThresh').oninput = (e) => { morphText($('#polThreshVal'), Number(e.target.value).toFixed(2)); syncRange(e.target); };
 $('#savePolicyBtn').onclick = async () => {
   await fetch('/api/policy', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({
     role:state.role, prism_threshold:parseFloat($('#polThresh').value), maker_checker_enabled:$('#polMakerChecker').checked,
@@ -1884,35 +2047,36 @@ async function loadPrefs() {
     $('#paceRange').value = prefs.pace; $('#paceVal').textContent = Number(prefs.pace).toFixed(2) + 'x';
     $('#pitchRange').value = prefs.pitch; $('#pitchVal').textContent = Number(prefs.pitch).toFixed(2);
     $('#loudRange').value = prefs.loudness; $('#loudVal').textContent = Number(prefs.loudness).toFixed(2);
+    requestAnimationFrame(() => { syncAllSegs(); syncAllRanges(); });
   } catch {}
 }
 async function savePrefs(btn=null) {
   const r = await fetch('/api/prefs', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify(prefs)});
   if (r.ok && btn) { btnFlash(btn); toast('Voice saved'); }
 }
-$$('#emoGroup button').forEach(b => b.onclick = () => { prefs.emotion_level = b.dataset.emo; $$('#emoGroup button').forEach(x => x.classList.toggle('active', x === b)); });
-$$('#presetGroup button').forEach(b => b.onclick = () => { prefs.voice_preset = b.dataset.preset; $$('#presetGroup button').forEach(x => x.classList.toggle('active', x === b)); });
-$('#paceRange').oninput = (e) => { prefs.pace = parseFloat(e.target.value); $('#paceVal').textContent = prefs.pace.toFixed(2) + 'x'; };
-$('#pitchRange').oninput = (e) => { prefs.pitch = parseFloat(e.target.value); $('#pitchVal').textContent = prefs.pitch.toFixed(2); };
-$('#loudRange').oninput = (e) => { prefs.loudness = parseFloat(e.target.value); $('#loudVal').textContent = prefs.loudness.toFixed(2); };
+$$('#emoGroup button').forEach(b => b.onclick = () => { prefs.emotion_level = b.dataset.emo; $$('#emoGroup button').forEach(x => x.classList.toggle('active', x === b)); syncSegThumb($('#emoGroup')); });
+$$('#presetGroup button').forEach(b => b.onclick = () => { prefs.voice_preset = b.dataset.preset; $$('#presetGroup button').forEach(x => x.classList.toggle('active', x === b)); syncSegThumb($('#presetGroup')); });
+$('#paceRange').oninput = (e) => { prefs.pace = parseFloat(e.target.value); $('#paceVal').textContent = prefs.pace.toFixed(2) + 'x'; syncRange(e.target); };
+$('#pitchRange').oninput = (e) => { prefs.pitch = parseFloat(e.target.value); $('#pitchVal').textContent = prefs.pitch.toFixed(2); syncRange(e.target); };
+$('#loudRange').oninput = (e) => { prefs.loudness = parseFloat(e.target.value); $('#loudVal').textContent = prefs.loudness.toFixed(2); syncRange(e.target); };
 $('#savePrefsBtn').onclick = () => savePrefs($('#savePrefsBtn'));
 
 async function loadStatus() {
   try {
     const d = await (await fetch('/api/status', {headers:H})).json();
     state.offline = Boolean(d.offline);
-    $('#modeDot').className = 'status-led' + (state.offline ? ' local' : '');
-    $('#modeLabel').textContent = state.offline ? 'Local' : 'Cloud';
+    $$('#engineModeSeg button').forEach(b => b.classList.toggle('active', (b.dataset.eng === 'local') === state.offline));
+    syncSegThumb($('#engineModeSeg'));
     const spent = Number(d.spent || 0), cap = Number(d.cap || 750);
-    $('#setBudgetLbl').textContent = `${spent.toFixed(2)} / ${cap.toFixed(0)} INR`;
+    morphText($('#setBudgetLbl'), `${spent.toFixed(2)} / ${cap.toFixed(0)} INR`);
   } catch {}
 }
-async function toggleCloudLocal() {
-  const next = !state.offline;
-  const r = await fetch('/api/mode', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({offline:next})});
-  if (r.ok) { await loadStatus(); toast(next ? 'Private Local mode active' : 'Cloud mode active'); }
-}
-$('#modeBtn').onclick = $('#setModeSwitch').onclick = toggleCloudLocal;
+$$('#engineModeSeg button').forEach(b => b.onclick = async () => {
+  const wantOffline = b.dataset.eng === 'local';
+  if (wantOffline === state.offline) return;
+  const r = await fetch('/api/mode', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({offline:wantOffline})});
+  if (r.ok) { await loadStatus(); toast(wantOffline ? 'Private Local active' : 'Cloud mode active'); }
+});
 
 async function loadBooks() {
   try {
@@ -2025,6 +2189,7 @@ function connectEvents() {
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 
 loadStatus(); loadPrefs(); loadBooks(); loadTasks(); connectEvents();
+requestAnimationFrame(() => { syncAllSegs(); syncAllRanges(); });
 setInterval(loadStatus, 15000);
 })();
 </script>

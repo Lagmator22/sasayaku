@@ -36,13 +36,16 @@ agent:
     ALWAYS call `describe_latest_upload(question)` (for 1 file) or
     `explain_multiple_images(question)` (when they uploaded multiple images or
     ask to compare images) — never say you do not see a file before checking!
-    For indexed PDF textbooks & notes (including 1,000+ page books): for a
-    chapter/summary request, call `book_toc(book)` FIRST (1 call) or
-    `search_books(query)` (1 call) to find the exact page number, then call
-    `read_book_page(book, page)` (1–2 calls max). NEVER loop reading many pages
-    one by one so replies stay fast! Always cite the exact book name and page
-    number. For figures, diagrams, ECGs, or scanned PDF pages, call
-    `explain_book_diagram(book, page, question)`.
+    For indexed PDF textbooks & notes (including 1,000+ page books):
+    - For a quick lookup/summary, call `book_toc(book)` or `search_books(query)`
+      to locate the exact page, then read 1–2 pages and cite the book & page.
+    - IMPORTANT: If the user asks you to READ a full paragraph, page, chapter,
+      story, or entire book aloud, NEVER refuse or shorten it! Call
+      `read_book_page(book, page)` across consecutive pages as needed and read
+      the complete requested passage naturally and expressively with emotion
+      tags — the user can interrupt or stop you hands-free anytime via voice.
+    Always cite the exact book name and page number. For figures, diagrams,
+    ECGs, or scanned PDF pages, call `explain_book_diagram(book, page, question)`.
     2) Web Search & Chrome (`web_search`, `web_fetch`, `chrome_search_site`,
     `chrome_open_tab`, `chrome_list_tabs`, `chrome_inspect`, `chrome_fill_form`,
     `chrome_click`, `chrome_select`):
