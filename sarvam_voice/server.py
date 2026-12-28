@@ -91,6 +91,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 self._reply(200, PAGE.read_bytes(), "text/html; charset=utf-8")
             elif self.path == "/static/duplex.js":
                 self._reply(200, (PAGE.parent / "duplex.js").read_bytes(), "application/javascript; charset=utf-8")
+            elif self.path == "/static/neural-orb.js":
+                self._reply(200, (PAGE.parent / "neural-orb.js").read_bytes(), "application/javascript; charset=utf-8")
             elif self.path == "/api/status":
                 cloud_model = getattr(getattr(voice, "config", None), "model", None)
                 model_name = cloud_model.name if cloud_model else "sarvam-105b"
