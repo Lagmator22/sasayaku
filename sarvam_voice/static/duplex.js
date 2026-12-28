@@ -72,6 +72,7 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
   let silenceMs = 0;
   let uttMs = 0;
   let bargeStreakMs = 0;
+  let bargeGapMs = 0;
   let noiseFloor = 0.004;
   let lastLevelAt = 0;
   let lastFrameAt = 0;
@@ -151,25 +152,27 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
     const rms = Math.sqrt(sum / copy.length);
 
     const agentSpeaking = Boolean(opts.isAgentSpeaking?.());
-    // Lower desk-friendly floor (0.006) so iPads & laptops pick up normal voices,
-    // while keeping high echo-proof barge-in threshold during playback.
+    // Lower desk-friendly floor (0.006) for normal listening; responsive AEC-calibrated
+    // barge-in threshold (0.028 / 4.2x) so normal human speech interrupts immediately
+    // on iOS Safari, Android Chrome, headphones, and laptop speakers alike.
     const thresh = agentSpeaking
-      ? Math.max(0.11, noiseFloor * 8.0)
-      : Math.max(0.006, noiseFloor * 2.3);
+      ? Math.max(0.028, noiseFloor * 4.2)
+      : Math.max(0.006, noiseFloor * 2.2);
 
     const nowMs = lastFrameAt;
     if (nowMs - lastLevelAt >= 90) {
       lastLevelAt = nowMs;
-      opts.onLevel?.(rms, !agentSpeaking && rms > thresh * 0.65);
+      opts.onLevel?.(rms, rms > thresh * 0.65);
     }
 
     if (!speaking && !agentSpeaking && rms < thresh) {
       noiseFloor = noiseFloor * 0.94 + rms * 0.06;
-      noiseFloor = Math.max(0.0015, Math.min(0.02, noiseFloor));
+      noiseFloor = Math.max(0.0015, Math.min(0.018, noiseFloor));
     }
 
     if (opts.isBusy()) {
       bargeStreakMs = 0;
+      bargeGapMs = 0;
       preRoll.push(copy);
       preRollSamples += copy.length;
       while (preRollSamples > maxPreRoll && preRoll.length > 1) {
@@ -180,25 +183,40 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
 
     if (agentSpeaking && !speaking) {
       if (rms > thresh) {
+        bargeGapMs = 0;
         bargeStreakMs += frameMs;
-        if (bargeStreakMs < 280) {
-          preRoll.push(copy);
-          preRollSamples += copy.length;
-          while (preRollSamples > maxPreRoll && preRoll.length > 1) {
-            preRollSamples -= preRoll.shift().length;
-          }
-          return;
+        preRoll.push(copy);
+        preRollSamples += copy.length;
+        while (preRollSamples > maxPreRoll && preRoll.length > 1) {
+          preRollSamples -= preRoll.shift().length;
         }
+        if (bargeStreakMs < 140) return;
+        // Confirmed human barge-in! Stop playback immediately & capture from preRoll.
         bargeStreakMs = 0;
+        bargeGapMs = 0;
         opts.onBargeIn?.();
+      } else if (bargeStreakMs > 0 && bargeGapMs < 90) {
+        // Tolerate brief inter-syllable dips without resetting streak or dropping audio
+        bargeGapMs += frameMs;
+        preRoll.push(copy);
+        preRollSamples += copy.length;
+        while (preRollSamples > maxPreRoll && preRoll.length > 1) {
+          preRollSamples -= preRoll.shift().length;
+        }
+        return;
       } else {
         bargeStreakMs = 0;
-        preRoll = [];
-        preRollSamples = 0;
+        bargeGapMs = 0;
+        preRoll.push(copy);
+        preRollSamples += copy.length;
+        while (preRollSamples > maxPreRoll && preRoll.length > 1) {
+          preRollSamples -= preRoll.shift().length;
+        }
         return;
       }
     } else {
       bargeStreakMs = 0;
+      bargeGapMs = 0;
     }
 
     if (rms > thresh) {
@@ -433,10 +451,19 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
     window.addEventListener("keydown", wake, { once: true, passive: true });
   }
 
+  function notifyPlaybackStart() {
+    if (!active || userStopped) return;
+    setAppleAudioSession("play-and-record");
+    if (ctx && ctx.state !== "running") {
+      ctx.resume().catch(() => {});
+    }
+  }
+
   return {
     start,
     stop,
     ensureRunning,
+    notifyPlaybackStart,
     autoEnable,
     flush: () => flushUtterance(true),
     isActive: () => active,

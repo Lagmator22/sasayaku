@@ -102,6 +102,17 @@ def test_expression_sanitize_and_marked_chunk_splitting():
     assert "[/LAUGH]" not in cleaned
     assert "<happy>" in cleaned and "[LAUGH]" in cleaned and "<lust>" in cleaned
 
+    # Spoken-number, year, date, currency & Markdown calibration for expressive TTS
+    spoken = sanitize_for_tts("<happy>**Welcome** to 2026! Budget is ₹750 on 28/12/2026 at 2:15 PM (95% ready). [LAUGH]</happy>")
+    assert "**" not in spoken
+    assert "twenty twenty-six" in spoken
+    assert "2026" not in spoken
+    assert "seven hundred fifty rupees" in spoken
+    assert "twenty-eighth December twenty twenty-six" in spoken
+    assert "two fifteen PM" in spoken
+    assert "ninety-five percent" in spoken
+    assert spoken.startswith("<happy>") and "[LAUGH]</happy>" in spoken
+
     # Long text > 500 chars repeats active emotion tag in each continuation chunk
     long_txt = "<happy>" + ("This is an expressive sentence for testing. " * 20) + "</happy>"
     parts = split_marked_pieces(long_txt, limit=260)

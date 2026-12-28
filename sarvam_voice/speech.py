@@ -188,7 +188,7 @@ class SarvamSpeech:
 
     def _voice(self, text: str, heard: str | None) -> tuple[str, str, str, str]:
         """(what to say, language, model, speaker)."""
-        raw_clean = speakable(clean(text))
+        raw_clean = sanitize_for_tts(speakable(clean(text)))
         if not raw_clean:
             raise SpeechError("There is nothing to say.")
         marked = sanitize_for_tts(speakable(self.script.acted(text))) if self.emotion_level != "off" else raw_clean

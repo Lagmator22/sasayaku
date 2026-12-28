@@ -36,16 +36,187 @@ Your voice can act and perform with natural emotion and realistic speech deliver
 - Script & pronunciation rules for crystal-clear speech:
   1. Write every Indian language in its OWN native script (e.g. आपका order confirm हो गया है — never Romanise Hindi, Punjabi, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, or Odia).
   2. Write Indian names and places in native script even in English text (e.g. वाराणसी instead of Varanasi).
-  3. Write dates and numbers as spoken words (e.g. "3 November", not "3/11").
-  4. Never output Markdown, SSML, HTML, stage directions like (whispering), or unsupported tags like [YAWN] or [/LAUGH]."""
+  3. Write dates, years, and numbers as spoken words (e.g. "twenty twenty-six", "3 November", not "3/11").
+  4. Never output Markdown (**bold**, *italic*, headings, backticks), SSML, HTML, stage directions like (whispering), or unsupported tags like [YAWN] or [/LAUGH]."""
+
+_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+_MD_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+", re.M)
+_MD_MARKERS_RE = re.compile(r"\*\*|__|[*`#]")
+
+_ONES = (
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+    "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+    "seventeen", "eighteen", "nineteen",
+)
+_TENS = ("", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+_ORD_SPECIAL = {
+    1: "first", 2: "second", 3: "third", 5: "fifth", 8: "eighth",
+    9: "ninth", 12: "twelfth", 20: "twentieth", 30: "thirtieth",
+}
+_MONTHS = (
+    "", "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+)
+
+
+def _int_to_words(n: int) -> str:
+    """Convert a non-negative integer (0..999_999_999) into natural spoken English words."""
+    if n < 0:
+        return "minus " + _int_to_words(-n)
+    if n < 20:
+        return _ONES[n]
+    if n < 100:
+        t, r = divmod(n, 10)
+        return _TENS[t] if r == 0 else f"{_TENS[t]}-{_ONES[r]}"
+    if n < 1000:
+        h, r = divmod(n, 100)
+        return f"{_ONES[h]} hundred" if r == 0 else f"{_ONES[h]} hundred {_int_to_words(r)}"
+    if n < 1_000_000:
+        th, r = divmod(n, 1000)
+        return f"{_int_to_words(th)} thousand" if r == 0 else f"{_int_to_words(th)} thousand {_int_to_words(r)}"
+    if n < 1_000_000_000:
+        m, r = divmod(n, 1_000_000)
+        return f"{_int_to_words(m)} million" if r == 0 else f"{_int_to_words(m)} million {_int_to_words(r)}"
+    return str(n)
+
+
+def _ordinal_to_words(n: int) -> str:
+    if n in _ORD_SPECIAL:
+        return _ORD_SPECIAL[n]
+    if 20 < n < 100 and n % 10 != 0:
+        t, r = divmod(n, 10)
+        return f"{_TENS[t]}-{_ordinal_to_words(r)}"
+    w = _int_to_words(n)
+    if w.endswith("y"):
+        return w[:-1] + "ieth"
+    if w.endswith("e"):
+        return w[:-1] + "th"
+    return w + "th"
+
+
+def _year_to_words(year: int) -> str:
+    """Speak 4-digit years naturally: 2026 -> 'twenty twenty-six', 2005 -> 'two thousand five'."""
+    if year == 2000:
+        return "two thousand"
+    if 2001 <= year <= 2009:
+        return f"two thousand {_ONES[year - 2000]}"
+    hi, lo = divmod(year, 100)
+    if lo == 0:
+        return f"{_int_to_words(hi)} hundred"
+    if lo < 10:
+        return f"{_int_to_words(hi)} oh {_ONES[lo]}"
+    return f"{_int_to_words(hi)} {_int_to_words(lo)}"
+
+
+def _num_str_to_words(raw: str) -> str:
+    clean_num = raw.replace(",", "")
+    if "." in clean_num:
+        left, right = clean_num.split(".", 1)
+        left_w = _int_to_words(int(left)) if left.isdigit() else left
+        right_w = " ".join(_ONES[int(d)] for d in right if d.isdigit())
+        return f"{left_w} point {right_w}".strip()
+    if clean_num.isdigit():
+        val = int(clean_num)
+        if 1900 <= val <= 2099 and len(clean_num) == 4:
+            return _year_to_words(val)
+        return _int_to_words(val)
+    return raw
+
+
+def _normalize_plain_segment(seg: str) -> str:
+    """Normalize Markdown, dates, times, currencies, years & numbers in a
+    tag-free text segment so expressive TTS (where server preprocessing is
+    disabled) pronounces every date, year, and number naturally."""
+    if not seg:
+        return seg
+    # Strip Markdown formatting so TTS never speaks asterisks or hashes
+    seg = _MD_LINK_RE.sub(r"\1", seg)
+    seg = _MD_HEADING_RE.sub("", seg)
+    seg = _MD_MARKERS_RE.sub("", seg)
+
+    # ISO dates: 2026-12-28 -> twenty-eighth December twenty twenty-six
+    def _iso_date(m: re.Match) -> str:
+        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if 1 <= mo <= 12 and 1 <= d <= 31:
+            return f"{_ordinal_to_words(d)} {_MONTHS[mo]} {_year_to_words(y)}"
+        return m.group(0)
+    seg = re.sub(r"\b(19\d\d|20\d\d)-(0?[1-9]|1[0-2])-(0?[1-9]|[12]\d|3[01])\b", _iso_date, seg)
+
+    # Slash/dash dates: 28/12/2026 or 3/11 -> spoken day + month (+ year)
+    def _slash_date(m: re.Match) -> str:
+        d, mo, y = int(m.group(1)), int(m.group(2)), m.group(3)
+        if not (1 <= mo <= 12 and 1 <= d <= 31):
+            return m.group(0)
+        base = f"{_ordinal_to_words(d)} {_MONTHS[mo]}"
+        if y:
+            yv = int(y)
+            if yv < 100:
+                yv += 2000
+            return f"{base} {_year_to_words(yv)}"
+        return base
+    seg = re.sub(r"\b(0?[1-9]|[12]\d|3[01])/(0?[1-9]|1[0-2])(?:/(19\d\d|20\d\d|\d{2}))?\b", _slash_date, seg)
+
+    # Times: 2:15 PM, 5:05 AM, 14:30 -> two fifteen PM, five oh five AM
+    def _time_sub(m: re.Match) -> str:
+        h, mi, ap = int(m.group(1)), int(m.group(2)), (m.group(3) or "").strip()
+        if h > 23 or mi > 59:
+            return m.group(0)
+        hw = _int_to_words(h)
+        if mi == 0:
+            return f"{hw} {ap}".strip() if ap else f"{hw} o'clock"
+        if mi < 10:
+            mw = f"oh {_ONES[mi]}"
+        else:
+            mw = _int_to_words(mi)
+        return f"{hw} {mw} {ap}".strip()
+    seg = re.sub(r"\b(\d{1,2}):([0-5]\d)\s*(AM|PM|am|pm|a\.m\.|p\.m\.)?\b", _time_sub, seg)
+
+    # Currencies: ₹750, Rs. 750, INR 750, $100 -> spoken words + unit
+    def _rupee(m: re.Match) -> str:
+        return f"{_num_str_to_words(m.group(1))} rupees"
+    seg = re.sub(r"(?:₹|Rs\.?\s*|INR\s*)(\d[\d,]*(?:\.\d+)?)\b", _rupee, seg)
+    seg = re.sub(r"\$(\d[\d,]*(?:\.\d+)?)\b", lambda m: f"{_num_str_to_words(m.group(1))} dollars", seg)
+
+    # Percentages: 84.6% -> eighty-four point six percent
+    seg = re.sub(r"\b(\d[\d,]*(?:\.\d+)?)%", lambda m: f"{_num_str_to_words(m.group(1))} percent", seg)
+
+    # Ordinals: 1st, 2nd, 3rd, 28th -> first, second, third, twenty-eighth
+    seg = re.sub(r"\b(\d{1,3})(?:st|nd|rd|th)\b", lambda m: _ordinal_to_words(int(m.group(1))), seg, flags=re.I)
+
+    # Standalone 4-digit years (ALWAYS normalize even in mixed Indic text so 2026 != '2 0 2 6')
+    seg = re.sub(r"\b(19\d\d|20\d\d)\b", lambda m: _year_to_words(int(m.group(1))), seg)
+
+    # General numbers/decimals (up to 999,999) when text is predominantly Latin/English
+    indic_chars = sum(1 for ch in seg if 0x0900 <= ord(ch) <= 0x0D7F)
+    if indic_chars < max(3, len(seg) * 0.2):
+        def _gen_num(m: re.Match) -> str:
+            raw = m.group(1)
+            clean_n = raw.replace(",", "")
+            if "." not in clean_n and len(clean_n) > 6:
+                return raw  # leave phone/account IDs untouched
+            return _num_str_to_words(raw)
+        seg = re.sub(r"\b(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\b", _gen_num, seg)
+
+    return seg
 
 
 def sanitize_for_tts(text: str) -> str:
-    """Remove malformed/unsupported stage directions or closed sound tags so TTS
-    never speaks them out loud, while preserving the 12 valid expression tags."""
+    """Remove malformed/unsupported stage directions, closed sound tags, and
+    Markdown, and calibrate years/dates/numbers into natural spoken words while
+    preserving the 12 official expression tags verbatim."""
     text = _BAD_SOUND_CLOSE.sub("", text)
     text = _BAD_STAGE_DIR.sub("", text)
-    return re.sub(r"\s+", " ", text).strip()
+    # Split on valid MARKS so tags like <happy> and [LAUGH] stay 100% untouched
+    out: list[str] = []
+    pos = 0
+    for m in MARKS.finditer(text):
+        if m.start() > pos:
+            out.append(_normalize_plain_segment(text[pos:m.start()]))
+        out.append(m.group(0))
+        pos = m.end()
+    if pos < len(text):
+        out.append(_normalize_plain_segment(text[pos:]))
+    return re.sub(r"\s+", " ", "".join(out)).strip()
 
 
 def split_marked_pieces(text: str, limit: int = 500) -> list[str]:
