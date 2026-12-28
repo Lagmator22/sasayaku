@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="sarvam_voice/static/logo.png" alt="Sasayaku" width="112" height="112" />
+</p>
+
 # Sasayaku
 
 A voice agent for everyday tasks that speaks Indian languages, built for the

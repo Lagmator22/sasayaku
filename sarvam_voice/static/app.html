@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <title>Sasayaku</title>
+<link rel="icon" type="image/png" href="/static/favicon.png">
+<link rel="apple-touch-icon" href="/static/logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -163,7 +165,13 @@ button{
     transform 240ms var(--spring) 20ms,
     box-shadow 260ms var(--ease) 35ms;
 }
-button:hover:not(:disabled){transform:translateY(-1px)}
+@media (hover:hover) and (pointer:fine){
+  button:hover:not(:disabled){transform:translateY(-1px)}
+  .pill:hover:not(:disabled){background:var(--surface-hover);border-color:var(--border-hover)}
+  .pill-pri:hover:not(:disabled){opacity:0.9;background:var(--pill-pri-bg);color:var(--pill-pri-ink);border-color:transparent}
+  .pill-accent:hover:not(:disabled){filter:brightness(1.08);background:var(--accent);color:var(--accent-ink)}
+  .pill-ghost:hover:not(:disabled){background:var(--surface-2);color:var(--ink);border-color:var(--border)}
+}
 button:active:not(:disabled){transform:scale(0.955);transition-delay:0ms}
 button:disabled{opacity:0.42;cursor:not-allowed}
 
@@ -173,15 +181,11 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   font-size:13px;font-weight:500;letter-spacing:-0.01em;white-space:nowrap;
   background:var(--surface);border:1px solid var(--border-strong);color:var(--ink);
 }
-.pill:hover:not(:disabled){background:var(--surface-hover);border-color:var(--border-hover)}
 .pill-pri{
   background:var(--pill-pri-bg);color:var(--pill-pri-ink);border-color:transparent;font-weight:600;
 }
-.pill-pri:hover:not(:disabled){opacity:0.9;background:var(--pill-pri-bg);color:var(--pill-pri-ink);border-color:transparent}
 .pill-accent{background:var(--accent);color:var(--accent-ink);border-color:transparent;font-weight:600}
-.pill-accent:hover:not(:disabled){filter:brightness(1.08);background:var(--accent);color:var(--accent-ink)}
 .pill-ghost{background:transparent;border:1px solid transparent;color:var(--ink-2)}
-.pill-ghost:hover:not(:disabled){background:var(--surface-2);color:var(--ink);border-color:var(--border)}
 .pill-icon{width:36px;padding:0}
 .pill-sm{height:30px;padding:0 12px;font-size:12px}
 .pill-icon.pill-sm{width:30px;padding:0}
@@ -191,7 +195,7 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .pill.is-done{border-color:var(--ok) !important;color:var(--ok) !important}
 @keyframes spin{to{transform:rotate(360deg)}}
 
-/* Claude-style Floating Hover Tooltips for Icon Buttons (Zero Shadow Clipping) */
+/* Claude-style Floating Hover Tooltips (Desktop Pointer Only — Never Stuck on Mobile Touch!) */
 [data-tip]{position:relative}
 [data-tip]::after{
   content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 9px);
@@ -202,9 +206,14 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   box-shadow:0 6px 16px rgba(0,0,0,0.16);
   transition:opacity 200ms var(--ease) 65ms,transform 240ms var(--spring) 65ms;
 }
-[data-tip]:hover::after,[data-tip]:focus-visible::after{opacity:1;transform:translate3d(-50%,0,0) scale(1)}
 [data-tip-pos="bottom"]::after{bottom:auto;top:calc(100% + 9px);transform:translate3d(-50%,-5px,0) scale(0.96)}
-[data-tip-pos="bottom"]:hover::after,[data-tip-pos="bottom"]:focus-visible::after{transform:translate3d(-50%,0,0) scale(1)}
+@media (hover:hover) and (pointer:fine){
+  [data-tip]:hover::after,[data-tip]:focus-visible::after{opacity:1;transform:translate3d(-50%,0,0) scale(1)}
+  [data-tip-pos="bottom"]:hover::after,[data-tip-pos="bottom"]:focus-visible::after{transform:translate3d(-50%,0,0) scale(1)}
+}
+@media (hover:none),(pointer:coarse){
+  [data-tip]::after{display:none !important}
+}
 
 /* Animated Text Morphing */
 .text-morph{
@@ -232,7 +241,7 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .shell.nav-collapsed .sidebar .nav-btn{transform:translateX(-10px);opacity:0}
 .side-top{display:flex;align-items:center;justify-content:space-between;padding:2px 6px}
 .brand{display:flex;align-items:center;gap:9px;font-family:var(--font-display);font-size:17px;font-weight:600;letter-spacing:-0.02em}
-.brand-dot{width:9px;height:9px;border-radius:50%;background:var(--accent)}
+.brand-logo{width:24px;height:24px;border-radius:50%;object-fit:cover;display:block;flex-shrink:0;box-shadow:0 0 0 1px var(--border-strong)}
 
 .nav-list{display:flex;flex-direction:column;gap:3px}
 .nav-btn{
@@ -766,7 +775,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   <!-- Minimal Collapsible Left Sidebar -->
   <aside class="sidebar" aria-label="Workspace">
     <div class="side-top">
-      <div class="brand"><span class="brand-dot"></span><span>Sasayaku</span></div>
+      <div class="brand"><img class="brand-logo" src="/static/logo.png" alt="Sasayaku"><span>Sasayaku</span></div>
       <button type="button" class="pill pill-ghost pill-icon pill-sm" id="closeSideBtn" data-tip="Collapse" data-tip-pos="bottom" aria-label="Collapse sidebar">
         <svg class="ic ic-sm"><use href="#ic-sidebar"/></svg>
       </button>
