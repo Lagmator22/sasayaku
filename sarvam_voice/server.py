@@ -1154,10 +1154,10 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 except Exception:
                     pass
 
-            def _fast_vlm_plan(img_jpg: bytes, prompt_text: str, max_tok: int = 1024, deep: bool = False) -> str:
-                """Hybrid ultra-fast Token Factory `/v2/chat/completions` computer-use planner:
-                - Default (~550ms): Qwen 3.8 VL (`reasoning_effort: none` + mandatory JSON `thought` CoT)
-                - Auto-escalates (`deep=True`, ~2.5s) on focus hazards, stuck screens, or visual locate precision."""
+            def _fast_vlm_plan(img_jpg: bytes, prompt_text: str, max_tok: int = 1024, deep: bool = True) -> str:
+                """Thinking-first Token Factory `/v2/chat/completions` computer-use planner:
+                - Default (`deep=True`): Qwen 3.8 VL (`reasoning_effort: low`) so it ALWAYS thinks
+                  visually before clicking/typing (no mindless clicks!) with fast fallbacks."""
                 api_key = os.environ.get("SARVAM_API_KEY", "").strip()
                 if api_key and not state.offline:
                     b64_img = base64.b64encode(img_jpg).decode("ascii")
@@ -1586,11 +1586,13 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         url_str = m_br_url.group(3).strip()
                         res_u = desktop_mcp.open_url_in_browser(url_str, new_tab=True, browser=br_req)
                         return res_u, url_str
+                    # Only hijack to Google when the user explicitly says "google <q>" or "open a new tab and search <q>"
+                    # (NEVER hijack plain "search MacBook" or "search MacBook on Amazon" — those search INSIDE the active/target site!)
                     m_tab_search = _re.fullmatch(
-                        r"(?:please\s+)?(?:open\s+(?:a\s+)?(?:new\s+)?tab\s+and\s+)?(?:search|google|look up)\s+(?:for\s+)?(.+)",
+                        r"(?:please\s+)?(?:(?:open\s+(?:a\s+)?(?:new\s+)?tab\s+and\s+(?:search|google|look up))|google)\s+(?:for\s+)?(.+)",
                         g_low,
                     )
-                    if m_tab_search and not _re.search(r"\b(?:in|on)\s+(?:chatgpt|claude|youtube|github|gmail|perplexity|notes)\b", g_low):
+                    if m_tab_search and not _re.search(r"\b(?:in|on|inside|at)\s+(?:amazon|flipkart|youtube|chatgpt|claude|github|gmail|wikipedia|reddit|perplexity|notes|myntra|spotify)\b", g_low):
                         q_txt = m_tab_search.group(1).strip()
                         if len(q_txt) >= 2:
                             from urllib.parse import quote_plus as _qp
@@ -1817,7 +1819,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         elements = desktop_mcp.extract_screen_elements(raw_jpg)
                         by_id = {e["id"]: e for e in elements}
                         som_jpg = desktop_mcp.annotate_som_jpeg(raw_jpg, elements, quality=68) if elements else desktop_mcp.capture_screen_jpeg(max_side=960, quality=68, with_grid=True, fresh=True)
-                        el_table = "\n".join(f"[{e['id']}] {e['role']}: {e['text']} ({e['x']},{e['y']})" for e in elements[:50]) or "(use yellow 0-1000 grid)"
+                        el_table = "\n".join(f"[{e['id']}] {e['role']}: {e['text']} ({e['x']},{e['y']})" for e in elements[:68]) or "(use yellow 0-1000 grid)"
                         hist_str = "\n".join(f"- {h}" for h in history[-7:]) or "(none yet)"
 
                         if teach_only:
@@ -1852,7 +1854,12 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                                 f"   - In VS Code / IDEs: clicking a file in the left Explorer sidebar selects the tree item (pressing Enter there RENAMES the file!). NEVER type code while the left sidebar/Explorer is focused! Either press `{mod_key}+n` for a brand-new untitled editor file (which focuses the editor automatically), OR click the file on one step and then click inside the big dark code editor canvas (around x=520, y=360) on the next step BEFORE typing code!\n"
                                 f"   - In VS Code: once the requested code is cleanly visible inside the editor, return `done` immediately — do NOT open Save As (`{mod_key}+s`) unless the user explicitly asked to save the file under a filename! Use `ctrl+backtick` to open/focus the integrated terminal.\n"
                                 f"   - If a file-rename input or unwanted popup is accidentally open, press `shortcut` `escape` first!\n"
-                                f"5. If the target website is in a background browser tab, call `switch_tab(query)` first. For a specific browser (e.g. Safari), call `open_url(url, browser='Safari')`.\n"
+                                f"5. WEB NAVIGATION & IN-SITE SEARCH RULES (CRITICAL!):\n"
+                                f"   - To open ANY website (Amazon, Flipkart, YouTube, Wikipedia, ChatGPT, GitHub, etc.), NEVER type the website name into Google! Call `open_url` directly with the real URL (e.g. `open_url(url='https://www.amazon.in')` or `https://www.amazon.com`) — or `switch_tab(query)` if it's already in `Open browser tabs`!\n"
+                                f"   - When searching INSIDE a website (e.g. searching for 'MacBook' on Amazon, a video on YouTube, a prompt in ChatGPT), NEVER click `BROWSER_URL_BAR` (Chrome's top address bar at y<130)! ALWAYS click the WEBSITE'S OWN search input box INSIDE the webpage (y > 130, e.g. 'Search Amazon.in', 'Search YouTube', 'Ask ChatGPT')!\n"
+                                f"   - NEVER click a decorative logo or Google right-hand Knowledge Panel image (x > 550) expecting navigation — click the actual left-column blue link OR call `open_url` directly!\n"
+                                f"   - Ignore macOS Stage Manager mini-thumbnails along the far right edge (x > 880) and NEVER click blank desktop wallpaper (clicking wallpaper hides the active window in Stage Manager!). If the browser window is hidden/minimized, call `open_app('Chrome')` or `open_url(...)`.\n"
+                                f"   - For a specific browser (e.g. Safari), pass `browser='Safari'` to `open_url`.\n"
                                 f"6. If the user asks to scroll AND highlight/annotate something, `scroll` on Step 1, then on Step 2 inspect the newly scrolled screen and call `annotate` on the exact visible target.\n"
                                 f"7. Return ONLY ONE compact JSON object (no markdown, no actions array):\n"
                                 f"   Example click: {{\"thought\":\"Click the search box first to focus it\",\"action\":\"click_id\",\"id\":18,\"label\":\"Search\"}}\n"
@@ -1861,8 +1868,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                                 f"   Actions: switch_tab(query), open_url(url,browser), open_app(app), window(tile_left|tile_right|maximize|center|minimize), click_id(id), double_click_id(id), right_click_id(id), click(x,y,label), double_click(x,y,label), type(text,press_enter), shortcut(shortcut), scroll(x,y,delta), system(sys_action,value), annotate(id or x,y,shape,label), done(summary)."
                             )
 
-                        use_deep = bool(stuck_screen or focused.get("hazard") or (history and "BLOCKED " in history[-1]))
-                        ans = _fast_vlm_plan(som_jpg, instruction, deep=use_deep)
+                        ans = _fast_vlm_plan(som_jpg, instruction, deep=True)
                         ans_clean = _re.sub(r"^```(?:json)?\s*|\s*```$", "", (ans or "").strip(), flags=_re.I)
                         plan = None
                         first_obj = ans_clean.find("{")
@@ -2070,7 +2076,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                             res = desktop_mcp.open_url_in_browser(u_str, new_tab=True, browser=br_arg)
                             active_tab_hint = u_str
                             cached_tabs = None
-                            settle_s = 0.55
+                            settle_s = 1.45
                         elif act == "window":
                             res = desktop_mcp.window_manage(str(sub.get("layout") or sub.get("value") or label))
                         elif act == "open_app":

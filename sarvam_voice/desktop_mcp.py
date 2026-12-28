@@ -650,6 +650,12 @@ KNOWN_WEB_DESTINATIONS: dict[str, str] = {
     "perplexity": "https://www.perplexity.ai",
     "google": "https://www.google.com",
     "youtube": "https://www.youtube.com",
+    "amazon": "https://www.amazon.in",
+    "amazon.in": "https://www.amazon.in",
+    "amazon.com": "https://www.amazon.com",
+    "flipkart": "https://www.flipkart.com",
+    "wikipedia": "https://en.wikipedia.org",
+    "reddit": "https://www.reddit.com",
     "gmail": "https://mail.google.com",
     "github": "https://github.com",
     "monkeytype": "https://monkeytype.com",
@@ -1411,12 +1417,23 @@ import Vision
 
 let sw = Double(CGDisplayPixelsWide(CGMainDisplayID()))
 let sh = Double(CGDisplayPixelsHigh(CGMainDisplayID()))
-let deadline = Date().addingTimeInterval(0.20)
+let deadline = Date().addingTimeInterval(0.36)
 
 func axAttr(_ el: AXUIElement, _ attr: String) -> AnyObject? {
     var val: AnyObject?
     if AXUIElementCopyAttributeValue(el, attr as CFString, &val) == .success { return val }
     return nil
+}
+func axStr(_ el: AXUIElement, _ attr: String) -> String {
+    guard let s = axAttr(el, attr) as? String else { return "" }
+    return s.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+func axLabel(_ el: AXUIElement) -> String {
+    for attr in [kAXDescriptionAttribute, "AXPlaceholderValue", kAXTitleAttribute, kAXHelpAttribute] {
+        let s = axStr(el, attr)
+        if !s.isEmpty { return s }
+    }
+    return ""
 }
 func axPoint(_ el: AXUIElement) -> CGPoint? {
     guard let v = axAttr(el, kAXPositionAttribute) else { return nil }
@@ -1441,59 +1458,64 @@ var visited = 0
 
 if let front = NSWorkspace.shared.frontmostApplication {
     let appEl = AXUIElementCreateApplication(front.processIdentifier)
+    // Enable Chromium/Electron/WebKit AX DOM exposure so in-page inputs (Amazon/YouTube/ChatGPT search bars) appear!
+    AXUIElementSetAttributeValue(appEl, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     if let win = axAttr(appEl, kAXFocusedWindowAttribute) {
         var queue: [(AXUIElement, Int)] = [(win as! AXUIElement, 0)]
         var qIdx = 0
-        while qIdx < queue.count && visited < 280 && items.count < 55 && Date() < deadline {
+        while qIdx < queue.count && visited < 720 && items.count < 55 && Date() < deadline {
             let (el, depth) = queue[qIdx]; qIdx += 1
             visited += 1
             let role = (axAttr(el, kAXRoleAttribute) as? String) ?? ""
             if interactiveRoles.contains(role), let pt = axPoint(el), let sz = axSize(el),
-               sz.width >= 10, sz.height >= 10, sz.width < sw * 0.9, sz.height < sh * 0.45 {
-                let raw = (axAttr(el, kAXTitleAttribute) as? String)
-                    ?? (axAttr(el, kAXDescriptionAttribute) as? String)
-                    ?? (axAttr(el, kAXHelpAttribute) as? String)
-                    ?? ""
-                let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !clean.isEmpty {
-                    let cx = (pt.x + sz.width * 0.5) / sw * 1000.0
-                    let cy = (pt.y + sz.height * 0.5) / sh * 1000.0
-                    if cx >= 0 && cx <= 1000 && cy >= 0 && cy <= 1000 {
-                        let key = "\(Int(cx/18))_\(Int(cy/18))"
-                        if !seen.contains(key) {
-                            seen.insert(key)
-                            items.append([
-                                "role": role.replacingOccurrences(of: "AX", with: ""),
-                                "text": String(clean.prefix(48)),
-                                "x": round(cx * 10) / 10, "y": round(cy * 10) / 10,
-                                "x0": round(pt.x / sw * 10000) / 10, "y0": round(pt.y / sh * 10000) / 10,
-                                "w": round(sz.width / sw * 10000) / 10, "h": round(sz.height / sh * 10000) / 10,
-                                "src": "ax"
-                            ])
-                        }
+               sz.width >= 12, sz.height >= 10, sz.width < sw * 0.92, sz.height < sh * 0.45 {
+                var clean = axLabel(el)
+                let lowClean = clean.lowercased()
+                let cx = (pt.x + sz.width * 0.5) / sw * 1000.0
+                let cy = (pt.y + sz.height * 0.5) / sh * 1000.0
+                // Explicitly tag the browser's top URL omnibox so the VLM never mistakes it for an in-page search box!
+                if (role == "AXTextField" || role == "AXComboBox") && cy < 132.0 &&
+                   (lowClean.contains("address and search") || lowClean == "address" || lowClean.contains("smart search field") || lowClean.contains("location")) {
+                    clean = "BROWSER_URL_BAR (URLs only, NOT in-site search)"
+                }
+                if !clean.isEmpty && cx >= 0 && cx <= 1000 && cy >= 0 && cy <= 1000 {
+                    let key = "\(Int(cx/18))_\(Int(cy/18))"
+                    if !seen.contains(key) {
+                        seen.insert(key)
+                        items.append([
+                            "role": role.replacingOccurrences(of: "AX", with: ""),
+                            "text": String(clean.prefix(56)),
+                            "x": round(cx * 10) / 10, "y": round(cy * 10) / 10,
+                            "x0": round(pt.x / sw * 10000) / 10, "y0": round(pt.y / sh * 10000) / 10,
+                            "w": round(sz.width / sw * 10000) / 10, "h": round(sz.height / sh * 10000) / 10,
+                            "src": "ax"
+                        ])
                     }
                 }
             }
-            if depth < 9, let kids = axAttr(el, kAXChildrenAttribute) as? [AXUIElement] {
-                for k in kids.prefix(40) { queue.append((k, depth + 1)) }
+            if depth < 16, let kids = axAttr(el, kAXChildrenAttribute) as? [AXUIElement] {
+                for k in kids.prefix(50) { queue.append((k, depth + 1)) }
             }
         }
     }
 }
 
-if items.count < 24 && CommandLine.arguments.count >= 2 {
+// ALWAYS run Vision OCR on webpage/app body (y > 115) so Chrome's toolbar/bookmarks never starve in-page controls!
+let bodyAxCount = items.filter { (($0["y"] as? Double) ?? 0.0) > 135.0 }.count
+if (items.count < 28 || bodyAxCount < 14) && CommandLine.arguments.count >= 2 {
     if let img = NSImage(contentsOfFile: CommandLine.arguments[1]),
        let cgImg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) {
         let req = VNRecognizeTextRequest { request, _ in
             guard let obs = request.results as? [VNRecognizedTextObservation] else { return }
             for o in obs {
-                if items.count >= 65 { break }
+                if items.count >= 75 { break }
                 guard let top = o.topCandidates(1).first else { continue }
                 let txt = top.string.trimmingCharacters(in: .whitespacesAndNewlines)
                 if txt.count < 2 || top.confidence < 0.45 { continue }
                 let b = o.boundingBox
                 let cx = (b.origin.x + b.size.width * 0.5) * 1000.0
                 let cy = (1.0 - (b.origin.y + b.size.height * 0.5)) * 1000.0
+                if cy < 115.0 && items.count >= 20 { continue }
                 let key = "\(Int(cx/18))_\(Int(cy/18))"
                 if seen.contains(key) { continue }
                 seen.insert(key)
