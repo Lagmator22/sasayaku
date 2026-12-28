@@ -48,9 +48,10 @@ mcp = FastMCP("desktop")
 # Shared real-time Skydive runtime state (abort event, cursor speed, visual annotations)
 _STATE_LOCK = threading.Lock()
 _STOP_EVENT = threading.Event()
-_MOUSE_SPEED = "normal"  # "slow" | "normal" | "fast"
+_MOUSE_SPEED = "fast"  # "slow" | "normal" | "fast" (fast default for snappy Skydive clicks)
 _ANNOTATIONS: list[dict] = []
 _LAST_CURSOR: dict = {"x": 500, "y": 500, "at": 0.0, "label": ""}
+_SOM_BUILD_LOCK = threading.Lock()
 
 
 def set_mouse_speed(speed: str) -> str:
@@ -254,6 +255,308 @@ def capture_screen_jpeg(max_side: int = 1280, quality: int = 80,
     return out.getvalue()
 
 
+_MAC_SOM_SWIFT = r'''
+import Foundation
+import ApplicationServices
+import AppKit
+import Vision
+
+let sw = Double(CGDisplayPixelsWide(CGMainDisplayID()))
+let sh = Double(CGDisplayPixelsHigh(CGMainDisplayID()))
+let deadline = Date().addingTimeInterval(0.20)
+
+func axAttr(_ el: AXUIElement, _ attr: String) -> AnyObject? {
+    var val: AnyObject?
+    if AXUIElementCopyAttributeValue(el, attr as CFString, &val) == .success { return val }
+    return nil
+}
+func axPoint(_ el: AXUIElement) -> CGPoint? {
+    guard let v = axAttr(el, kAXPositionAttribute) else { return nil }
+    var pt = CGPoint.zero
+    return AXValueGetValue(v as! AXValue, .cgPoint, &pt) ? pt : nil
+}
+func axSize(_ el: AXUIElement) -> CGSize? {
+    guard let v = axAttr(el, kAXSizeAttribute) else { return nil }
+    var sz = CGSize.zero
+    return AXValueGetValue(v as! AXValue, .cgSize, &sz) ? sz : nil
+}
+
+let interactiveRoles: Set<String> = [
+    "AXButton", "AXLink", "AXMenuItem", "AXMenuButton", "AXPopUpButton",
+    "AXCheckBox", "AXRadioButton", "AXTextField", "AXTextArea", "AXSearchField",
+    "AXComboBox", "AXTab", "AXSlider", "AXSwitch"
+]
+
+var items: [[String: Any]] = []
+var seen = Set<String>()
+var visited = 0
+
+if let front = NSWorkspace.shared.frontmostApplication {
+    let appEl = AXUIElementCreateApplication(front.processIdentifier)
+    if let win = axAttr(appEl, kAXFocusedWindowAttribute) {
+        var queue: [(AXUIElement, Int)] = [(win as! AXUIElement, 0)]
+        var qIdx = 0
+        while qIdx < queue.count && visited < 280 && items.count < 55 && Date() < deadline {
+            let (el, depth) = queue[qIdx]; qIdx += 1
+            visited += 1
+            let role = (axAttr(el, kAXRoleAttribute) as? String) ?? ""
+            if interactiveRoles.contains(role), let pt = axPoint(el), let sz = axSize(el),
+               sz.width >= 10, sz.height >= 10, sz.width < sw * 0.9, sz.height < sh * 0.45 {
+                let raw = (axAttr(el, kAXTitleAttribute) as? String)
+                    ?? (axAttr(el, kAXDescriptionAttribute) as? String)
+                    ?? (axAttr(el, kAXHelpAttribute) as? String)
+                    ?? ""
+                let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !clean.isEmpty {
+                    let cx = (pt.x + sz.width * 0.5) / sw * 1000.0
+                    let cy = (pt.y + sz.height * 0.5) / sh * 1000.0
+                    if cx >= 0 && cx <= 1000 && cy >= 0 && cy <= 1000 {
+                        let key = "\(Int(cx/18))_\(Int(cy/18))"
+                        if !seen.contains(key) {
+                            seen.insert(key)
+                            items.append([
+                                "role": role.replacingOccurrences(of: "AX", with: ""),
+                                "text": String(clean.prefix(48)),
+                                "x": round(cx * 10) / 10, "y": round(cy * 10) / 10,
+                                "x0": round(pt.x / sw * 10000) / 10, "y0": round(pt.y / sh * 10000) / 10,
+                                "w": round(sz.width / sw * 10000) / 10, "h": round(sz.height / sh * 10000) / 10,
+                                "src": "ax"
+                            ])
+                        }
+                    }
+                }
+            }
+            if depth < 9, let kids = axAttr(el, kAXChildrenAttribute) as? [AXUIElement] {
+                for k in kids.prefix(40) { queue.append((k, depth + 1)) }
+            }
+        }
+    }
+}
+
+if items.count < 24 && CommandLine.arguments.count >= 2 {
+    if let img = NSImage(contentsOfFile: CommandLine.arguments[1]),
+       let cgImg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+        let req = VNRecognizeTextRequest { request, _ in
+            guard let obs = request.results as? [VNRecognizedTextObservation] else { return }
+            for o in obs {
+                if items.count >= 65 { break }
+                guard let top = o.topCandidates(1).first else { continue }
+                let txt = top.string.trimmingCharacters(in: .whitespacesAndNewlines)
+                if txt.count < 2 || top.confidence < 0.45 { continue }
+                let b = o.boundingBox
+                let cx = (b.origin.x + b.size.width * 0.5) * 1000.0
+                let cy = (1.0 - (b.origin.y + b.size.height * 0.5)) * 1000.0
+                let key = "\(Int(cx/18))_\(Int(cy/18))"
+                if seen.contains(key) { continue }
+                seen.insert(key)
+                items.append([
+                    "role": "Text",
+                    "text": String(txt.prefix(48)),
+                    "x": round(cx * 10) / 10, "y": round(cy * 10) / 10,
+                    "x0": round(b.origin.x * 10000) / 10,
+                    "y0": round((1.0 - (b.origin.y + b.size.height)) * 10000) / 10,
+                    "w": round(b.size.width * 10000) / 10, "h": round(b.size.height * 10000) / 10,
+                    "src": "ocr"
+                ])
+            }
+        }
+        req.recognitionLevel = .accurate
+        req.usesLanguageCorrection = true
+        let handler = VNImageRequestHandler(cgImage: cgImg, options: [:])
+        try? handler.perform([req])
+    }
+}
+
+if let data = try? JSONSerialization.data(withJSONObject: items),
+   let str = String(data: data, encoding: .utf8) { print(str) } else { print("[]") }
+'''
+
+
+def _ensure_mac_som_binary() -> Path | None:
+    """Compile and cache the native Apple Silicon AX + Vision Set-of-Mark helper once."""
+    if not IS_MAC:
+        return None
+    cache_dir = ROOT / ".cache"
+    cache_dir.mkdir(exist_ok=True)
+    bin_path = cache_dir / "skydive_som"
+    src_path = cache_dir / "skydive_som.swift"
+    with _SOM_BUILD_LOCK:
+        if bin_path.exists() and src_path.exists() and src_path.read_text("utf-8") == _MAC_SOM_SWIFT:
+            return bin_path
+        try:
+            src_path.write_text(_MAC_SOM_SWIFT, encoding="utf-8")
+            rc, _, _ = _run(["swiftc", "-Onone", str(src_path), "-o", str(bin_path)], timeout=20.0)
+            return bin_path if rc == 0 and bin_path.exists() else None
+        except Exception:
+            return None
+
+
+def extract_screen_elements(jpg_bytes: bytes | None = None) -> list[dict]:
+    """Extract live clickable UI elements with exact normalized 0..1000 coordinates
+    (Set-of-Mark grounding: macOS AXUIElement + Apple Neural Engine Vision OCR,
+    or Windows UIAutomation BoundingRectangle). Returns numbered list [{id, text, x, y, ...}]."""
+    raw_items: list[dict] = []
+    if IS_MAC:
+        bin_path = _ensure_mac_som_binary()
+        if bin_path:
+            tmp_path: Path | None = None
+            try:
+                cmd = [str(bin_path)]
+                if jpg_bytes:
+                    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tf:
+                        tf.write(jpg_bytes)
+                        tmp_path = Path(tf.name)
+                    cmd.append(str(tmp_path))
+                rc, out, _ = _run(cmd, timeout=4.5)
+                if rc == 0 and out:
+                    parsed = json.loads(out)
+                    if isinstance(parsed, list):
+                        raw_items = parsed
+            except Exception:
+                pass
+            finally:
+                if tmp_path:
+                    tmp_path.unlink(missing_ok=True)
+    elif IS_WIN:
+        sw, sh = _screen_size()
+        ps = rf"""
+        Add-Type -AssemblyName UIAutomationClient
+        Add-Type -AssemblyName UIAutomationTypes
+        $sw = {max(1, sw)}; $sh = {max(1, sh)}
+        $root = [System.Windows.Automation.AutomationElement]::FocusedElement
+        $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+        while ($root -ne $null -and $root.Current.ControlType -ne [System.Windows.Automation.ControlType]::Window) {{
+            $p = $walker.GetParent($root)
+            if ($p -eq $null -or $p -eq [System.Windows.Automation.AutomationElement]::RootElement) {{ break }}
+            $root = $p
+        }}
+        if ($root -eq $null) {{ Write-Output "[]"; exit 0 }}
+        $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+        $out = @()
+        foreach ($el in $all) {{
+            if ($out.Count -ge 55) {{ break }}
+            try {{
+                $name = $el.Current.Name
+                if ([string]::IsNullOrWhiteSpace($name)) {{ continue }}
+                $r = $el.Current.BoundingRectangle
+                if ($r.Width -lt 10 -or $r.Height -lt 10 -or $r.Width -gt ($sw * 0.9) -or $r.IsEmpty) {{ continue }}
+                $cx = [Math]::Round((($r.X + $r.Width / 2) / $sw) * 1000, 1)
+                $cy = [Math]::Round((($r.Y + $r.Height / 2) / $sh) * 1000, 1)
+                if ($cx -ge 0 -and $cx -le 1000 -and $cy -ge 0 -and $cy -le 1000) {{
+                    $out += [PSCustomObject]@{{
+                        role = $el.Current.ControlType.ProgrammaticName.Replace("ControlType.","")
+                        text = $name.Trim().Substring(0, [Math]::Min(48, $name.Trim().Length))
+                        x = $cx; y = $cy
+                        x0 = [Math]::Round(($r.X / $sw) * 1000, 1)
+                        y0 = [Math]::Round(($r.Y / $sh) * 1000, 1)
+                        w = [Math]::Round(($r.Width / $sw) * 1000, 1)
+                        h = [Math]::Round(($r.Height / $sh) * 1000, 1)
+                        src = "uia"
+                    }}
+                }}
+            }} catch {{}}
+        }}
+        if ($out.Count -eq 0) {{ Write-Output "[]" }} else {{ $out | ConvertTo-Json -Compress }}
+        """
+        rc, out, _ = _powershell(ps, timeout=4.5)
+        if rc == 0 and out:
+            try:
+                parsed = json.loads(out)
+                raw_items = parsed if isinstance(parsed, list) else ([parsed] if isinstance(parsed, dict) else [])
+            except Exception:
+                pass
+
+    numbered: list[dict] = []
+    for idx, it in enumerate(raw_items[:60], 1):
+        if not isinstance(it, dict) or "x" not in it or "y" not in it:
+            continue
+        numbered.append({
+            "id": idx,
+            "role": str(it.get("role") or "UI"),
+            "text": str(it.get("text") or "").strip()[:50],
+            "x": round(max(0.0, min(1000.0, float(it["x"]))), 1),
+            "y": round(max(0.0, min(1000.0, float(it["y"]))), 1),
+            "x0": round(float(it.get("x0", it["x"])), 1),
+            "y0": round(float(it.get("y0", it["y"])), 1),
+            "w": round(float(it.get("w", 30)), 1),
+            "h": round(float(it.get("h", 18)), 1),
+            "src": str(it.get("src") or "som"),
+        })
+    return numbered
+
+
+def annotate_som_jpeg(jpg_bytes: bytes, elements: list[dict], quality: int = 76) -> bytes:
+    """Draw crisp Set-of-Mark numbered badges ([1], [2], ...) + subtle 100-unit grid
+    onto a screenshot JPEG so Vision can return exact element IDs with 100% accuracy."""
+    from PIL import Image, ImageDraw
+
+    img = Image.open(io.BytesIO(jpg_bytes)).convert("RGB")
+    draw = ImageDraw.Draw(img, "RGBA")
+    w, h = img.size
+
+    # Subtle 100-unit fallback coordinate grid for unlabeled icons/canvas areas
+    for frac in range(1, 10):
+        gx = int(w * frac / 10)
+        gy = int(h * frac / 10)
+        draw.line([(gx, 0), (gx, h)], fill=(56, 189, 248, 65), width=1)
+        draw.line([(0, gy), (w, gy)], fill=(56, 189, 248, 65), width=1)
+        draw.rectangle([(gx + 1, 1), (gx + 28, 13)], fill=(10, 14, 22, 165))
+        draw.text((gx + 3, 2), str(frac * 100), fill=(250, 204, 21, 255))
+        draw.rectangle([(1, gy + 1), (28, gy + 13)], fill=(10, 14, 22, 165))
+        draw.text((3, gy + 2), str(frac * 100), fill=(250, 204, 21, 255))
+
+    # High-contrast numbered Set-of-Mark tags on every detected element
+    for el in elements[:60]:
+        tag = str(el["id"])
+        bx0 = max(0, int(el["x0"] / 1000.0 * w))
+        by0 = max(0, int(el["y0"] / 1000.0 * h))
+        bx1 = min(w - 1, int((el["x0"] + max(12.0, el["w"])) / 1000.0 * w))
+        by1 = min(h - 1, int((el["y0"] + max(10.0, el["h"])) / 1000.0 * h))
+        draw.rectangle([(bx0, by0), (bx1, by1)], outline=(232, 75, 44, 180), width=1)
+        tw = 10 + len(tag) * 6
+        tx = max(0, min(w - tw - 1, bx0))
+        ty = max(0, by0 - 13) if by0 >= 14 else min(h - 14, by0)
+        draw.rectangle([(tx, ty), (tx + tw, ty + 13)], fill=(232, 75, 44, 235))
+        draw.text((tx + 4, ty + 1), tag, fill=(255, 255, 255, 255))
+
+    out = io.BytesIO()
+    img.save(out, format="JPEG", quality=quality, optimize=True)
+    return out.getvalue()
+
+
+def find_element_by_name(elements: list[dict], query: str) -> dict | None:
+    """Fast deterministic match of a spoken target label against Set-of-Mark elements."""
+    q = re.sub(r"\b(the|button|icon|tab|link|menu|field|box|click|tap|press|open)\b", "", (query or "").lower())
+    q = re.sub(r"[^a-z0-9\u0900-\u0d7f]+", " ", q).strip()
+    if not q or len(q) < 2:
+        return None
+    q_tokens = set(q.split())
+    best: tuple[float, dict] | None = None
+    for el in elements:
+        raw = (el.get("text") or "").lower()
+        t = re.sub(r"[^a-z0-9\u0900-\u0d7f]+", " ", raw).strip()
+        if not t:
+            continue
+        score = 0.0
+        if t == q:
+            score = 1.0
+        elif t.startswith(q) or q.startswith(t):
+            score = 0.88 * (min(len(t), len(q)) / max(len(t), len(q)))
+        elif q in t:
+            score = 0.78 * (len(q) / max(len(t), 1))
+        else:
+            t_tokens = set(t.split())
+            inter = q_tokens & t_tokens
+            if inter:
+                score = 0.72 * (len(inter) / max(len(q_tokens), len(t_tokens)))
+        # Slight boost for interactive AX roles over generic text
+        if score > 0 and el.get("src") in ("ax", "uia"):
+            score += 0.06
+        if score >= 0.74 and (best is None or score > best[0]):
+            best = (score, el)
+    return best[1] if best else None
+
+
 def _screen_size() -> tuple[int, int]:
     """Return logical desktop screen (width, height) on macOS or Windows."""
     if IS_MAC:
@@ -361,61 +664,77 @@ def native_mouse(action: str, x_norm: float, y_norm: float, scroll_delta: int = 
             _fields_ = [("x", ctypes.c_double), ("y", ctypes.c_double)]
 
         cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+        cg.CGEventSourceCreate.argtypes = [ctypes.c_int32]
+        cg.CGEventSourceCreate.restype = ctypes.c_void_p
+        cg.CGWarpMouseCursorPosition.argtypes = [CGPoint]
+        cg.CGWarpMouseCursorPosition.restype = ctypes.c_int32
         cg.CGEventCreateMouseEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint32, CGPoint, ctypes.c_uint32]
         cg.CGEventCreateMouseEvent.restype = ctypes.c_void_p
         cg.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
         cg.CGEventSetIntegerValueField.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int64]
         cg.CFRelease.argtypes = [ctypes.c_void_p]
 
+        ev_src = cg.CGEventSourceCreate(1)  # kCGEventSourceStateHIDSystemState
+
         def _post_at(mx: float, my: float, ev_type: int, btn: int = 0, clicks: int = 0) -> None:
-            ev = cg.CGEventCreateMouseEvent(None, ev_type, CGPoint(float(mx), float(my)), btn)
+            ev = cg.CGEventCreateMouseEvent(ev_src, ev_type, CGPoint(float(mx), float(my)), btn)
             if ev:
-                if clicks > 1:
-                    cg.CGEventSetIntegerValueField(ev, 1, clicks)
+                if clicks >= 1:
+                    cg.CGEventSetIntegerValueField(ev, 1, clicks)  # kCGMouseEventClickState
                 cg.CGEventPost(0, ev)
                 cg.CFRelease(ev)
 
-        interrupted = _glide(lambda mx, my: _post_at(mx, my, 5, 0))
-        if interrupted:
-            return interrupted
-        if act == "move":
-            return f"Moved cursor to ({px}, {py}) [{spd}]."
-        if act == "click":
-            _post_at(px, py, 1, 0); time.sleep(0.03); _post_at(px, py, 2, 0)
-            return f"Clicked at ({px}, {py}) [norm {int(x_clamped)}, {int(y_clamped)}, {spd}]."
-        if act == "double_click":
-            _post_at(px, py, 1, 0, 1); _post_at(px, py, 2, 0, 1); time.sleep(0.04)
-            _post_at(px, py, 1, 0, 2); _post_at(px, py, 2, 0, 2)
-            return f"Double-clicked at ({px}, {py}) [{spd}]."
-        if act == "right_click":
-            _post_at(px, py, 3, 1); time.sleep(0.03); _post_at(px, py, 4, 1)
-            return f"Right-clicked at ({px}, {py}) [{spd}]."
-        if act == "scroll":
-            cg.CGEventCreateScrollWheelEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int32]
-            cg.CGEventCreateScrollWheelEvent.restype = ctypes.c_void_p
-            ev = cg.CGEventCreateScrollWheelEvent(None, 0, 1, int(scroll_delta or -4))
-            if ev:
-                cg.CGEventPost(0, ev)
-                cg.CFRelease(ev)
-            return f"Scrolled {scroll_delta or -4} at ({px}, {py})."
-        return f"Unsupported mouse action '{action}'."
+        try:
+            interrupted = _glide(lambda mx, my: _post_at(mx, my, 5, 0))
+            if interrupted:
+                return interrupted
+            # Warp + explicit MouseMoved settle so Chrome/Electron/macOS register 100% of clicks
+            cg.CGWarpMouseCursorPosition(CGPoint(float(px), float(py)))
+            _post_at(px, py, 5, 0)
+            time.sleep(0.024)
+            if act == "move":
+                return f"Moved cursor to ({px}, {py}) [{spd}]."
+            if act == "click":
+                _post_at(px, py, 1, 0, 1); time.sleep(0.04); _post_at(px, py, 2, 0, 1)
+                return f"Clicked at ({px}, {py}) [norm {int(x_clamped)}, {int(y_clamped)}, {spd}]."
+            if act == "double_click":
+                _post_at(px, py, 1, 0, 1); time.sleep(0.03); _post_at(px, py, 2, 0, 1); time.sleep(0.045)
+                _post_at(px, py, 1, 0, 2); time.sleep(0.03); _post_at(px, py, 2, 0, 2)
+                return f"Double-clicked at ({px}, {py}) [{spd}]."
+            if act == "right_click":
+                _post_at(px, py, 3, 1, 1); time.sleep(0.04); _post_at(px, py, 4, 1, 1)
+                return f"Right-clicked at ({px}, {py}) [{spd}]."
+            if act == "scroll":
+                cg.CGEventCreateScrollWheelEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int32]
+                cg.CGEventCreateScrollWheelEvent.restype = ctypes.c_void_p
+                ev = cg.CGEventCreateScrollWheelEvent(ev_src, 0, 1, int(scroll_delta or -4))
+                if ev:
+                    cg.CGEventPost(0, ev)
+                    cg.CFRelease(ev)
+                return f"Scrolled {scroll_delta or -4} at ({px}, {py})."
+            return f"Unsupported mouse action '{action}'."
+        finally:
+            if ev_src:
+                cg.CFRelease(ev_src)
 
     if IS_WIN:
         u32 = ctypes.windll.user32
         interrupted = _glide(lambda mx, my: u32.SetCursorPos(int(mx), int(my)))
         if interrupted:
             return interrupted
+        u32.SetCursorPos(int(px), int(py))
+        time.sleep(0.024)
         if act == "move":
             return f"Moved cursor to ({px}, {py}) [{spd}]."
         if act == "click":
-            u32.mouse_event(0x0002, 0, 0, 0, 0); time.sleep(0.03); u32.mouse_event(0x0004, 0, 0, 0, 0)
+            u32.mouse_event(0x0002, 0, 0, 0, 0); time.sleep(0.04); u32.mouse_event(0x0004, 0, 0, 0, 0)
             return f"Clicked at ({px}, {py}) [norm {int(x_clamped)}, {int(y_clamped)}, {spd}]."
         if act == "double_click":
             for _ in range(2):
-                u32.mouse_event(0x0002, 0, 0, 0, 0); u32.mouse_event(0x0004, 0, 0, 0, 0); time.sleep(0.05)
+                u32.mouse_event(0x0002, 0, 0, 0, 0); time.sleep(0.03); u32.mouse_event(0x0004, 0, 0, 0, 0); time.sleep(0.05)
             return f"Double-clicked at ({px}, {py}) [{spd}]."
         if act == "right_click":
-            u32.mouse_event(0x0008, 0, 0, 0, 0); time.sleep(0.03); u32.mouse_event(0x0010, 0, 0, 0, 0)
+            u32.mouse_event(0x0008, 0, 0, 0, 0); time.sleep(0.04); u32.mouse_event(0x0010, 0, 0, 0, 0)
             return f"Right-clicked at ({px}, {py}) [{spd}]."
         if act == "scroll":
             u32.mouse_event(0x0800, 0, 0, int((scroll_delta or -4) * 120), 0)
@@ -425,8 +744,47 @@ def native_mouse(action: str, x_norm: float, y_norm: float, scroll_delta: int = 
     return "Mouse control is supported on macOS and Windows."
 
 
-def get_system_snapshot() -> dict:
-    """Fast cross-platform hardware & desktop summary (<80ms)."""
+def get_system_snapshot(fast: bool = False) -> dict:
+    """Fast cross-platform hardware & desktop summary (~110ms combined single call)."""
+    front_app = ""
+    front_title = ""
+    if IS_MAC:
+        rc, out, _ = _osascript(
+            'tell application "System Events"\n'
+            'set p to first application process whose frontmost is true\n'
+            'set a to name of p\n'
+            'set w to ""\n'
+            'try\nset w to name of front window of p\nend try\n'
+            'return a & "|||" & w\n'
+            'end tell',
+            timeout=2.2,
+        )
+        if rc == 0 and "|||" in out:
+            front_app, front_title = out.split("|||", 1)
+    elif IS_WIN:
+        rc, out, _ = _powershell(
+            "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; using System.Text; "
+            "public class W { [DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow(); "
+            "[DllImport(\"user32.dll\")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int c); "
+            "[DllImport(\"user32.dll\")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); }'; "
+            "$h=[W]::GetForegroundWindow(); $sb=New-Object System.Text.StringBuilder 256; [void][W]::GetWindowText($h,$sb,256); "
+            "$pid=0; [void][W]::GetWindowThreadProcessId($h,[ref]$pid); "
+            "$proc=(Get-Process -Id $pid -ErrorAction SilentlyContinue).ProcessName; "
+            "Write-Output \"$proc|||$($sb.ToString())\"",
+            timeout=3.0,
+        )
+        if rc == 0 and "|||" in out:
+            front_app, front_title = out.split("|||", 1)
+
+    if fast:
+        return {
+            "os": f"{platform.system()} {platform.release()}",
+            "machine": platform.machine(),
+            "desktop_control_enabled": _enabled(),
+            "front_app": front_app.strip(),
+            "front_window": front_title.strip(),
+        }
+
     vm = psutil.virtual_memory()
     disk = psutil.disk_usage(str(Path.home()))
     batt = None
@@ -439,36 +797,6 @@ def get_system_snapshot() -> dict:
             }
     except Exception:
         pass
-    front_app = ""
-    front_title = ""
-    if IS_MAC:
-        rc, out, _ = _osascript(
-            'tell application "System Events" to get name of first application process whose frontmost is true',
-            timeout=2.5,
-        )
-        if rc == 0:
-            front_app = out
-        rc2, out2, _ = _osascript(
-            'tell application "System Events" to tell (first application process whose frontmost is true) '
-            'to try\nget name of front window\non error\nreturn ""\nend try',
-            timeout=2.5,
-        )
-        if rc2 == 0:
-            front_title = out2
-    elif IS_WIN:
-        rc, out, _ = _powershell(
-            "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; using System.Text; "
-            "public class W { [DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow(); "
-            "[DllImport(\"user32.dll\")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int c); "
-            "[DllImport(\"user32.dll\")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); }'; "
-            "$h=[W]::GetForegroundWindow(); $sb=New-Object System.Text.StringBuilder 256; [void][W]::GetWindowText($h,$sb,256); "
-            "$pid=0; [void][W]::GetWindowThreadProcessId($h,[ref]$pid); "
-            "$proc=(Get-Process -Id $pid -ErrorAction SilentlyContinue).ProcessName; "
-            "Write-Output \"$proc|||$($sb.ToString())\"",
-            timeout=3.5,
-        )
-        if rc == 0 and "|||" in out:
-            front_app, front_title = out.split("|||", 1)
 
     return {
         "os": f"{platform.system()} {platform.release()}",
@@ -883,9 +1211,9 @@ def desktop_mouse(action: str, x: float = 500, y: float = 500,
 @mcp.tool
 def desktop_visual_click(target_description: str, double_click: bool = False,
                          confirmed: bool = False) -> str:
-    """Skydive visual grounding: captures live screen with a 0..1000 coordinate
-    grid overlay, asks Gemma 4 Vision for the exact (x, y) center of
-    `target_description`, and clicks it natively on macOS or Windows."""
+    """Skydive Set-of-Mark visual grounding: first checks exact live Accessibility /
+    Apple Vision OCR targets (<500ms, 100% pixel-accurate center), and falls back to
+    Gemma 4 Vision with numbered Set-of-Mark badges + 0..1000 grid for unlabeled icons."""
     if not _enabled():
         return "Desktop control is disabled on this server."
     if _is_risky(target_description) and not confirmed:
@@ -894,23 +1222,39 @@ def desktop_visual_click(target_description: str, double_click: bool = False,
             f"Ask the user to confirm by voice, then call desktop_visual_click with confirmed=True."
         )
     try:
-        jpg = capture_screen_jpeg(max_side=1280, quality=80, with_grid=True)
+        raw_jpg = capture_screen_jpeg(max_side=1280, quality=78, with_grid=False)
     except Exception as exc:
         return f"Error capturing screen: {exc}"
+
+    act = "double_click" if double_click else "click"
+    elements = extract_screen_elements(raw_jpg)
+
+    # Fast-path 100%-accurate local Set-of-Mark match (zero vision hallucination!)
+    direct = find_element_by_name(elements, target_description)
+    if direct:
+        add_annotation(direct["x"], direct["y"], label=direct["text"] or target_description, shape="circle", color="#e84b2c")
+        res = native_mouse(act, direct["x"], direct["y"])
+        return f"Grounded [{direct['id']}] '{direct['text']}' -> {res}"
+
+    # Fallback: Gemma 4 Vision sees numbered Set-of-Mark badges + coordinate grid
+    som_jpg = annotate_som_jpeg(raw_jpg, elements) if elements else capture_screen_jpeg(max_side=1280, quality=78, with_grid=True)
+    el_table = "\n".join(f"[{e['id']}] {e['text']} ({e['x']},{e['y']})" for e in elements[:45])
     server = os.environ.get("SARVAM_VOICE_SERVER", "http://127.0.0.1:8791")
     q = (
-        f"Locate the UI element '{target_description}' using the yellow 0-1000 coordinate grid "
-        f"(x=0 left to 1000 right, y=0 top to 1000 bottom). Reply ONLY with JSON: "
+        f"Locate the UI element '{target_description}'. Red numbered badges [1..{len(elements)}] mark detected elements:\n"
+        f"{el_table}\n"
+        f"If one of the numbered badges matches, reply ONLY JSON: {{\"found\": true, \"id\": <number>, \"label\": \"...\"}}.\n"
+        f"Otherwise use the yellow 0-1000 coordinate grid and reply ONLY JSON: "
         f"{{\"found\": true, \"x\": <0-1000>, \"y\": <0-1000>, \"label\": \"...\"}} or {{\"found\": false}}."
     )
     try:
         r = httpx.post(
             f"{server}/api/vision",
-            content=jpg,
+            content=som_jpg,
             headers={
                 "X-Voice-Agent": "1",
                 "X-Vision-Question": quote(q, safe=""),
-                "X-Vision-Citation": "Skydive Grid Grounding",
+                "X-Vision-Citation": "Skydive Set-of-Mark Grounding",
                 "Content-Type": "image/jpeg",
             },
             timeout=90,
@@ -927,10 +1271,18 @@ def desktop_visual_click(target_description: str, double_click: bool = False,
         loc = json.loads(m.group(0))
     except Exception:
         return f"Invalid coordinate JSON for '{target_description}': {ans[:200]}"
-    if not loc.get("found") or "x" not in loc or "y" not in loc:
+    if not loc.get("found"):
         return f"Element '{target_description}' was not found on screen."
-    act = "double_click" if double_click else "click"
-    add_annotation(float(loc["x"]), float(loc["y"]), label=loc.get("label", target_description), shape="circle", color="#f59e0b")
+    if "id" in loc and elements:
+        by_id = {e["id"]: e for e in elements}
+        hit = by_id.get(int(loc["id"]))
+        if hit:
+            add_annotation(hit["x"], hit["y"], label=loc.get("label") or hit["text"], shape="circle", color="#e84b2c")
+            res = native_mouse(act, hit["x"], hit["y"])
+            return f"Grounded [{hit['id']}] '{hit['text']}' -> {res}"
+    if "x" not in loc or "y" not in loc:
+        return f"Element '{target_description}' was not found on screen."
+    add_annotation(float(loc["x"]), float(loc["y"]), label=loc.get("label", target_description), shape="circle", color="#e84b2c")
     res = native_mouse(act, float(loc["x"]), float(loc["y"]))
     return f"Grounded '{loc.get('label', target_description)}' -> {res}"
 

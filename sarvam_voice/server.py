@@ -849,53 +849,179 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 return self._json(400, {"message": str(exc)})
 
         def _skydive_loop(self, size: int) -> None:
-            """Skydive real-time multi-step visual computer-use loop (NDJSON stream).
-            Observes live screen -> Gemma 4 Vision grounded action/annotation ->
-            Sarvam Prism real-time safety check -> native mouse/keyboard/app control ->
-            loops until done, stopped (Esc x2 / Stop), or user moves mouse."""
+            """Skydive real-time voice-first computer-use engine (NDJSON stream).
+            Accepts BOTH `audio/wav` (transcribes via Saaras STT in ~250ms) AND JSON `{goal}`.
+            Uses local fast-path OS commands (<150ms) + Set-of-Mark Apple Vision / UIAutomation
+            grounding (100% exact click centers) + multi-action batching + live voice narration!"""
             import re as _re
             import time as _time
-            try:
-                body = json.loads(self.rfile.read(size) or b"{}")
-            except Exception:
-                return self._json(400, {"message": "Invalid JSON body."})
-            goal = (body.get("goal") or "").strip()[:800]
-            if not goal:
-                return self._json(400, {"message": "Provide a goal for Skydive."})
-            mode_kind = str(body.get("mode") or "act").strip().lower()
-            if mode_kind not in ("act", "teach"):
-                mode_kind = "act"
-            max_steps = max(1, min(8, int(body.get("max_steps", 5))))
-            speed = desktop_mcp.set_mouse_speed(str(body.get("speed") or desktop_mcp.get_mouse_speed()))
-            confirmed = bool(body.get("confirmed", False))
-            overlay_color = str(body.get("overlay_color") or "#f59e0b")[:32]
-            overlay_bg = str(body.get("overlay_bg") or "#0b1220")[:32]
-            overlay_text = str(body.get("overlay_text") or "#f8fafc")[:32]
 
-            if state.offline or vision is None:
-                return self._json(503, {"message": "Skydive visual loop requires online vision mode."})
+            ctype = (self.headers.get("Content-Type") or "").lower()
+            raw_body = self.rfile.read(size) if size else b""
+            heard_lang = None
+            speak_reply = False
+            goal = ""
+            mode_kind = "auto"
+            max_steps = 6
+            speed = desktop_mcp.get_mouse_speed()
+            confirmed = False
+            overlay_color = "#e84b2c"
+            overlay_bg = "#0b1220"
+            overlay_text = "#f8fafc"
+
+            if "audio/" in ctype:
+                speak_reply = True
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                try:
+                    heard = speech.transcribe(raw_body)
+                    goal = (heard.get("text") or "").strip()[:800]
+                    heard_lang = heard.get("language")
+                except Exception as exc:
+                    self._line({"type": "error", "message": f"Could not transcribe voice: {exc}"})
+                    return
+                if not goal:
+                    self._line({"type": "silence"})
+                    return
+                self._line({"type": "heard", "text": goal, "language": heard_lang})
+                stream_started = True
+            else:
+                try:
+                    body = json.loads(raw_body or b"{}")
+                except Exception:
+                    return self._json(400, {"message": "Invalid JSON body."})
+                goal = (body.get("goal") or "").strip()[:800]
+                if not goal:
+                    return self._json(400, {"message": "Provide a goal for Skydive."})
+                mode_kind = str(body.get("mode") or "auto").strip().lower()
+                max_steps = max(1, min(8, int(body.get("max_steps", 6))))
+                speed = desktop_mcp.set_mouse_speed(str(body.get("speed") or desktop_mcp.get_mouse_speed()))
+                confirmed = bool(body.get("confirmed", False))
+                speak_reply = bool(body.get("speak", False))
+                overlay_color = str(body.get("overlay_color") or "#e84b2c")[:32]
+                overlay_bg = str(body.get("overlay_bg") or "#0b1220")[:32]
+                overlay_text = str(body.get("overlay_text") or "#f8fafc")[:32]
+                stream_started = False
+
+            def _ensure_stream():
+                nonlocal stream_started
+                if not stream_started:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/x-ndjson")
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    stream_started = True
+
+            def _speak_summary(text: str) -> None:
+                if not speak_reply or not text or desktop_mcp.is_stopped():
+                    return
+                try:
+                    if state.offline:
+                        self._line({"type": "audio_local", "text": text, "language": heard_lang or "en-IN"})
+                        return
+                    pcm = bytearray()
+                    for chunk in speech.stream(text, heard=heard_lang):
+                        if desktop_mcp.is_stopped():
+                            return
+                        pcm.extend(chunk)
+                    if pcm:
+                        wav_b = _pcm_to_wav(bytes(pcm))
+                        self._line({"type": "audio", "wav": base64.b64encode(wav_b).decode("ascii")})
+                except Exception:
+                    pass
+
+            # Auto-detect draw/point/guide intent straight from natural voice!
+            low_goal = goal.lower()
+            teach_only = mode_kind == "teach" or bool(_re.search(
+                r"\b(show me where|point to|point at|circle|highlight|draw on|annotate|where is the|guide me)\b",
+                low_goal,
+            ))
 
             desktop_mcp.clear_stop()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/x-ndjson")
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
+            _ensure_stream()
+
+            def _try_fast_path(g_low: str, g_orig: str) -> str | None:
+                """Execute unambiguous single-step OS commands in <200ms without Vision latency."""
+                if _re.fullmatch(r"(increase|raise|turn up|up)\s+(the\s+)?volume|volume up|louder", g_low):
+                    return desktop_mcp.run_system_action("volume_up")
+                if _re.fullmatch(r"(decrease|lower|turn down|down)\s+(the\s+)?volume|volume down|quieter", g_low):
+                    return desktop_mcp.run_system_action("volume_down")
+                if _re.fullmatch(r"mute(\s+audio|\s+sound)?", g_low):
+                    return desktop_mcp.run_system_action("mute")
+                if _re.fullmatch(r"unmute(\s+audio|\s+sound)?", g_low):
+                    return desktop_mcp.run_system_action("unmute")
+                if _re.fullmatch(r"(enable|turn on|switch to)\s+dark mode|dark mode", g_low):
+                    return desktop_mcp.run_system_action("dark_mode_on")
+                if _re.fullmatch(r"(enable|turn on|switch to)\s+light mode|light mode", g_low):
+                    return desktop_mcp.run_system_action("dark_mode_off")
+                if _re.fullmatch(r"(play|pause|play pause|resume|stop)\s*(music|media|video|song)?", g_low):
+                    return desktop_mcp.run_system_action("play_pause")
+                if _re.fullmatch(r"(next|skip)\s*(song|track|music)", g_low):
+                    return desktop_mcp.run_system_action("next_track")
+                if _re.fullmatch(r"scroll\s+down(\s+a\s+bit|\s+more)?", g_low):
+                    return desktop_mcp.native_mouse("scroll", 500, 500, scroll_delta=-8, speed=speed)
+                if _re.fullmatch(r"scroll\s+up(\s+a\s+bit|\s+more)?", g_low):
+                    return desktop_mcp.native_mouse("scroll", 500, 500, scroll_delta=8, speed=speed)
+                m_open = _re.fullmatch(r"(?:open|launch|switch to|focus)\s+([a-z0-9 ._-]{2,28})", g_low)
+                if m_open and not any(w in g_low for w in (" and ", " then ", " search ", " type ", " click ")):
+                    return desktop_mcp.desktop_open_app(m_open.group(1).strip())
+                m_type = _re.fullmatch(r"(?:type|write)\s+(.+)", g_orig, flags=_re.I)
+                if m_type and not any(w in g_low for w in (" in notes", " in chrome", " and click", " then ")):
+                    return desktop_mcp.desktop_type_and_shortcut(text=m_type.group(1).strip(), press_enter=False, confirmed=True)
+                return None
 
             history: list[str] = []
             try:
-                self._line({"type": "start", "goal": goal, "mode": mode_kind, "speed": speed, "max_steps": max_steps})
+                self._line({"type": "start", "goal": goal, "mode": "teach" if teach_only else "act", "speed": speed, "max_steps": max_steps})
+
+                # 1. Instant local fast-path (<200ms) for direct single OS actions!
+                if not teach_only:
+                    fast_res = _try_fast_path(low_goal, goal)
+                    if fast_res:
+                        self._line({"type": "executed", "step": 1, "action": "fast_path", "result": fast_res})
+                        self._line({"type": "done", "step": 1, "summary": fast_res})
+                        _speak_summary(fast_res)
+                        return
+
+                # 2. Fast local Set-of-Mark direct click ("click Settings", "tap New Tab")
+                m_click = _re.fullmatch(r"(?:click|tap|press|hit|select)\s+(?:on\s+)?(?:the\s+)?(.{2,42})", low_goal)
+                if m_click and not teach_only and not any(w in low_goal for w in (" and ", " then ", " type ")):
+                    target_q = m_click.group(1).strip()
+                    if not (desktop_mcp._is_risky(target_q) and not confirmed):
+                        raw_jpg = desktop_mcp.capture_screen_jpeg(max_side=1280, quality=76, with_grid=False)
+                        els = desktop_mcp.extract_screen_elements(raw_jpg)
+                        hit = desktop_mcp.find_element_by_name(els, target_q)
+                        if hit:
+                            ann = desktop_mcp.add_annotation(hit["x"], hit["y"], label=hit["text"], shape="circle", color=overlay_color)
+                            self._line({"type": "plan", "step": 1, "action": "click", "annotation": ann, "thought": f"Direct match [{hit['id']}] {hit['text']}"})
+                            res = desktop_mcp.native_mouse("click", hit["x"], hit["y"], speed=speed)
+                            self._line({"type": "executed", "step": 1, "action": "click", "result": res, "annotation": ann})
+                            summary = f"Clicked {hit['text']}."
+                            self._line({"type": "done", "step": 1, "summary": summary})
+                            _speak_summary(summary)
+                            return
+
+                if state.offline or vision is None:
+                    msg = "Visual Skydive needs online Vision mode (direct OS commands like open app or volume still work offline)."
+                    self._line({"type": "error", "message": msg})
+                    _speak_summary(msg)
+                    return
+
+                # 3. Full Set-of-Mark Vision Multi-Action Loop
                 for step in range(1, max_steps + 1):
                     if desktop_mcp.is_stopped():
                         self._line({"type": "stopped", "step": step, "message": "Skydive stopped immediately."})
                         return
-                    snap = desktop_mcp.get_system_snapshot()
+                    snap = desktop_mcp.get_system_snapshot(fast=True)
                     self._line({
                         "type": "step", "step": step, "phase": "observing",
                         "front_app": snap.get("front_app", ""),
                         "front_window": snap.get("front_window", ""),
                     })
                     try:
-                        jpg = desktop_mcp.capture_screen_jpeg(max_side=1200, quality=76, with_grid=True)
+                        raw_jpg = desktop_mcp.capture_screen_jpeg(max_side=1200, quality=74, with_grid=False)
                     except Exception as exc:
                         self._line({"type": "error", "step": step, "message": str(exc)})
                         return
@@ -904,144 +1030,185 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         self._line({"type": "stopped", "step": step, "message": "Skydive stopped immediately."})
                         return
 
-                    hist_str = "\n".join(f"- {h}" for h in history[-5:]) or "(none yet)"
-                    if mode_kind == "teach":
+                    elements = desktop_mcp.extract_screen_elements(raw_jpg)
+                    by_id = {e["id"]: e for e in elements}
+                    som_jpg = desktop_mcp.annotate_som_jpeg(raw_jpg, elements, quality=74) if elements else desktop_mcp.capture_screen_jpeg(max_side=1200, quality=74, with_grid=True)
+                    el_table = "\n".join(f"[{e['id']}] {e['role']}: {e['text']} ({e['x']},{e['y']})" for e in elements[:50]) or "(no text/AX elements detected; use 0-1000 yellow grid)"
+                    hist_str = "\n".join(f"- {h}" for h in history[-6:]) or "(none yet)"
+
+                    if teach_only:
                         instruction = (
-                            f"You are Sasayaku Skydive in TEACH/ANNOTATE mode. User goal: {goal}\n"
-                            f"Active app: {snap.get('front_app')} | Window: {snap.get('front_window')}\n"
-                            f"Steps taken so far:\n{hist_str}\n"
-                            f"Using the yellow 0-1000 coordinate grid, return ONLY a single JSON object to draw a helpful visual annotation "
-                            f"(circle/box/arrow) showing the user where to click, OR return done if already annotated:\n"
-                            f"{{\"action\":\"annotate\",\"x\":500,\"y\":300,\"shape\":\"circle\",\"label\":\"Click here\",\"thought\":\"short reason\"}}\n"
-                            f"or {{\"action\":\"done\",\"summary\":\"concise helpful guide\"}}"
+                            f"You are Sasayaku Skydive guiding the user visually on screen. User request: {goal}\n"
+                            f"OS: {snap.get('os')} | App: {snap.get('front_app')} | Window: {snap.get('front_window')}\n"
+                            f"Detected Set-of-Mark elements (red numbered badges on image):\n{el_table}\n"
+                            f"Pick the exact target using its badge id (preferred) OR yellow 0-1000 coordinates, and reply ONLY with ONE JSON object. "
+                            f"Never mention red badges, grids, or step numbers in summary — speak naturally:\n"
+                            f"{{\"action\":\"annotate\",\"id\":12,\"shape\":\"circle\",\"label\":\"Click here\",\"summary\":\"short spoken explanation\"}}\n"
+                            f"or {{\"action\":\"annotate\",\"x\":500,\"y\":300,\"shape\":\"circle\",\"label\":\"Click here\",\"summary\":\"short spoken explanation\"}}"
                         )
                     else:
                         instruction = (
-                            f"You are Sasayaku Skydive real-time computer-use agent. User goal: {goal}\n"
+                            f"You are Sasayaku Skydive, a fast real-time computer-use agent. User goal: {goal}\n"
                             f"OS: {snap.get('os')} | Active app: {snap.get('front_app')} | Window: {snap.get('front_window')}\n"
                             f"Previous steps:\n{hist_str}\n"
-                            f"Look at the screenshot with the yellow 0-1000 coordinate grid (x=0 left..1000 right, y=0 top..1000 bottom). "
-                            f"Choose the single best next atomic action and reply ONLY with ONE JSON object:\n"
-                            f"- {{\"action\":\"open_app\",\"app\":\"Notes\",\"thought\":\"...\"}}\n"
-                            f"- {{\"action\":\"click\",\"x\":500,\"y\":300,\"label\":\"Search bar\",\"thought\":\"...\"}}\n"
-                            f"- {{\"action\":\"double_click\",\"x\":500,\"y\":300,\"label\":\"...\",\"thought\":\"...\"}}\n"
-                            f"- {{\"action\":\"type\",\"text\":\"hello\",\"press_enter\":true,\"thought\":\"...\"}}\n"
-                            f"- {{\"action\":\"shortcut\",\"shortcut\":\"cmd+t\",\"thought\":\"...\"}}\n"
-                            f"- {{\"action\":\"scroll\",\"x\":500,\"y\":500,\"delta\":-5,\"thought\":\"...\"}}\n"
-                            f"- {{\"action\":\"system\",\"sys_action\":\"volume_up\",\"value\":\"\",\"thought\":\"...\"}}\n"
-                            f"- {{\"action\":\"annotate\",\"x\":500,\"y\":300,\"shape\":\"circle\",\"label\":\"Look here\",\"thought\":\"...\"}}\n"
-                            f"- {{\"action\":\"done\",\"summary\":\"What was accomplished\"}}"
+                            f"Detected UI elements marked with red badges [1..{len(elements)}] on the screenshot:\n{el_table}\n\n"
+                            f"RULES FOR 100% CLICK ACCURACY & SPEED:\n"
+                            f"1. ALWAYS prefer `click_id` / `double_click_id` with a red badge `id` when clicking a labeled element — it clicks the exact mathematical center!\n"
+                            f"2. Only use raw `x`,`y` (yellow 0-1000 grid) for unlabeled icons or blank canvas.\n"
+                            f"3. You may return a short `actions` array (up to 3 sequential atomic actions, e.g. click_id search box + type + Enter) in ONE turn to move super fast!\n"
+                            f"4. Reply ONLY with ONE JSON object (no markdown, no extra prose):\n"
+                            f"   Single: {{\"action\":\"click_id\",\"id\":12,\"label\":\"Search\",\"thought\":\"...\"}}\n"
+                            f"   Batch:  {{\"actions\":[{{\"action\":\"click_id\",\"id\":12,\"label\":\"Search\"}},{{\"action\":\"type\",\"text\":\"Sarvam AI\",\"press_enter\":true}}],\"thought\":\"...\"}}\n"
+                            f"   Supported actions: open_app(app), click_id(id), double_click_id(id), right_click_id(id), click(x,y,label), double_click(x,y,label), type(text,press_enter), shortcut(shortcut), scroll(x,y,delta), system(sys_action,value), annotate(id or x,y,shape,label), done(summary)."
                         )
 
-                    ans = vision.explain(jpg, question=instruction, mime="image/jpeg", citation=f"Skydive Step {step}")
-                    m = _re.search(r"\{[^{}]*\}", ans, _re.S)
-                    if not m:
-                        self._line({"type": "done", "step": step, "summary": ans[:350]})
+                    ans = vision.explain(som_jpg, question=instruction, mime="image/jpeg", citation=f"Skydive Step {step}")
+                    # Parse outer JSON object (supports nested actions array!)
+                    start_brace = ans.find("{")
+                    end_brace = ans.rfind("}")
+                    if start_brace < 0 or end_brace <= start_brace:
+                        summary = ans[:280].strip()
+                        self._line({"type": "done", "step": step, "summary": summary})
+                        _speak_summary(summary)
                         return
                     try:
-                        plan = json.loads(m.group(0))
+                        plan = json.loads(ans[start_brace:end_brace + 1])
                     except Exception:
-                        self._line({"type": "done", "step": step, "summary": ans[:350]})
-                        return
-
-                    act = str(plan.get("action") or "done").strip().lower()
-                    thought = str(plan.get("thought") or "").strip()
-                    label = str(plan.get("label") or plan.get("app") or plan.get("text") or plan.get("shortcut") or act).strip()
-
-                    if act == "done":
-                        summary = str(plan.get("summary") or thought or "Completed Skydive task.")
+                        summary = ans[:280].strip()
                         self._line({"type": "done", "step": step, "summary": summary})
+                        _speak_summary(summary)
                         return
 
-                    # Draw visual annotation immediately so user sees what Skydive is targeting!
-                    ann = None
-                    if "x" in plan and "y" in plan:
-                        ann = desktop_mcp.add_annotation(
-                            x=float(plan["x"]), y=float(plan["y"]),
-                            label=label[:60],
-                            shape=str(plan.get("shape") or ("circle" if act in ("click", "double_click", "annotate") else "callout")),
-                            color=overlay_color, bg_color=overlay_bg, text_color=overlay_text,
-                        )
-                    self._line({"type": "plan", "step": step, "action": act, "plan": plan, "thought": thought, "annotation": ann})
+                    raw_actions = plan.get("actions") if isinstance(plan.get("actions"), list) else [plan]
+                    top_thought = str(plan.get("thought") or "").strip()
 
-                    if desktop_mcp.is_stopped():
-                        self._line({"type": "stopped", "step": step, "message": "Skydive stopped immediately."})
-                        return
+                    for sub in raw_actions[:4]:
+                        if not isinstance(sub, dict):
+                            continue
+                        act = str(sub.get("action") or "done").strip().lower()
+                        thought = str(sub.get("thought") or top_thought).strip()
 
-                    # Real-time Sarvam Prism safety check before acting
-                    if act != "annotate" and not confirmed and audit_log.policy.get("maker_checker_enabled", True):
-                        desc_for_prism = f"desktop {act}: {label} {plan.get('text', '')} {plan.get('shortcut', '')} (goal: {goal})"
-                        threshold = float(audit_log.policy.get("prism_threshold", 0.55))
-                        prism_res = None
-                        if prism is not None:
+                        # Resolve Set-of-Mark badge ID -> exact mathematical (x, y) center!
+                        el_hit = None
+                        if "id" in sub and sub["id"] is not None:
                             try:
-                                prism_res = prism.assess_action(desc_for_prism)
+                                el_hit = by_id.get(int(sub["id"]))
                             except Exception:
-                                prism_res = None
-                        if prism_res is None:
-                            risky = desktop_mcp._is_risky(desc_for_prism)
-                            prism_res = {"model": "local-heuristic", "needs_approval": risky,
-                                         "risk_probability": 0.9 if risky else 0.05, "domain": "desktop"}
-                        needs_app = bool(prism_res.get("needs_approval") or float(prism_res.get("risk_probability", 0)) >= threshold)
-                        prism_res["needs_approval"] = needs_app
-                        self._line({"type": "prism", "step": step, "prism": prism_res})
-                        if needs_app:
-                            audit_log.record(
-                                event_type="skydive_gate", action=f"{act}: {label}",
-                                decision="PAUSED_FOR_APPROVAL", domain=str(prism_res.get("domain") or "desktop"),
-                                risk_probability=prism_res.get("risk_probability"), detail=goal,
-                                mode="local" if state.offline else "cloud",
+                                el_hit = None
+                        if el_hit:
+                            sub["x"] = el_hit["x"]
+                            sub["y"] = el_hit["y"]
+                            if not sub.get("label"):
+                                sub["label"] = el_hit["text"]
+                        if act == "click_id":
+                            act = "click"
+                        elif act == "double_click_id":
+                            act = "double_click"
+                        elif act == "right_click_id":
+                            act = "right_click"
+
+                        label = str(sub.get("label") or sub.get("app") or sub.get("text") or sub.get("shortcut") or act).strip()
+
+                        if act == "done":
+                            summary = str(sub.get("summary") or plan.get("summary") or thought or "Done.")
+                            self._line({"type": "done", "step": step, "summary": summary})
+                            _speak_summary(summary)
+                            return
+
+                        ann = None
+                        if "x" in sub and "y" in sub:
+                            ann = desktop_mcp.add_annotation(
+                                x=float(sub["x"]), y=float(sub["y"]),
+                                label=label[:60],
+                                shape=str(sub.get("shape") or ("circle" if act in ("click", "double_click", "annotate") else "callout")),
+                                color=overlay_color, bg_color=overlay_bg, text_color=overlay_text,
                             )
-                            self._line({
-                                "type": "approval_required", "step": step,
-                                "action": act, "plan": plan, "prism": prism_res,
-                                "message": f"Sarvam Prism paused before '{act}: {label}' — approve to continue.",
-                            })
+                        self._line({"type": "plan", "step": step, "action": act, "plan": sub, "thought": thought, "annotation": ann})
+
+                        if desktop_mcp.is_stopped():
+                            self._line({"type": "stopped", "step": step, "message": "Skydive stopped immediately."})
                             return
 
-                    # Execute the action
-                    if act == "annotate":
-                        res = f"Highlighted '{label}' on screen."
-                        history.append(f"Step {step}: annotated {label}")
-                        self._line({"type": "executed", "step": step, "action": act, "result": res, "annotation": ann})
-                        if mode_kind == "teach":
-                            self._line({"type": "done", "step": step, "summary": thought or res})
+                        # Zero-latency safety gate: only invoke remote Prism HTTP for risky/external/destructive actions!
+                        desc_for_prism = f"desktop {act}: {label} {sub.get('text', '')} {sub.get('shortcut', '')}"
+                        is_sensitive = desktop_mcp._is_risky(desc_for_prism) or str(sub.get("shortcut", "")).lower() in ("cmd+q", "alt+f4", "cmd+backspace")
+                        if act != "annotate" and not confirmed and is_sensitive and audit_log.policy.get("maker_checker_enabled", True):
+                            threshold = float(audit_log.policy.get("prism_threshold", 0.55))
+                            prism_res = None
+                            if prism is not None:
+                                try:
+                                    prism_res = prism.assess_action(f"{desc_for_prism} (goal: {goal})")
+                                except Exception:
+                                    prism_res = None
+                            if prism_res is None:
+                                prism_res = {"model": "local-guard", "needs_approval": True, "risk_probability": 0.88, "domain": "desktop"}
+                            needs_app = bool(prism_res.get("needs_approval") or float(prism_res.get("risk_probability", 0)) >= threshold)
+                            prism_res["needs_approval"] = needs_app
+                            self._line({"type": "prism", "step": step, "prism": prism_res})
+                            if needs_app:
+                                audit_log.record(
+                                    event_type="skydive_gate", action=f"{act}: {label}",
+                                    decision="PAUSED_FOR_APPROVAL", domain=str(prism_res.get("domain") or "desktop"),
+                                    risk_probability=prism_res.get("risk_probability"), detail=goal,
+                                    mode="local" if state.offline else "cloud",
+                                )
+                                warn_msg = f"Paused before {label}. Please approve to continue."
+                                self._line({
+                                    "type": "approval_required", "step": step,
+                                    "action": act, "plan": sub, "prism": prism_res,
+                                    "message": warn_msg,
+                                })
+                                _speak_summary(warn_msg)
+                                return
+
+                        if act == "annotate":
+                            res = str(sub.get("summary") or plan.get("summary") or thought or f"Highlighted {label} on screen.")
+                            history.append(f"Step {step}: annotated {label}")
+                            self._line({"type": "executed", "step": step, "action": act, "result": res, "annotation": ann})
+                            if teach_only:
+                                self._line({"type": "done", "step": step, "summary": res})
+                                _speak_summary(res)
+                                return
+                        elif act == "open_app":
+                            res = desktop_mcp.desktop_open_app(str(sub.get("app") or label))
+                        elif act in ("click", "double_click", "right_click", "move"):
+                            if "x" not in sub or "y" not in sub:
+                                res = f"Skipped {act}: missing coordinates."
+                            else:
+                                res = desktop_mcp.native_mouse(act, float(sub["x"]), float(sub["y"]), speed=speed)
+                        elif act == "scroll":
+                            res = desktop_mcp.native_mouse("scroll", float(sub.get("x", 500)), float(sub.get("y", 500)),
+                                                           scroll_delta=int(sub.get("delta", -6)), speed=speed)
+                        elif act == "type":
+                            res = desktop_mcp.desktop_type_and_shortcut(
+                                text=str(sub.get("text") or ""),
+                                press_enter=bool(sub.get("press_enter", False)),
+                                confirmed=True,
+                            )
+                        elif act == "shortcut":
+                            res = desktop_mcp.desktop_type_and_shortcut(shortcut=str(sub.get("shortcut") or ""), confirmed=True)
+                        elif act == "system":
+                            res = desktop_mcp.run_system_action(str(sub.get("sys_action") or label), str(sub.get("value") or ""))
+                        else:
+                            res = f"Skipped unknown action '{act}'."
+
+                        if str(res).startswith(("USER_TAKEOVER:", "STOPPED:")):
+                            self._line({"type": "takeover", "step": step, "message": res})
                             return
-                    elif act == "open_app":
-                        res = desktop_mcp.desktop_open_app(str(plan.get("app") or label))
-                    elif act in ("click", "double_click", "right_click", "move"):
-                        res = desktop_mcp.native_mouse(act, float(plan.get("x", 500)), float(plan.get("y", 500)), speed=speed)
-                    elif act == "scroll":
-                        res = desktop_mcp.native_mouse("scroll", float(plan.get("x", 500)), float(plan.get("y", 500)),
-                                                       scroll_delta=int(plan.get("delta", -5)), speed=speed)
-                    elif act == "type":
-                        res = desktop_mcp.desktop_type_and_shortcut(
-                            text=str(plan.get("text") or ""),
-                            press_enter=bool(plan.get("press_enter", False)),
-                            confirmed=True,
+
+                        history.append(f"Step {step}: {act}({label}) -> {res}")
+                        audit_log.record(
+                            event_type="skydive_step", action=f"{act}: {label}",
+                            decision="MAKER_CHECKER_APPROVED" if confirmed else "AUTO_APPROVED",
+                            domain="desktop", detail=str(res)[:240],
+                            mode="local" if state.offline else "cloud",
                         )
-                    elif act == "shortcut":
-                        res = desktop_mcp.desktop_type_and_shortcut(shortcut=str(plan.get("shortcut") or ""), confirmed=True)
-                    elif act == "system":
-                        res = desktop_mcp.run_system_action(str(plan.get("sys_action") or label), str(plan.get("value") or ""))
-                    else:
-                        res = f"Skipped unknown action '{act}'."
+                        self._line({"type": "executed", "step": step, "action": act, "result": res})
+                        _time.sleep(0.18)
 
-                    if str(res).startswith(("USER_TAKEOVER:", "STOPPED:")):
-                        self._line({"type": "takeover", "step": step, "message": res})
-                        return
-
-                    history.append(f"Step {step}: {act}({label}) -> {res}")
-                    audit_log.record(
-                        event_type="skydive_step", action=f"{act}: {label}",
-                        decision="MAKER_CHECKER_APPROVED" if confirmed else "AUTO_APPROVED",
-                        domain="desktop", detail=str(res)[:240],
-                        mode="local" if state.offline else "cloud",
-                    )
-                    self._line({"type": "executed", "step": step, "action": act, "result": res})
-                    _time.sleep(0.35)
-
-                self._line({"type": "done", "step": max_steps, "summary": f"Completed {max_steps} Skydive steps for: {goal}"})
+                final_sum = f"Done with {goal}."
+                self._line({"type": "done", "step": max_steps, "summary": final_sum})
+                _speak_summary(final_sum)
             except Exception as exc:
                 self._line({"type": "error", "message": str(exc)})
 

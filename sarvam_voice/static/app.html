@@ -188,20 +188,20 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .pill.is-done{border-color:var(--ok) !important;color:var(--ok) !important}
 @keyframes spin{to{transform:rotate(360deg)}}
 
-/* Claude-style Floating Hover Tooltips for Icon Buttons */
+/* Claude-style Floating Hover Tooltips for Icon Buttons (Zero Shadow Clipping) */
 [data-tip]{position:relative}
 [data-tip]::after{
   content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 9px);
-  transform:translateX(-50%) translateY(5px) scale(0.96);
+  transform:translate3d(-50%,5px,0) scale(0.96);
   padding:5px 11px;border-radius:10px;font-size:12px;font-weight:500;
   background:var(--tip-bg);color:var(--tip-ink);border:1px solid var(--border-strong);
-  white-space:nowrap;pointer-events:none;opacity:0;z-index:60;
-  box-shadow:0 10px 26px rgba(0,0,0,0.3);
+  white-space:nowrap;pointer-events:none;opacity:0;z-index:90;
+  box-shadow:0 6px 16px rgba(0,0,0,0.16);
   transition:opacity 200ms var(--ease) 65ms,transform 240ms var(--spring) 65ms;
 }
-[data-tip]:hover::after,[data-tip]:focus-visible::after{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}
-[data-tip-pos="bottom"]::after{bottom:auto;top:calc(100% + 9px);transform:translateX(-50%) translateY(-5px) scale(0.96)}
-[data-tip-pos="bottom"]:hover::after,[data-tip-pos="bottom"]:focus-visible::after{transform:translateX(-50%) translateY(0) scale(1)}
+[data-tip]:hover::after,[data-tip]:focus-visible::after{opacity:1;transform:translate3d(-50%,0,0) scale(1)}
+[data-tip-pos="bottom"]::after{bottom:auto;top:calc(100% + 9px);transform:translate3d(-50%,-5px,0) scale(0.96)}
+[data-tip-pos="bottom"]:hover::after,[data-tip-pos="bottom"]:focus-visible::after{transform:translate3d(-50%,0,0) scale(1)}
 
 /* Animated Text Morphing */
 .text-morph{
@@ -431,27 +431,51 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   font-size:12px;background:var(--surface);border:1px solid var(--border-strong);color:var(--ink);
 }
 
-/* Smoothly Expanding Speak Action Capsule */
+/* Smoothly Expanding Speak Action Capsule (Zero Clipped Tooltip Shadows!) */
 .dock-capsule{
   display:inline-flex;align-items:center;gap:6px;padding:6px;
   border-radius:var(--r-pill);background:var(--surface);border:1px solid var(--border-strong);
   box-shadow:var(--shadow);max-width:96vw;
-  transition:border-color 220ms var(--ease),box-shadow 220ms var(--ease);
+  transition:border-color 240ms var(--ease),box-shadow 240ms var(--ease);
 }
 .dock-capsule:hover{border-color:var(--border-hover)}
 .dock-extra{
   display:grid;grid-template-columns:0fr;opacity:0;overflow:hidden;
-  transition:grid-template-columns 320ms var(--ease),opacity 220ms var(--ease);
+  transition:grid-template-columns 360ms var(--ease),opacity 260ms var(--ease);
 }
 .dock-capsule.expanded .dock-extra{grid-template-columns:1fr;opacity:1}
 .dock-extra-inner{
   display:flex;align-items:center;gap:4px;overflow:hidden;min-width:0;padding-left:2px;
 }
-#expandDockBtn .ic{transition:transform 280ms var(--spring)}
+.dock-capsule.expanded.settled .dock-extra,
+.dock-capsule.expanded.settled .dock-extra-inner{overflow:visible}
+.dock-capsule:not(.expanded) .dock-extra [data-tip]::after{display:none}
+#expandDockBtn .ic{transition:transform 300ms var(--spring)}
 .dock-capsule.expanded #expandDockBtn .ic{transform:rotate(45deg)}
-#micBtn.is-listening{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+#micBtn.is-listening,#voiceSkyBtn.is-on,#skyToggleBtn.is-on{background:var(--accent);color:var(--accent-ink);border-color:transparent}
 #micBtn.is-speaking{background:var(--surface-2);color:var(--ink);border-color:var(--accent)}
 #ccBtn.is-on{background:var(--accent-soft);color:var(--accent);border-color:var(--border-hover)}
+
+/* Minimal ChatGPT-Skydive Stage */
+.sky-stage{
+  flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:16px;padding:12px 24px 28px;max-width:980px;width:100%;margin:0 auto;overflow-y:auto;
+}
+.sky-stage .screen-frame{
+  max-height:min(64dvh,560px);box-shadow:var(--shadow);
+  transition:border-color 300ms var(--ease),box-shadow 300ms var(--ease);
+}
+.sky-stage.is-live .screen-frame{
+  border-color:var(--accent);
+  box-shadow:0 0 0 2px var(--accent-soft),var(--shadow);
+}
+.sky-bar{
+  display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;
+}
+.sky-whisper{
+  display:inline-flex;align-items:center;gap:9px;min-height:24px;
+  font-size:13.5px;color:var(--ink-2);text-align:center;max-width:640px;
+}
 
 /* Minimal Floating Draggable Mini-Orb (kept clean on Terminal & other views) */
 .float-orb{
@@ -860,31 +884,32 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 
         <div class="attach-row" id="attachBar"></div>
 
-        <!-- Smoothly Expanding Speak Action Capsule -->
+        <!-- Smoothly Expanding Speak Action Capsule (Zero Clipped Shadows) -->
         <div class="dock-capsule" id="dockCapsule">
           <input type="file" id="unifiedFile" multiple style="display:none">
           <button type="button" class="pill pill-pri" id="micBtn">
             <svg class="ic ic-sm"><use href="#ic-mic"/></svg><span id="micLbl">Speak</span>
           </button>
 
+          <button type="button" class="pill pill-ghost" id="voiceSkyBtn">
+            <svg class="ic ic-sm"><use href="#ic-desktop"/></svg><span id="voiceSkyLbl">Skydive</span>
+          </button>
+
           <button type="button" class="pill pill-ghost pill-icon" id="ccBtn" data-tip="Live Captions" aria-label="Toggle live captions">
             <svg class="ic"><use href="#ic-cc"/></svg>
           </button>
 
-          <button type="button" class="pill pill-ghost pill-icon" id="expandDockBtn" data-tip="Tools" aria-label="Expand tools">
+          <button type="button" class="pill pill-ghost pill-icon" id="expandDockBtn" data-tip="More" aria-label="Expand tools">
             <svg class="ic"><use href="#ic-plus"/></svg>
           </button>
 
           <div class="dock-extra">
             <div class="dock-extra-inner">
-              <button type="button" class="pill pill-ghost pill-sm" id="uploadBtn" data-tip="Attach PDF or Image">
+              <button type="button" class="pill pill-ghost pill-sm" id="uploadBtn">
                 <svg class="ic ic-sm"><use href="#ic-clip"/></svg><span>Attach</span>
               </button>
-              <button type="button" class="pill pill-ghost pill-sm" id="scanBillBtn" data-tip="Scan Invoice / Bill">
+              <button type="button" class="pill pill-ghost pill-sm" id="scanBillBtn">
                 <svg class="ic ic-sm"><use href="#ic-scan"/></svg><span>Scan</span>
-              </button>
-              <button type="button" class="pill pill-ghost pill-sm" data-jump="skydive" data-tip="Control Desktop">
-                <svg class="ic ic-sm"><use href="#ic-desktop"/></svg><span>Skydive</span>
               </button>
               <button type="button" class="pill pill-ghost pill-icon pill-sm" id="tourOrbBtn" data-tip="Preview States" aria-label="Preview orb states">
                 <svg class="ic ic-sm"><use href="#ic-activity"/></svg>
@@ -909,91 +934,35 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
       </div>
     </section>
 
-    <!-- VIEW 2: SIMPLIFIED SKYDIVE DESKTOP (Clean, Minimal, Mobile-Friendly) -->
+    <!-- VIEW 2: MINIMAL ONE-BUTTON VOICE SKYDIVE (Just like ChatGPT Skydive!) -->
     <section class="view" id="view-skydive">
-      <div class="page-wrap">
-        <div class="card">
-          <div class="card-head">
-            <div>
-              <div class="card-title">Skydive Desktop</div>
-              <div class="sub-text" id="skySubtitle">Live screen view · click to act, point, or draw</div>
-            </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button type="button" class="pill pill-sm" id="skyLiveToggle">Live</button>
-              <button type="button" class="pill pill-sm" id="skySnapBtn" data-tip="Refresh screen"><svg class="ic ic-sm"><use href="#ic-refresh"/></svg></button>
-              <button type="button" class="pill pill-sm" id="skyClearAnnBtn" data-tip="Clear overlay"><svg class="ic ic-sm"><use href="#ic-x"/></svg></button>
-            </div>
+      <div class="sky-stage" id="skyStage">
+        <div class="screen-frame" id="screenFrame">
+          <img id="skyScreenImg" alt="Live desktop view">
+          <svg class="sky-svg" id="skySvg" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
+          <div class="clicky-ptr" id="clickyBuddy">
+            <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 3l16 8.5-7 2.2-2.8 7.3z" fill="var(--accent)" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+            <span class="clicky-lbl" id="clickyTag">Skydive</span>
           </div>
-
-          <div class="screen-frame" id="screenFrame">
-            <img id="skyScreenImg" alt="Live desktop view">
-            <svg class="sky-svg" id="skySvg" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
-            <canvas class="sky-draw" id="skyDrawCanvas" width="1280" height="800"></canvas>
-            <div class="clicky-ptr" id="clickyBuddy">
-              <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 3l16 8.5-7 2.2-2.8 7.3z" fill="var(--accent)" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/></svg>
-              <span class="clicky-lbl" id="clickyTag">Point</span>
-            </div>
-            <div class="screen-ph" id="skyPlaceholder">
-              <div id="skyErrDetail" style="max-width:340px">Grant Screen Recording permission on macOS to stream your desktop. App controls still work below.</div>
-              <button type="button" class="pill pill-pri pill-sm" id="skyRetryBtn">Retry</button>
-            </div>
-          </div>
-
-          <!-- Simple 1-Line Action Bar -->
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <div class="seg" role="group" aria-label="Skydive mode">
-              <button type="button" class="active" data-skymode="act">Act</button>
-              <button type="button" data-skymode="teach">Teach</button>
-            </div>
-            <input type="text" class="field" id="skyGoalInput" placeholder="Tell Skydive what to do on your screen…">
-            <button type="button" class="pill pill-pri" id="skyRunBtn">Run</button>
+          <div class="screen-ph" id="skyPlaceholder">
+            <div id="skyErrDetail" style="max-width:340px">Grant Screen Recording permission to stream your desktop.</div>
+            <button type="button" class="pill pill-pri pill-sm" id="skyRetryBtn">Retry</button>
           </div>
         </div>
 
-        <!-- Smooth Collapsible Secondary Controls (keeps mobile clean & uncluttered!) -->
-        <div class="disclosure" id="skyControlsCard">
-          <button type="button" class="disc-btn" id="skyControlsToggle" aria-expanded="false">
-            <span>Pointer, Speed &amp; Quick Controls</span>
-            <svg class="ic ic-sm"><use href="#ic-chevron"/></svg>
+        <div class="sky-whisper">
+          <span class="pulse-dot" id="skyPulseDot"></span>
+          <span id="skySubtitle" class="text-morph">Turn on Skydive and speak naturally — it sees, draws, and clicks in real time.</span>
+        </div>
+
+        <!-- ONE Single Minimal Capsule Button (Turn on Skydive <-> Stop Skydive) -->
+        <div class="sky-bar">
+          <button type="button" class="pill pill-pri" id="skyToggleBtn" style="height:42px;padding:0 22px;font-size:14px">
+            <svg class="ic ic-sm"><use href="#ic-desktop"/></svg><span id="skyToggleLbl" class="text-morph">Turn on Skydive</span>
           </button>
-          <div class="disc-grid">
-            <div class="disc-inner">
-              <div class="disc-body">
-                <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between">
-                  <div style="display:flex;align-items:center;gap:8px">
-                    <span class="sub-text">Canvas</span>
-                    <div class="seg" id="clickModeGroup">
-                      <button type="button" class="active" data-clickmode="click">Click</button>
-                      <button type="button" data-clickmode="annotate">Point</button>
-                      <button type="button" data-clickmode="draw">Draw</button>
-                    </div>
-                  </div>
-                  <div style="display:flex;align-items:center;gap:8px">
-                    <span class="sub-text">Speed</span>
-                    <div class="seg" id="speedGroup">
-                      <button type="button" data-speed="slow">Slow</button>
-                      <button type="button" class="active" data-speed="normal">Normal</button>
-                      <button type="button" data-speed="fast">Fast</button>
-                    </div>
-                  </div>
-                </div>
-                <div class="ctrl-grid">
-                  <button type="button" class="pill pill-sm" data-desk="system:volume_up">Volume +</button>
-                  <button type="button" class="pill pill-sm" data-desk="system:volume_down">Volume −</button>
-                  <button type="button" class="pill pill-sm" data-desk="system:mute">Mute</button>
-                  <button type="button" class="pill pill-sm" data-desk="system:play_pause">Media</button>
-                  <button type="button" class="pill pill-sm" data-desk="open_app:Notes">Notes</button>
-                  <button type="button" class="pill pill-sm" data-desk="open_app:Chrome">Chrome</button>
-                  <button type="button" class="pill pill-sm" data-desk="open_app:Calculator">Calculator</button>
-                  <button type="button" class="pill pill-sm" id="skyReadUiBtn">Read UI</button>
-                  <button type="button" class="pill pill-sm pill-danger" id="skyStopBtn">Stop</button>
-                </div>
-                <div class="sky-log" id="skyFeed">
-                  <div class="sky-row">Move your mouse anytime to take over, or press Esc twice to stop.</div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <button type="button" class="pill pill-ghost pill-icon" id="skyClearAnnBtn" data-tip="Clear drawings" aria-label="Clear drawings" style="display:none">
+            <svg class="ic ic-sm"><use href="#ic-x"/></svg>
+          </button>
         </div>
       </div>
     </section>
@@ -1097,6 +1066,14 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
       <div class="set-row">
         <div class="set-row-lbl"><strong>Live Captions</strong><span>Show spoken words and replies beneath the orb</span></div>
         <label class="sw"><input type="checkbox" id="setCaptionsToggle"><span class="sw-track"><span class="sw-knob"></span></span></label>
+      </div>
+      <div class="set-row">
+        <div class="set-row-lbl"><strong>Skydive Cursor Speed</strong><span>How fast Skydive glides across your screen</span></div>
+        <div class="seg" id="speedGroup">
+          <button type="button" data-speed="slow">Slow</button>
+          <button type="button" data-speed="normal">Normal</button>
+          <button type="button" class="active" data-speed="fast">Fast</button>
+        </div>
       </div>
       <div class="set-row">
         <div class="set-row-lbl"><strong>Session Budget</strong><span id="setBudgetLbl" class="text-morph">0 / 750 INR</span></div>
@@ -1258,9 +1235,8 @@ const state = {
   liveSR: null,
   turnAbort: null,
   busyTurn: false,
-  skyMode: 'act',
-  skySpeed: 'normal',
-  clickMode: 'click',
+  skydiveActive: false,
+  skySpeed: 'fast',
   skyLiveTimer: null,
   annotations: [],
   pendingPrismCb: null,
@@ -1435,11 +1411,18 @@ $('#ccBtn').onclick = () => { state.captions = !state.captions; syncCaptionsUI()
 $('#setCaptionsToggle').onchange = (e) => { state.captions = e.target.checked; syncCaptionsUI(); };
 syncCaptionsUI();
 
-$('#expandDockBtn').onclick = () => { $('#dockCapsule').classList.toggle('expanded'); };
-$('#skyControlsToggle').onclick = () => {
-  const open = $('#skyControlsCard').classList.toggle('open');
-  $('#skyControlsToggle').setAttribute('aria-expanded', open ? 'true' : 'false');
-  if (open) setTimeout(syncAllSegs, 320);
+let dockSettleTimer = null;
+$('#expandDockBtn').onclick = () => {
+  const cap = $('#dockCapsule');
+  clearTimeout(dockSettleTimer);
+  const opening = !cap.classList.contains('expanded');
+  if (opening) {
+    cap.classList.add('expanded');
+    dockSettleTimer = setTimeout(() => cap.classList.add('settled'), 360);
+  } else {
+    cap.classList.remove('settled');
+    cap.classList.remove('expanded');
+  }
 };
 
 /* ---------- View Switching (Two-Frame GPU Transition — Silky on iOS Safari & Desktop) ---------- */
@@ -2154,6 +2137,10 @@ async function runTextInstruction(text) {
 }
 
 async function sendVoiceTurn(wavBlob) {
+  if (state.skydiveActive) {
+    await runSkydiveStream({method:'POST', headers:{...H,'Content-Type':'audio/wav'}, body:wavBlob});
+    return;
+  }
   await streamTurn({method:'POST', headers:buildCustomHeaders({...H,'Content-Type':'audio/wav'}), body:wavBlob}, null);
 }
 
@@ -2248,12 +2235,7 @@ $$('#taskTabSeg button').forEach(b => b.onclick = () => {
   $('#draftsList').style.display = b.dataset.ttab === 'drafts' ? 'flex' : 'none';
 });
 
-/* ---------- Skydive Desktop + Clicky ---------- */
-function logSky(text) {
-  const el = document.createElement('div'); el.className = 'sky-row'; el.textContent = text;
-  const f = $('#skyFeed'); f.prepend(el);
-  while (f.children.length > 25) f.lastChild.remove();
-}
+/* ---------- Minimal One-Button Voice Skydive + Clicky Overlay ---------- */
 function renderAnnotations() {
   const svg = $('#skySvg'); svg.innerHTML = '';
   for (const a of state.annotations) {
@@ -2262,35 +2244,23 @@ function renderAnnotations() {
     g.innerHTML = `<circle cx="${x}" cy="${y}" r="${r}" class="ring-pulse" style="stroke:${col}"/><circle cx="${x}" cy="${y}" r="${Math.max(16,r*0.7)}" fill="none" stroke="${col}" stroke-width="4"/><circle cx="${x}" cy="${y}" r="5" fill="${col}"/>`;
     svg.appendChild(g);
   }
+  $('#skyClearAnnBtn').style.display = state.annotations.length ? 'inline-flex' : 'none';
 }
-function flyClickyTo(xNorm, yNorm, label='Point') {
+function flyClickyTo(xNorm, yNorm, label='Skydive') {
   const b = $('#clickyBuddy');
   b.style.left = (xNorm / 10) + '%'; b.style.top = (yNorm / 10) + '%';
-  $('#clickyTag').textContent = label.slice(0, 22);
+  $('#clickyTag').textContent = label.slice(0, 26);
   b.classList.add('show');
 }
-(() => {
-  const dc = $('#skyDrawCanvas'), dctx = dc.getContext('2d');
-  let drawing = false, lx = 0, ly = 0;
-  const pt = (e) => { const r = dc.getBoundingClientRect(); return [(e.clientX-r.left)/r.width*dc.width, (e.clientY-r.top)/r.height*dc.height]; };
-  dc.addEventListener('pointerdown', (e) => { if (state.clickMode !== 'draw') return; drawing = true; dc.setPointerCapture(e.pointerId); [lx, ly] = pt(e); });
-  dc.addEventListener('pointermove', (e) => {
-    if (!drawing) return;
-    const [x, y] = pt(e);
-    dctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#e84b2c';
-    dctx.lineWidth = 5; dctx.lineCap = 'round'; dctx.lineJoin = 'round';
-    dctx.beginPath(); dctx.moveTo(lx, ly); dctx.lineTo(x, y); dctx.stroke();
-    lx = x; ly = y;
-  });
-  dc.addEventListener('pointerup', () => { if (!drawing) return; drawing = false; logSky('Drew freehand annotation on screen.'); });
-})();
-
 async function loadAnnotations() { try { const r = await fetch('/api/desktop/annotations', {headers:H}); if (r.ok) { state.annotations = (await r.json()).annotations || []; renderAnnotations(); } } catch {} }
 async function loadDesktopStatus() {
   try {
     const r = await fetch('/api/desktop/status', {headers:H}); if (!r.ok) return;
     const d = await r.json();
-    $('#skySubtitle').textContent = `${d.front_app || d.os || 'Desktop'} · CPU ${d.cpu_percent ?? '—'}% · RAM ${d.ram_percent ?? '—'}%`;
+    if (!state.busyTurn) {
+      const app = d.front_app || d.os || 'Desktop';
+      morphText($('#skySubtitle'), state.skydiveActive ? `Seeing ${app} · Listening — just speak` : `${app} · Turn on Skydive and speak any command`);
+    }
     if (d.annotations) { state.annotations = d.annotations; renderAnnotations(); }
   } catch {}
 }
@@ -2303,50 +2273,85 @@ function refreshScreen() {
     img.src = img.dataset.u = u; img.classList.add('loaded'); ph.classList.remove('show');
   }).catch(() => ph.classList.add('show'));
 }
-$('#skySnapBtn').onclick = $('#skyRetryBtn').onclick = () => { refreshScreen(); loadDesktopStatus(); };
-$('#skyLiveToggle').onclick = () => {
-  if (state.skyLiveTimer) { clearInterval(state.skyLiveTimer); state.skyLiveTimer = null; $('#skyLiveToggle').classList.remove('pill-accent'); }
-  else { refreshScreen(); state.skyLiveTimer = setInterval(() => { if (state.view === 'skydive') { refreshScreen(); loadAnnotations(); } }, 900); $('#skyLiveToggle').classList.add('pill-accent'); }
-};
+$('#skyRetryBtn').onclick = () => { refreshScreen(); loadDesktopStatus(); };
 $('#skyClearAnnBtn').onclick = async () => {
   await fetch('/api/desktop/annotations/clear', {method:'POST', headers:H});
   state.annotations = []; renderAnnotations();
-  const dc = $('#skyDrawCanvas'); dc.getContext('2d').clearRect(0, 0, dc.width, dc.height);
   $('#clickyBuddy').classList.remove('show');
 };
-$$('[data-skymode]').forEach(b => b.onclick = () => { state.skyMode = b.dataset.skymode; $$('[data-skymode]').forEach(x => x.classList.toggle('active', x === b)); syncSegThumb(b.parentElement); });
-$$('[data-clickmode]').forEach(b => b.onclick = () => {
-  state.clickMode = b.dataset.clickmode;
-  $$('[data-clickmode]').forEach(x => x.classList.toggle('active', x === b));
-  syncSegThumb(b.parentElement);
-  $('#skyDrawCanvas').classList.toggle('active', state.clickMode === 'draw');
-});
 $$('#speedGroup button').forEach(b => b.onclick = async () => {
   state.skySpeed = b.dataset.speed;
   $$('#speedGroup button').forEach(x => x.classList.toggle('active', x === b));
   syncSegThumb($('#speedGroup'));
   await fetch('/api/desktop/speed', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({speed:state.skySpeed})});
-  toast(`Mouse speed: ${state.skySpeed}`);
+  toast(`Skydive speed: ${state.skySpeed}`);
 });
+
+// Direct click on live screen preview clicks the exact normalized coordinate natively
 $('#screenFrame').addEventListener('click', async (e) => {
-  if (e.target.closest('button') || state.clickMode === 'draw') return;
+  if (e.target.closest('button')) return;
   const r = $('#screenFrame').getBoundingClientRect();
   const x = Math.round(((e.clientX - r.left) / r.width) * 1000);
   const y = Math.round(((e.clientY - r.top) / r.height) * 1000);
-  flyClickyTo(x, y, state.clickMode === 'annotate' ? `${x}, ${y}` : 'Click');
-  await fetch('/api/desktop/annotations', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({x, y, label:'Target', shape:'circle'})});
+  flyClickyTo(x, y, 'Click');
+  await fetch('/api/desktop/annotations', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({x, y, label:'Click', shape:'circle'})});
   loadAnnotations();
-  if (state.clickMode === 'annotate') { logSky(`Pointed at (${x}, ${y})`); return; }
-  await runDesktopAction({kind:'mouse', action:'click', coords:{x, y}, value:`screen (${x},${y})`});
-  setTimeout(refreshScreen, 350);
+  await fetch('/api/desktop/action', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({kind:'mouse', action:'click', coords:{x, y}, value:`screen (${x},${y})`})});
+  setTimeout(refreshScreen, 260);
 });
 
-async function stopSkydive() {
-  await fetch('/api/desktop/stop', {method:'POST', headers:H});
-  $('#globalStopBtn').style.display = 'none';
-  setOrbState('idle'); toast('Skydive stopped'); logSky('Stopped by user.');
+function syncSkydiveUI() {
+  const on = state.skydiveActive;
+  $('#skyStage').classList.toggle('is-live', on);
+  $('#skyToggleBtn').classList.toggle('is-on', on);
+  $('#voiceSkyBtn').classList.toggle('is-on', on);
+  $('#skyPulseDot').classList.toggle('active', on);
+  morphText($('#skyToggleLbl'), on ? 'Listening · Stop Skydive' : 'Turn on Skydive');
+  morphText($('#voiceSkyLbl'), on ? 'Skydive On' : 'Skydive');
+  $('#globalStopBtn').style.display = on ? 'inline-flex' : 'none';
 }
-$('#skyStopBtn').onclick = $('#globalStopBtn').onclick = stopSkydive;
+
+async function setSkydiveActive(on, switchToView=false) {
+  unlockAudio();
+  state.skydiveActive = Boolean(on);
+  if (state.skydiveActive) {
+    if (switchToView) switchView('skydive');
+    refreshScreen(); loadDesktopStatus();
+    if (!state.skyLiveTimer) {
+      state.skyLiveTimer = setInterval(() => {
+        if (state.skydiveActive && state.view === 'skydive') { refreshScreen(); loadAnnotations(); }
+      }, 1100);
+    }
+    const d = ensureDuplex();
+    if (d && !d.isActive()) {
+      const ok = await d.start();
+      if (ok) { setOrbState('listen', 'Skydive Listening'); startLiveInterimSR(); }
+    } else if (d) {
+      d.ensureRunning?.();
+      setOrbState('listen', 'Skydive Listening');
+    }
+    toast('Skydive live · speak any desktop command');
+  } else {
+    if (state.skyLiveTimer) { clearInterval(state.skyLiveTimer); state.skyLiveTimer = null; }
+    await fetch('/api/desktop/stop', {method:'POST', headers:H}).catch(()=>{});
+    abortActiveTurn();
+    if (state.duplex && state.duplex.isActive()) {
+      state.duplex.stop(); stopLiveInterimSR();
+    }
+    setOrbState('idle');
+    morphText($('#skySubtitle'), 'Turn on Skydive and speak naturally — it sees, draws, and clicks in real time.');
+  }
+  syncSkydiveUI();
+}
+
+$('#skyToggleBtn').onclick = () => setSkydiveActive(!state.skydiveActive, false);
+$('#voiceSkyBtn').onclick = () => setSkydiveActive(!state.skydiveActive, !state.skydiveActive);
+
+async function stopSkydive() {
+  await setSkydiveActive(false, false);
+  toast('Skydive stopped');
+}
+$('#globalStopBtn').onclick = stopSkydive;
 
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(''); return; }
@@ -2364,16 +2369,17 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-async function runSkydiveGoal(goal, confirmed=false) {
-  const g = (goal || $('#skyGoalInput').value || '').trim(); if (!g) return;
-  $('#globalStopBtn').style.display = 'inline-flex';
-  btnFlash($('#skyRunBtn'), 'loading'); setOrbState('tool', 'Acting on screen');
-  logSky(`Starting: ${g}`);
+async function runSkydiveStream(fetchOpts, goalForApproval=null) {
+  if (state.turnAbort) abortActiveTurn();
+  const ac = new AbortController();
+  state.turnAbort = ac;
+  state.busyTurn = true;
+  setOrbState('tool', 'Seeing screen');
+  morphText($('#skySubtitle'), 'Listening & seeing your screen…');
+  let heardGoal = goalForApproval || '';
+  let gotAudio = false;
   try {
-    const resp = await fetch('/api/desktop/skydive', {
-      method:'POST', headers:{...H,'Content-Type':'application/json'},
-      body:JSON.stringify({goal:g, mode:state.skyMode, speed:state.skySpeed, confirmed, max_steps:5}),
-    });
+    const resp = await fetch('/api/desktop/skydive', {...fetchOpts, signal: ac.signal});
     if (!resp.ok) throw new Error((await resp.json().catch(()=>({}))).message || 'Skydive failed');
     const reader = resp.body.getReader(), dec = new TextDecoder();
     let buf = '';
@@ -2384,35 +2390,76 @@ async function runSkydiveGoal(goal, confirmed=false) {
       while ((idx = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, idx).trim(); buf = buf.slice(idx + 1);
         if (!line) continue;
-        const ev = JSON.parse(line);
-        if (ev.type === 'plan' && ev.annotation) { state.annotations.push(ev.annotation); renderAnnotations(); flyClickyTo(ev.annotation.x, ev.annotation.y, ev.annotation.label || ev.action); }
-        if (ev.type === 'approval_required') { logSky(ev.message); openPrismApproval(ev.prism, ev.message, () => runSkydiveGoal(g, true)); }
-        else if (ev.type === 'executed') { logSky(ev.result); refreshScreen(); }
-        else if (ev.type === 'done') { logSky(ev.summary); toast(ev.summary); }
-        else if (ev.type === 'error' || ev.type === 'stopped' || ev.type === 'takeover') logSky(ev.message);
+        let ev; try { ev = JSON.parse(line); } catch { continue; }
+        if (ev.type === 'heard' && ev.text) {
+          heardGoal = ev.text;
+          $('#capUser').classList.remove('interim');
+          morphText($('#capUser'), ev.text);
+          morphText($('#skySubtitle'), `Heard: "${ev.text}"`);
+          pushTranscript('user', ev.text);
+        } else if (ev.type === 'silence') {
+          morphText($('#skySubtitle'), 'Listening — just speak');
+        } else if (ev.type === 'step') {
+          morphText($('#skySubtitle'), `Seeing ${ev.front_app || 'screen'}…`);
+        } else if (ev.type === 'plan') {
+          if (ev.annotation) {
+            state.annotations.push(ev.annotation);
+            renderAnnotations();
+            flyClickyTo(ev.annotation.x, ev.annotation.y, ev.annotation.label || ev.action);
+          }
+          morphText($('#skySubtitle'), ev.thought || `Acting: ${ev.action}`);
+        } else if (ev.type === 'approval_required') {
+          morphText($('#skySubtitle'), ev.message);
+          openPrismApproval(ev.prism, ev.message, () => runSkydiveGoal(heardGoal, true));
+        } else if (ev.type === 'executed') {
+          morphText($('#skySubtitle'), ev.result);
+          refreshScreen();
+        } else if (ev.type === 'done') {
+          const sum = cleanCaptionText(ev.summary || 'Done.');
+          morphText($('#skySubtitle'), sum);
+          morphText($('#capAi'), sum);
+          pushTranscript('assistant', sum);
+          pushRecent(heardGoal || 'Skydive', sum);
+          refreshScreen();
+        } else if (ev.type === 'audio' && ev.wav) {
+          gotAudio = true;
+          enqueueWav(ev.wav);
+        } else if (ev.type === 'audio_local' && ev.text && window.speechSynthesis) {
+          gotAudio = true;
+          const u = new SpeechSynthesisUtterance(ev.text);
+          u.lang = ev.language || 'en-IN';
+          setOrbState('speak');
+          u.onend = () => setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
+          window.speechSynthesis.speak(u);
+        } else if (ev.type === 'error' || ev.type === 'stopped' || ev.type === 'takeover') {
+          morphText($('#skySubtitle'), ev.message || 'Paused');
+          toast(ev.message || 'Skydive paused');
+        }
       }
     }
-    btnFlash($('#skyRunBtn'), 'done');
-  } catch (err) { toast(err.message); }
-  finally { $('#globalStopBtn').style.display = 'none'; setOrbState('idle'); loadDesktopStatus(); }
+    if (!gotAudio && state.turnAbort === ac) {
+      setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
+    }
+  } catch (err) {
+    if (err.name === 'AbortError') return;
+    toast(err.message || 'Skydive failed');
+  } finally {
+    if (state.turnAbort === ac) {
+      state.turnAbort = null;
+      state.busyTurn = false;
+    }
+    loadStatus(); loadDesktopStatus();
+  }
 }
-$('#skyRunBtn').onclick = () => runSkydiveGoal();
-$('#skyGoalInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) runSkydiveGoal(); });
 
-async function runDesktopAction(payload, btn=null) {
-  if (btn) btnFlash(btn, 'loading');
-  try {
-    const r = await fetch('/api/desktop/action', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify(payload)});
-    const d = await r.json();
-    if (d.approval_required) { openPrismApproval(d.prism, d.message, () => runDesktopAction({...payload, confirmed:true}, btn)); return; }
-    if (!r.ok) throw new Error(d.message || 'Action failed');
-    if (btn) btnFlash(btn, 'done');
-    logSky(`${payload.action}: ${d.result || 'Done'}`);
-    loadDesktopStatus();
-  } catch (err) { toast(err.message); }
+async function runSkydiveGoal(goal, confirmed=false) {
+  const g = (goal || '').trim(); if (!g) return;
+  await runSkydiveStream({
+    method:'POST',
+    headers:{...H,'Content-Type':'application/json'},
+    body:JSON.stringify({goal:g, speed:state.skySpeed, confirmed, speak:true, max_steps:6}),
+  }, g);
 }
-$$('[data-desk]').forEach(b => b.onclick = () => { const [kind, action] = b.dataset.desk.split(':'); runDesktopAction({kind, action}, b); });
-$('#skyReadUiBtn').onclick = () => runDesktopAction({kind:'read_ui', action:'read_ui'}, $('#skyReadUiBtn'));
 
 /* ---------- Claude-Style Settings Modal & Dialogs ---------- */
 const setDlg = $('#settingsDialog');
