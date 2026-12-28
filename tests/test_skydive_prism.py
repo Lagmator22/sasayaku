@@ -536,6 +536,32 @@ def test_native_language_mirroring_budget_850_and_public_sandbox(tmp_path, monke
         srv.shutdown()
 
 
+def test_safe_demo_skydive_sandbox_rules(monkeypatch):
+    monkeypatch.setenv("DESKTOP_CONTROL", "1")
+    monkeypatch.setenv("DESKTOP_SAFE_DEMO", "1")
+    assert desktop_mcp._safe_demo() is True
+
+    # Safe URL validator allows public web, blocks file/internal/SSRF
+    assert desktop_mcp._safe_demo_url_ok("https://www.google.com/search?q=sarvam")[0] is True
+    assert desktop_mcp._safe_demo_url_ok("https://en.wikipedia.org/wiki/Quantum_computing")[0] is True
+    for bad_u in ("file:///etc/passwd", "chrome://settings", "http://127.0.0.1:8792", "http://localhost:3000", "http://192.168.1.1"):
+        ok, _ = desktop_mcp._safe_demo_url_ok(bad_u)
+        assert ok is False, f"Should have blocked URL: {bad_u}"
+
+    # Blocks dangerous apps, shortcuts, system mutations, host files, and taskbar clicks
+    assert "Safe Demo" in desktop_mcp.desktop_open_app("powershell")
+    assert "Safe Demo" in desktop_mcp.desktop_open_app("cmd")
+    assert "Safe Demo" in desktop_mcp.desktop_open_app("settings")
+    assert "Safe Demo" in desktop_mcp.desktop_open_app("explorer")
+    assert "Safe Demo" in desktop_mcp.desktop_type_and_shortcut(shortcut="alt+f4", confirmed=True)
+    assert "Safe Demo" in desktop_mcp.desktop_type_and_shortcut(shortcut="win+r", confirmed=True)
+    assert "Safe Demo" in desktop_mcp.run_system_action("dark_mode_on")
+    assert "Safe Demo" in desktop_mcp.desktop_files_notes("find_files", query="env")
+    assert "Safe Demo" in desktop_mcp.native_mouse("click", 500, 980)
+    assert "Safe Demo" in desktop_mcp.window_manage("minimize")
+
+
+
 
 
 

@@ -328,9 +328,13 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .hist-menu.open .hist-menu-item:nth-child(1){transition-delay:35ms}
 .hist-menu.open .hist-menu-item:nth-child(2){transition-delay:65ms}
 .hist-menu.open .hist-menu-item:nth-child(3){transition-delay:95ms}
+.hist-menu.open .hist-menu-item:nth-child(5){transition-delay:125ms}
+.hist-menu-sep{height:1px;background:var(--border);margin:4px 6px}
 .hist-menu-item:hover{background:var(--surface-hover);color:var(--ink);transform:translateX(2px)}
 .hist-menu-item:active{transform:scale(0.95);transition-delay:0ms}
 .hist-menu-item.is-done{color:var(--ok);background:var(--surface-2)}
+.hist-menu-item.danger{color:var(--muted)}
+.hist-menu-item.danger:hover{background:rgba(244,63,94,0.12);color:#f43f5e}
 @media (hover:none){
   .hist-dots{opacity:0.85;width:30px;height:30px}
 }
@@ -436,7 +440,10 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   width:min(370px,74vw);height:min(370px,74vw);position:relative;cursor:pointer;
   display:grid;place-items:center;flex-shrink:0;
   transition:transform 280ms var(--spring);
+  outline:none;
 }
+.orb-box:focus,.orb-box:focus-visible{outline:none !important;box-shadow:none !important}
+.orb-box:focus-visible{filter:drop-shadow(0 0 18px var(--accent-glow))}
 .orb-box:hover{transform:scale(1.02)}
 .orb-box:active{transform:scale(0.97)}
 #orbMain{width:100%;height:100%;display:block}
@@ -1362,7 +1369,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   </div>
 </dialog>
 
-<!-- Minimal 3-Button History Chat Menu (Pin · Rename · Copy .md) -->
+<!-- Minimal History Chat Menu (Pin · Rename · Copy .md · Delete) -->
 <div class="hist-menu" id="histMenu" role="menu" aria-label="Chat actions">
   <button type="button" class="hist-menu-item" id="histPinBtn" role="menuitem">
     <svg class="ic ic-sm"><use href="#ic-pin"/></svg><span id="histPinLbl">Pin</span>
@@ -1372,6 +1379,10 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   </button>
   <button type="button" class="hist-menu-item" id="histCopyBtn" role="menuitem">
     <svg class="ic ic-sm" id="histCopyIc"><use href="#ic-copy"/></svg><span id="histCopyLbl">Copy .md</span>
+  </button>
+  <div class="hist-menu-sep" role="separator"></div>
+  <button type="button" class="hist-menu-item danger" id="histDeleteBtn" role="menuitem">
+    <svg class="ic ic-sm"><use href="#ic-trash"/></svg><span>Delete</span>
   </button>
 </div>
 
@@ -1788,7 +1799,7 @@ function openHistMenu(sess, anchorBtn, rowEl) {
   $('#histCopyIc').innerHTML = '<use href="#ic-copy"/>';
 
   const r = anchorBtn.getBoundingClientRect();
-  const mw = 162, mh = 124;
+  const mw = 166, mh = 168;
   let left = r.right + 8;
   if (left + mw > window.innerWidth - 10) left = Math.max(10, r.left - mw - 6);
   let top = r.top - 4;
@@ -1872,6 +1883,31 @@ $('#histCopyBtn').onclick = async () => {
   } else {
     toast('Could not access clipboard');
   }
+};
+
+$('#histDeleteBtn').onclick = () => {
+  const sid = menuSessionId;
+  closeHistMenu();
+  if (!sid) return;
+  const idx = state.sessions.findIndex(s => s.id === sid);
+  if (idx < 0) return;
+  const wasActive = (state.activeSessionId === sid);
+  state.sessions.splice(idx, 1);
+  if (!state.sessions.length) {
+    const fresh = createSession('Current session');
+    state.sessions.push(fresh);
+    state.activeSessionId = fresh.id;
+  } else if (wasActive) {
+    state.activeSessionId = state.sessions[Math.min(idx, state.sessions.length - 1)].id;
+  }
+  saveSessions();
+  renderHistory();
+  if (wasActive) {
+    renderTranscriptFromSession(getActiveSession());
+    $('#capUser').textContent = '';
+    $('#capAi').textContent = '';
+  }
+  toast('Deleted chat');
 };
 
 /* Clean Markdown & TTS Tags from Live Captions; Safe Rich Formatting for Transcript */
@@ -2113,7 +2149,7 @@ function stopAudio() {
   if (state.orbState === 'speak') setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
 }
 
-function playNextAudio() {
+async function playNextAudio() {
   if (state.muted) {
     stopAudio();
     return;
@@ -2125,10 +2161,31 @@ function playNextAudio() {
     }
     return;
   }
-  const b64 = state.audioQueue.shift();
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const item = state.audioQueue.shift();
+  let bytes = null;
+  if (item && typeof item === 'object' && item.url) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const r = await fetch(item.url, {cache: 'no-store'});
+        if (r.ok) {
+          bytes = new Uint8Array(await r.arrayBuffer());
+          break;
+        }
+      } catch {}
+      if (attempt === 0) await new Promise(res => setTimeout(res, 220));
+    }
+    if (!bytes || !bytes.length) {
+      playNextAudio();
+      return;
+    }
+  } else if (typeof item === 'string') {
+    const bin = atob(item);
+    bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  } else {
+    playNextAudio();
+    return;
+  }
   const url = URL.createObjectURL(new Blob([bytes], {type:'audio/wav'}));
   if (player.dataset.obj) URL.revokeObjectURL(player.dataset.obj);
   player.dataset.obj = url;
@@ -2174,6 +2231,12 @@ function playNextAudio() {
 function enqueueWav(b64) {
   if (!b64 || state.muted) return;
   state.audioQueue.push(b64);
+  playNextAudio();
+}
+
+function enqueueAudioUrl(url) {
+  if (!url || state.muted) return;
+  state.audioQueue.push({url});
   playNextAudio();
 }
 
@@ -2329,7 +2392,9 @@ async function streamTurn(fetchOpts, userPreview=null) {
         const line = buf.slice(0, idx).trim(); buf = buf.slice(idx + 1);
         if (!line) continue;
         let ev; try { ev = JSON.parse(line); } catch { continue; }
-        if (ev.type === 'heard' && ev.text) {
+        if (ev.type === 'ping') {
+          continue;
+        } else if (ev.type === 'heard' && ev.text) {
           heardText = ev.text;
           $('#capUser').classList.remove('interim');
           morphText($('#capUser'), ev.text);
@@ -2348,10 +2413,12 @@ async function streamTurn(fetchOpts, userPreview=null) {
             pushTranscript('assistant', finalAnswer);
             pushRecent(heardText || 'Voice turn', finalAnswer);
           }
-          if (ev.wav) { gotAudio = true; enqueueWav(ev.wav); }
-        } else if (ev.type === 'audio' && ev.wav) {
+          if (ev.audio_url) { gotAudio = true; enqueueAudioUrl(ev.audio_url); }
+          else if (ev.wav) { gotAudio = true; enqueueWav(ev.wav); }
+        } else if (ev.type === 'audio' && (ev.audio_url || ev.wav)) {
           gotAudio = true;
-          enqueueWav(ev.wav);
+          if (ev.audio_url) enqueueAudioUrl(ev.audio_url);
+          else enqueueWav(ev.wav);
         } else if (ev.type === 'audio_local' && ev.text && window.speechSynthesis) {
           gotAudio = true;
           const u = new SpeechSynthesisUtterance(ev.text);
@@ -2370,7 +2437,18 @@ async function streamTurn(fetchOpts, userPreview=null) {
     loadStatus(); loadTasks();
   } catch (err) {
     if (err.name === 'AbortError') return; // clean hands-free barge-in interruption!
-    toast(err.message || 'Turn failed');
+    if (finalAnswer) {
+      // Answer already arrived before tunnel closed — finish cleanly without false alarm!
+      if (!gotAudio && state.turnAbort === ac) {
+        setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
+      }
+      loadStatus(); loadTasks();
+      return;
+    }
+    const friendly = /network error|failed to fetch|load failed/i.test(err.message || '')
+      ? 'Connection hiccup — please try again'
+      : (err.message || 'Turn failed');
+    toast(friendly);
     setOrbState('error', 'Paused');
     setTimeout(() => { if (!state.busyTurn && !state.playing) setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle'); }, 1800);
   } finally {
@@ -2875,6 +2953,7 @@ async function runSkydiveStream(fetchOpts, goalForApproval=null) {
   morphText($('#skySubtitle'), 'Listening & seeing your screen…');
   let heardGoal = goalForApproval || '';
   let gotAudio = false;
+  let sawDone = false;
   try {
     const resp = await fetch('/api/desktop/skydive', {...fetchOpts, signal: ac.signal});
     if (!resp.ok) throw new Error((await resp.json().catch(()=>({}))).message || 'Skydive failed');
@@ -2889,7 +2968,9 @@ async function runSkydiveStream(fetchOpts, goalForApproval=null) {
         const line = buf.slice(0, idx).trim(); buf = buf.slice(idx + 1);
         if (!line) continue;
         let ev; try { ev = JSON.parse(line); } catch { continue; }
-        if (ev.type === 'heard' && ev.text) {
+        if (ev.type === 'ping') {
+          continue;
+        } else if (ev.type === 'heard' && ev.text) {
           heardGoal = ev.text;
           $('#capUser').classList.remove('interim');
           morphText($('#capUser'), ev.text);
@@ -2921,6 +3002,7 @@ async function runSkydiveStream(fetchOpts, goalForApproval=null) {
           morphText($('#skySubtitle'), ev.result);
           refreshScreen();
         } else if (ev.type === 'done') {
+          sawDone = true;
           if (ev.annotation && ev.annotation.shape !== 'tap' && ev.annotation.label) {
             showWriteOnBubble(ev.annotation);
           }
@@ -2930,9 +3012,10 @@ async function runSkydiveStream(fetchOpts, goalForApproval=null) {
           pushTranscript('assistant', sum);
           pushRecent(heardGoal || 'Skydive', sum);
           refreshScreen();
-        } else if (ev.type === 'audio' && ev.wav) {
+        } else if (ev.type === 'audio' && (ev.audio_url || ev.wav)) {
           gotAudio = true;
-          enqueueWav(ev.wav);
+          if (ev.audio_url) enqueueAudioUrl(ev.audio_url);
+          else enqueueWav(ev.wav);
         } else if (ev.type === 'audio_local' && ev.text && window.speechSynthesis) {
           gotAudio = true;
           const u = new SpeechSynthesisUtterance(ev.text);
@@ -2950,8 +3033,11 @@ async function runSkydiveStream(fetchOpts, goalForApproval=null) {
       setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
     }
   } catch (err) {
-    if (err.name === 'AbortError') return;
-    toast(err.message || 'Skydive failed');
+    if (err.name === 'AbortError' || sawDone) return;
+    const friendly = /network error|failed to fetch|load failed/i.test(err.message || '')
+      ? 'Connection hiccup — please try again'
+      : (err.message || 'Skydive failed');
+    toast(friendly);
   } finally {
     clearTimeout(streamGuard);
     if (state.turnAbort === ac) {

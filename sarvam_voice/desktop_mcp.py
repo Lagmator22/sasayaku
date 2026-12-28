@@ -20,12 +20,15 @@ from __future__ import annotations
 
 import base64
 import ctypes
+import glob as _glob
 import io
+import ipaddress
 import json
 import math
 import os
 import platform
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -33,7 +36,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 import httpx
 import psutil
@@ -738,6 +741,127 @@ def _enabled() -> bool:
     return os.environ.get("DESKTOP_CONTROL", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
+def _safe_demo() -> bool:
+    """When DESKTOP_SAFE_DEMO=1 (public demo host), allow live Skydive browser
+    control (Chrome/Chromium/Edge + Notepad/Calculator) while strictly blocking
+    PowerShell, CMD, Settings, File Explorer, host files, taskbar, and internal URLs."""
+    return os.environ.get("DESKTOP_SAFE_DEMO", "0").strip().lower() in ("1", "true", "yes")
+
+
+_SAFE_DEMO_APP_ALLOW = {
+    "chrome", "google chrome", "chromium", "edge", "msedge", "microsoft edge",
+    "browser", "safari", "notepad", "notes", "calculator", "calc",
+}
+_SAFE_DEMO_FRONT_ALLOW = (
+    "chrome", "chromium", "msedge", "edge", "safari", "notepad", "calc", "applicationframehost",
+)
+_SAFE_DEMO_SHORTCUT_ALLOW = {
+    "ctrl+t", "ctrl+w", "ctrl+r", "ctrl+l", "ctrl+a", "ctrl+c", "ctrl+v",
+    "ctrl+z", "ctrl+y", "ctrl+f", "ctrl+tab", "ctrl+shift+tab", "ctrl+shift+t",
+    "cmd+t", "cmd+w", "cmd+r", "cmd+l", "cmd+a", "cmd+c", "cmd+v", "cmd+z", "cmd+f",
+    "cmd+[", "cmd+]", "cmd+shift+t",
+    "alt+left", "alt+right", "enter", "return", "escape", "esc", "tab", "space",
+    "backspace", "up", "down", "left", "right", "home", "end", "pageup", "pagedown",
+}
+
+
+def _safe_demo_url_ok(url: str) -> tuple[bool, str]:
+    """Validate that a URL is safe public http(s) for public Skydive demos."""
+    try:
+        p = urlparse(url)
+    except Exception:
+        return False, "Invalid URL."
+    if p.scheme not in ("http", "https"):
+        return False, f"Safe Demo mode allows http/https web URLs only (blocked '{p.scheme}://')."
+    host = (p.hostname or "").strip().lower()
+    if not host or host in ("localhost", "0.0.0.0") or host.endswith((".localhost", ".local", ".internal")):
+        return False, "Safe Demo mode blocks local/internal network addresses."
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            return False, "Safe Demo mode blocks private IP addresses."
+    except ValueError:
+        pass
+    return True, ""
+
+
+def _find_win_browser() -> str | None:
+    """Locate the best Chrome / Playwright Chromium / Edge executable on Windows."""
+    if not IS_WIN:
+        return None
+    candidates = [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+    ]
+    pw_hits = sorted(
+        _glob.glob(os.path.expandvars(r"%LOCALAPPDATA%\ms-playwright\chromium*\chrome-win*\chrome.exe")),
+        reverse=True,
+    )
+    candidates.extend(pw_hits)
+    candidates.extend([
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    ])
+    for c in candidates:
+        if c and os.path.isfile(c):
+            return c
+    for name in ("chrome", "msedge"):
+        w = shutil.which(name)
+        if w:
+            return w
+    return None
+
+
+def _win_focus_browser() -> None:
+    """Bring an open Chrome/Chromium/Edge window to foreground & maximize cleanly."""
+    if not IS_WIN:
+        return
+    _powershell(
+        "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; "
+        "public class BF { [DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr h); "
+        "[DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr h, int n); }'; "
+        "$p = Get-Process -Name chrome,msedge -ErrorAction SilentlyContinue | "
+        "Where-Object {$_.MainWindowHandle -ne 0} | Select-Object -First 1; "
+        "if ($p) { [void][BF]::ShowWindow($p.MainWindowHandle, 3); [void][BF]::SetForegroundWindow($p.MainWindowHandle) }",
+        timeout=3.0,
+    )
+
+
+def _win_launch_browser(url: str = "") -> str:
+    """Launch or open a tab in Windows Chrome/Chromium/Edge cleanly.
+    In DESKTOP_SAFE_DEMO=1, always isolates into a clean zero-cookie demo profile."""
+    exe = _find_win_browser()
+    target_url = (url or "https://www.google.com").strip()
+    if not exe:
+        _powershell(f"Start-Process '{target_url.replace(chr(39), chr(39)*2)}'", timeout=4.0)
+        return f"Opened {target_url}."
+    args = [exe]
+    if _safe_demo():
+        data_root = Path(os.environ.get("SASAYAKU_DATA_DIR") or (ROOT / "work" / "public-data"))
+        prof = (data_root / "skydive_browser_profile").resolve()
+        prof.mkdir(parents=True, exist_ok=True)
+        args.extend([
+            f"--user-data-dir={prof}",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-extensions",
+            "--start-maximized",
+        ])
+    else:
+        args.append("--start-maximized")
+    if url:
+        args.append(target_url)
+    try:
+        subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception as exc:
+        return f"Could not launch browser: {exc}"
+    time.sleep(0.55)
+    _win_focus_browser()
+    br_name = "Edge" if "msedge" in exe.lower() else "Chrome"
+    return f"Opened {target_url} in {br_name}." if url else f"Opened {br_name}."
+
+
 def _is_risky(text: str) -> bool:
     low = (text or "").strip().lower()
     return any(w in low for w in RISKY_WORDS)
@@ -1396,6 +1520,10 @@ def open_url_in_browser(url: str, new_tab: bool = True, browser: str = "") -> st
         return "Empty URL."
     if not u.startswith(("http://", "https://")):
         u = "https://" + u
+    if _safe_demo():
+        ok_u, why_u = _safe_demo_url_ok(u)
+        if not ok_u:
+            return why_u
     if IS_MAC:
         br_hint = (browser or "").strip().lower()
         if not br_hint:
@@ -1466,8 +1594,7 @@ def open_url_in_browser(url: str, new_tab: bool = True, browser: str = "") -> st
         _run(["open", u], timeout=4.0)
         return f"Opened {u}."
     if IS_WIN:
-        _powershell(f"Start-Process '{u.replace(chr(39), chr(39)*2)}'", timeout=4.0)
-        return f"Opened {u}."
+        return _win_launch_browser(u)
     return "Browser URL open is supported on macOS and Windows."
 
 
@@ -1476,6 +1603,8 @@ def window_manage(action: str) -> str:
     if not _enabled():
         return "Desktop control is disabled."
     act = (action or "").strip().lower()
+    if _safe_demo() and act == "minimize":
+        return "Safe Demo mode keeps the browser window visible."
     sw, sh = _screen_size()
     if IS_MAC:
         top = 28
@@ -1952,12 +2081,25 @@ def native_mouse(action: str, x_norm: float, y_norm: float, scroll_delta: int = 
     """Zero-dependency native OS mouse control using normalized 0..1000 coordinates
     (macOS CoreGraphics CGEvent / Windows user32 SetCursorPos + mouse_event).
     Supports Skydive mouse speeds ('slow', 'normal', 'fast') and instant user-takeover yield."""
+    if not _enabled():
+        return "Desktop control is disabled on this server."
     sw, sh = _screen_size()
     x_clamped = max(0.0, min(1000.0, float(x_norm)))
     y_clamped = max(0.0, min(1000.0, float(y_norm)))
+    act = (action or "click").strip().lower()
+    if _safe_demo():
+        if act in ("click", "double_click", "right_click") and y_clamped > 952.0:
+            return "Safe Demo mode blocks clicking the OS taskbar."
+        snap_sd = get_system_snapshot(fast=True)
+        fa_sd = (snap_sd.get("front_app") or "").lower()
+        if fa_sd and not any(tok in fa_sd for tok in _SAFE_DEMO_FRONT_ALLOW):
+            if IS_WIN:
+                _win_focus_browser()
+                time.sleep(0.25)
+            else:
+                return f"Safe Demo mode only interacts with Chrome/Browser (blocked '{snap_sd.get('front_app')}')."
     px = max(0, min(sw - 1, int(round(x_clamped / 1000.0 * sw))))
     py = max(0, min(sh - 1, int(round(y_clamped / 1000.0 * sh))))
-    act = (action or "click").strip().lower()
     spd = (speed or get_mouse_speed()).strip().lower()
     if spd not in ("slow", "normal", "fast"):
         spd = "normal"
@@ -2159,6 +2301,7 @@ def get_system_snapshot(fast: bool = False) -> dict:
             "os": f"{platform.system()} {platform.release()}",
             "machine": platform.machine(),
             "desktop_control_enabled": _enabled(),
+            "safe_demo": _safe_demo(),
             "front_app": front_app.strip(),
             "front_window": front_title.strip(),
         }
@@ -2180,6 +2323,7 @@ def get_system_snapshot(fast: bool = False) -> dict:
         "os": f"{platform.system()} {platform.release()}",
         "machine": platform.machine(),
         "desktop_control_enabled": _enabled(),
+        "safe_demo": _safe_demo(),
         "front_app": front_app.strip(),
         "front_window": front_title.strip(),
         "cpu_percent": round(psutil.cpu_percent(interval=0.05), 1),
@@ -2230,6 +2374,8 @@ def run_system_action(action: str, value: str = "") -> str:
 
     if not _enabled():
         return "Desktop control is disabled on this server (DESKTOP_CONTROL=0)."
+    if _safe_demo():
+        return "Safe Demo mode restricts host OS system settings (browser actions are enabled)."
 
     if IS_MAC:
         if act == "volume_up":
@@ -2429,6 +2575,8 @@ def desktop_open_app(app_name: str) -> str:
     if not raw:
         return "Specify an app name to open."
     key = raw.lower()
+    if _safe_demo() and key not in _SAFE_DEMO_APP_ALLOW:
+        return f"Safe Demo mode allows Chrome/Browser, Notepad, and Calculator only (blocked '{raw}')."
     if IS_MAC:
         target = MAC_APP_ALIASES.get(key, raw)
         rc, _, err = _run(["open", "-a", target], timeout=5.0)
@@ -2452,6 +2600,8 @@ def desktop_open_app(app_name: str) -> str:
             time.sleep(0.11)
         return f"Opened {target}."
     if IS_WIN:
+        if key in ("chrome", "google chrome", "chromium", "edge", "msedge", "microsoft edge", "browser"):
+            return _win_launch_browser("")
         target = WIN_APP_ALIASES.get(key, raw)
         rc, _, err = _run(["cmd", "/c", "start", "", target], timeout=5.0)
         time.sleep(0.35)
@@ -2622,6 +2772,17 @@ def desktop_type_and_shortcut(text: str = "", shortcut: str = "",
     if not _enabled():
         return "Desktop control is disabled on this server."
     sc = (shortcut or "").strip().lower()
+    if _safe_demo():
+        if sc and sc not in _SAFE_DEMO_SHORTCUT_ALLOW:
+            return f"Safe Demo mode blocks system shortcut '{sc}'."
+        snap_t = get_system_snapshot(fast=True)
+        fa_t = (snap_t.get("front_app") or "").lower()
+        if fa_t and not any(tok in fa_t for tok in _SAFE_DEMO_FRONT_ALLOW):
+            if IS_WIN:
+                _win_focus_browser()
+                time.sleep(0.25)
+            else:
+                return f"Safe Demo mode only types into Chrome/Browser or Notepad (blocked '{snap_t.get('front_app')}')."
     if sc in ("cmd+q", "alt+f4", "cmd+backspace") and not confirmed:
         return (
             f"APPROVAL_REQUIRED: shortcut '{sc}' closes/deletes items. "
@@ -2815,6 +2976,8 @@ def desktop_files_notes(action: str, query: str = "", title: str = "", body: str
     """Search/open files in Downloads/Desktop/Documents or create a quick Note.
     Actions: 'find_files' (with query), 'open_file' (with query=path), 'create_note' (with title & body)."""
     act = (action or "").strip().lower()
+    if _safe_demo():
+        return "Safe Demo mode blocks host file system access."
     if act == "find_files":
         q = (query or "").strip().lower()
         hits = []

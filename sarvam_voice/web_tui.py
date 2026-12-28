@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import codecs
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from contextlib import asynccontextmanager
 import hashlib
 import json
@@ -575,6 +575,37 @@ def create_app(voice_server: str, bridge_base_url: str,
     )
     salt = secrets.token_hex(12)
     visitor_counts: dict[tuple[str, str], int] = defaultdict(int)
+    # Out-of-band audio clip ring buffer: keeps NDJSON stream lines tiny (<1KB)
+    # so SSH/HTTP reverse tunnels (Serveo, Cloudflare) NEVER truncate chunked
+    # streams mid-WAV and cause Chrome `TypeError: network error`!
+    audio_clips: OrderedDict[str, tuple[float, bytes]] = OrderedDict()
+
+    def _stash_audio_clip(b64_wav: str) -> str | None:
+        try:
+            raw = base64.b64decode(b64_wav)
+        except Exception:
+            return None
+        if not raw:
+            return None
+        now_t = time.monotonic()
+        while audio_clips and (len(audio_clips) >= 64 or (now_t - next(iter(audio_clips.values()))[0]) > 300.0):
+            audio_clips.popitem(last=False)
+        cid = secrets.token_urlsafe(12)
+        audio_clips[cid] = (now_t, raw)
+        return f"/api/audio/{cid}"
+
+    async def api_audio_clip(req: Request) -> Response:
+        cid = req.path_params["cid"]
+        entry = audio_clips.get(cid)
+        if not entry:
+            return JSONResponse({"message": "Audio clip expired."}, status_code=404)
+        _, raw = entry
+        return _sec_headers(Response(
+            content=raw,
+            status_code=200,
+            media_type="audio/wav",
+            headers={"Content-Length": str(len(raw))},
+        ))
 
     def _visitor_id(req: Request) -> str:
         ip = req.client.host if req.client else "unknown"
@@ -959,7 +990,10 @@ def create_app(voice_server: str, bridge_base_url: str,
         ))
 
     async def api_stream_proxy(req: Request) -> Response:
-        """True real-time NDJSON streaming proxy for /api/turn and /api/desktop/skydive."""
+        """True real-time NDJSON streaming proxy for /api/turn and /api/desktop/skydive.
+        Rewrites large inline base64 WAV blobs into out-of-band `/api/audio/<cid>` URLs
+        and emits lightweight heartbeats so reverse tunnels (Serveo / Cloudflare) never
+        truncate or idle-drop long-running streams."""
         path = req.url.path
         if not _same_origin(req):
             return JSONResponse({"message": "Not allowed"}, status_code=403)
@@ -973,17 +1007,57 @@ def create_app(voice_server: str, bridge_base_url: str,
         body = await req.body()
         qs = f"?{req.url.query}" if req.url.query else ""
 
+        def _compact_event_line(raw_line: str) -> bytes:
+            s = raw_line.strip()
+            if not s:
+                return b""
+            if len(s) > 20_000 and '"wav"' in s:
+                try:
+                    ev = json.loads(s)
+                    b64 = ev.get("wav")
+                    if isinstance(b64, str) and len(b64) > 16_000:
+                        clip_url = _stash_audio_clip(b64)
+                        if clip_url:
+                            ev.pop("wav", None)
+                            ev["audio_url"] = clip_url
+                            return (json.dumps(ev, ensure_ascii=False) + "\n").encode("utf-8")
+                except Exception:
+                    pass
+            return (s + "\n").encode("utf-8")
+
         async def _stream():
+            q: asyncio.Queue[bytes | None] = asyncio.Queue()
+
+            async def _pump():
+                try:
+                    async with httpx.AsyncClient(timeout=None) as sc:
+                        async with sc.stream(
+                            req.method, f"{voice_server.rstrip('/')}{path}{qs}",
+                            content=body, headers=fwd_headers,
+                        ) as resp:
+                            async for line in resp.aiter_lines():
+                                payload = _compact_event_line(line)
+                                if payload:
+                                    await q.put(payload)
+                except Exception as exc:
+                    await q.put((json.dumps({"type": "error", "message": str(exc)}) + "\n").encode("utf-8"))
+                finally:
+                    await q.put(None)
+
+            task = asyncio.create_task(_pump())
             try:
-                async with httpx.AsyncClient(timeout=None) as sc:
-                    async with sc.stream(
-                        req.method, f"{voice_server.rstrip('/')}{path}{qs}",
-                        content=body, headers=fwd_headers,
-                    ) as resp:
-                        async for chunk in resp.aiter_bytes():
-                            yield chunk
-            except Exception as exc:
-                yield (json.dumps({"type": "error", "message": str(exc)}) + "\n").encode()
+                while True:
+                    try:
+                        item = await asyncio.wait_for(q.get(), timeout=7.0)
+                    except asyncio.TimeoutError:
+                        yield b'{"type":"ping"}\n'
+                        continue
+                    if item is None:
+                        break
+                    yield item
+            finally:
+                if not task.done():
+                    task.cancel()
 
         return _sec_headers(StreamingResponse(_stream(), media_type="application/x-ndjson", headers={
             "Cache-Control": "no-store",
@@ -1012,6 +1086,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/api/tui/upload/clear", api_tui_upload_clear, methods=["POST"]),
         Route("/api/tui/inject", api_tui_inject, methods=["POST"]),
         Route("/api/status", api_status, methods=["GET"]),
+        Route("/api/audio/{cid:str}", api_audio_clip, methods=["GET"]),
         Route("/api/events", api_events, methods=["GET"]),
         Route("/api/mode", api_proxy, methods=["POST"]),
         Route("/api/prefs", api_proxy, methods=["GET", "POST"]),

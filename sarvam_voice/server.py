@@ -1677,6 +1677,24 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         url_str = m_br_url.group(3).strip()
                         res_u = desktop_mcp.open_url_in_browser(url_str, new_tab=True, browser=br_req)
                         return res_u, url_str
+                    # Direct browser + web search fast-path ("open chrome and search for X", "search X on google/chrome")
+                    m_br_search = _re.fullmatch(
+                        r"(?:please\s+)?(?:(?:open|launch|use)\s+(?:google\s+)?(chrome|safari|edge|browser)\s+and\s+(?:search|google|look up)\s+(?:for\s+)?(.+)|(?:search|google|look up)\s+(?:for\s+)?(.+?)\s+(?:in|on)\s+(?:google\s+)?(chrome|safari|edge|google|browser)|search\s+google\s+(?:for\s+)?(.+))",
+                        g_orig.strip().rstrip(".!?"),
+                        flags=_re.I,
+                    )
+                    if m_br_search and not _re.search(r"\b(?:in|on|inside|at)\s+(?:amazon|flipkart|youtube|chatgpt|claude|github|gmail|wikipedia|reddit|perplexity|notes|myntra|spotify)\b", g_low):
+                        br_hint_s = (m_br_search.group(1) or m_br_search.group(4) or "chrome").strip()
+                        q_txt = (m_br_search.group(2) or m_br_search.group(3) or m_br_search.group(5) or "").strip()
+                        if len(q_txt) >= 2:
+                            from urllib.parse import quote_plus as _qp
+                            res_s = desktop_mcp.open_url_in_browser(
+                                f"https://www.google.com/search?q={_qp(q_txt)}",
+                                new_tab=True,
+                                browser="" if br_hint_s.lower() in ("google", "browser") else br_hint_s,
+                            )
+                            return f"Searched Google for {q_txt}. ({res_s})", "google"
+
                     # Only hijack to Google when the user explicitly says "google <q>" or "open a new tab and search <q>"
                     # (NEVER hijack plain "search MacBook" or "search MacBook on Amazon" — those search INSIDE the active/target site!)
                     m_tab_search = _re.fullmatch(
