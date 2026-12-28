@@ -2,7 +2,7 @@
 <html lang="en" data-theme="obsidian">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="dark">
 <title>Sasayaku · OVAT</title>
 <link rel="manifest" href="/static/manifest.webmanifest">
@@ -98,8 +98,10 @@
     -webkit-font-smoothing: antialiased;
     transition: background-color 260ms var(--ease), color 220ms var(--ease);
   }
-  body { display: flex; flex-direction: column; height: 100dvh; will-change: height; }
+  body { display: flex; flex-direction: column; height: 100%; will-change: height; }
   body.embedded .standalone-only { display: none !important; }
+  body.embedded.kb-open header { min-height: 36px; padding: 4px 10px; }
+  body.embedded.kb-open #dock-wrap { padding: 4px 8px 6px; }
 
   /* Sleek translucent glass top bar */
   header {
@@ -1089,7 +1091,7 @@ function exactFit(forceSend = false) {
     const el = $("terminal");
     if (cellW && cellH && el.clientWidth > 40 && el.clientHeight > 40) {
       const cols = Math.max(24, Math.floor(el.clientWidth / cellW));
-      const rows = Math.max(12, Math.floor(el.clientHeight / cellH));
+      const rows = Math.max(6, Math.floor(el.clientHeight / cellH));
       if (cols !== term.cols || rows !== term.rows) term.resize(cols, rows);
     } else {
       fitAddon.fit();
@@ -1113,13 +1115,15 @@ if (document.fonts?.ready) document.fonts.ready.then(scheduleFit);
 // Keeps header, OVAT TUI, and bottom dock 100% visible with proper aspect ratio
 // when the mobile keyboard slides up or down — never lets Safari scroll the page away.
 let maxViewportH = window.innerHeight, lastAppliedH = 0, lastAppliedW = 0;
+let parentKbOpen = false;
+const isEmbeddedFrame = (window.self !== window.top);
 function syncViewport() {
   const vv = window.visualViewport;
-  const h = Math.round(vv ? vv.height : window.innerHeight);
-  const w = Math.round(vv ? vv.width : window.innerWidth);
-  const top = Math.round(vv ? vv.offsetTop : 0);
+  const h = Math.round(isEmbeddedFrame ? window.innerHeight : (vv ? vv.height : window.innerHeight));
+  const w = Math.round(isEmbeddedFrame ? window.innerWidth : (vv ? vv.width : window.innerWidth));
+  const top = Math.round(isEmbeddedFrame ? 0 : (vv ? vv.offsetTop : 0));
   if (h > maxViewportH) maxViewportH = h;
-  const kbOpen = maxViewportH - h > 130;
+  const kbOpen = parentKbOpen || (maxViewportH - h > 130);
   document.body.classList.toggle("kb-open", kbOpen);
   if (Math.abs(h - lastAppliedH) > 4) {
     document.body.style.height = `${h}px`;
@@ -1128,15 +1132,27 @@ function syncViewport() {
   if (window.scrollY !== 0) window.scrollTo(0, 0);
   const targetFont = isMobile ? (kbOpen ? 11 : 12) : 14;
   if (term.options.fontSize !== targetFont) term.options.fontSize = targetFont;
-  if (Math.abs(h - lastAppliedH) > 10 || Math.abs(w - lastAppliedW) > 10) {
+  if (Math.abs(h - lastAppliedH) > 6 || Math.abs(w - lastAppliedW) > 6) {
     lastAppliedH = h; lastAppliedW = w;
     scheduleFit();
+    if (kbOpen) setTimeout(() => { try { term.scrollToBottom(); } catch {} }, 120);
   }
 }
+window.addEventListener("message", (ev) => {
+  if (ev.origin !== location.origin || !ev.data) return;
+  if (ev.data.type === "sasayaku-kb") {
+    parentKbOpen = Boolean(ev.data.kbOpen);
+    document.body.classList.toggle("kb-open", parentKbOpen);
+    lastAppliedH = 0;
+    syncViewport();
+    setTimeout(() => { exactFit(true); try { term.scrollToBottom(); } catch {} }, 90);
+  }
+});
 window.addEventListener("resize", syncViewport);
 window.addEventListener("orientationchange", () => { maxViewportH = 0; lastAppliedH = 0; setTimeout(syncViewport, 180); });
 if (window.visualViewport) {
   window.visualViewport.addEventListener("resize", syncViewport);
+  window.visualViewport.addEventListener("scroll", syncViewport);
 }
 if (typeof ResizeObserver !== "undefined") {
   new ResizeObserver(scheduleFit).observe($("term-wrap"));
