@@ -76,6 +76,7 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
   let noiseFloor = 0.004;
   let lastLevelAt = 0;
   let lastFrameAt = 0;
+  let lastPlaybackStartAt = 0;
   let lastPlaybackEndAt = 0;
   let gotNonZero = false;
   let watchdogTimer = null;
@@ -153,11 +154,12 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
     const rms = Math.sqrt(sum / copy.length);
 
     const agentSpeaking = Boolean(opts.isAgentSpeaking?.());
-    // 650ms post-playback acoustic tail guard so laptop/phone speakers never
-    // echo-trigger Sasayaku's own voice right after it stops talking!
+    // 380ms AEC convergence grace right after playback starts + 650ms post-playback acoustic tail guard
+    // so laptop/phone speakers NEVER self-interrupt Sasayaku's own voice!
+    const inOnsetGrace = agentSpeaking && (lastFrameAt - lastPlaybackStartAt) < 380;
     const inEchoTail = !agentSpeaking && (lastFrameAt - lastPlaybackEndAt) < 650;
     const thresh = (agentSpeaking || inEchoTail)
-      ? Math.max(0.032, noiseFloor * 4.5)
+      ? Math.max(0.048, noiseFloor * 5.2)
       : Math.max(0.006, noiseFloor * 2.2);
 
     const nowMs = lastFrameAt;
@@ -183,6 +185,11 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
     }
 
     if (agentSpeaking && !speaking) {
+      if (inOnsetGrace) {
+        bargeStreakMs = 0;
+        bargeGapMs = 0;
+        return;
+      }
       if (rms > thresh) {
         bargeGapMs = 0;
         bargeStreakMs += frameMs;
@@ -191,7 +198,7 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
         while (preRollSamples > maxPreRoll && preRoll.length > 1) {
           preRollSamples -= preRoll.shift().length;
         }
-        if (bargeStreakMs < 140) return;
+        if (bargeStreakMs < 200) return;
         // Confirmed human barge-in! Stop playback immediately & capture from preRoll.
         bargeStreakMs = 0;
         bargeGapMs = 0;
@@ -453,6 +460,9 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
   }
 
   function notifyPlaybackStart() {
+    lastPlaybackStartAt = performance.now();
+    bargeStreakMs = 0;
+    bargeGapMs = 0;
     if (!active || userStopped) return;
     setAppleAudioSession("play-and-record");
     if (ctx && ctx.state !== "running") {

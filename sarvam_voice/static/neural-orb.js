@@ -266,15 +266,19 @@ void main() {
   }
 
   if (uThemeMode == 1) {
-    // Intel Blue volumetric orb blended directly onto Pure White (no dark circle!)
+    // Intel Blue + subtle iridescent purple/violet shimmer on Pure White (blue orb only!)
     vec4 f = sampleField(q);
-    float dens = clamp(f.x * 1.32 + f.y * 0.36 + f.z * 0.42 + f.w * 0.72, 0.0, 1.0);
+    float dens = clamp(f.x * 1.32 + f.y * 0.38 + f.z * 0.42 + f.w * 0.72, 0.0, 1.0);
     float a = smoothstep(0.025, 0.86, dens) * edgeFade;
-    vec3 deepIntel = vec3(0.0, 0.27, 0.60);
+    vec2 rel = (q - uC) / max(1.0, uR);
+    float purpleWave = 0.5 + 0.5 * sin(rel.x * 2.1 - rel.y * 1.6 + uTime * 0.65);
+    vec3 deepIntel = vec3(0.03, 0.25, 0.62);
     vec3 intelBlue = vec3(0.0, 0.443, 0.773);
-    vec3 brightSky = vec3(0.16, 0.68, 1.0);
+    vec3 royalPurple = vec3(0.46, 0.24, 0.88);
+    vec3 brightSky = vec3(0.24, 0.64, 1.0);
     vec3 col = mix(deepIntel, intelBlue, clamp(f.x * 1.35, 0.0, 1.0));
-    col = mix(col, brightSky, clamp(f.z * 0.85 + f.w * 0.65 + pow(f.x, 3.0) * 0.55, 0.0, 1.0));
+    col = mix(col, royalPurple, clamp(f.y * 0.58 + purpleWave * (1.0 - f.x * 0.55) * 0.34, 0.0, 0.52));
+    col = mix(col, brightSky, clamp(f.z * 0.80 + f.w * 0.60 + pow(f.x, 3.0) * 0.48, 0.0, 1.0));
     if (gl > 0.01) col = mix(col, vec3(0.86, 0.15, 0.25), gl * 0.55);
     o = vec4(col * a, a);
     return;

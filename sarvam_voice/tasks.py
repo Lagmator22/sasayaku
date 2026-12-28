@@ -263,10 +263,10 @@ def list_tasks() -> str:
 
 
 @mcp.tool
-def complete_todo(todo_id: int) -> str:
-    """Mark a to-do as done. Get its id from list_tasks first."""
-    if TaskStore().set_done(todo_id):
-        return f"To-do {todo_id} is done."
+def complete_todo(todo_id: int, done: bool = True) -> str:
+    """Mark a to-do as done (done=True) or untick/reopen it (done=False). Get its id from list_tasks first."""
+    if TaskStore().set_done(todo_id, done=done):
+        return f"To-do {todo_id} is {'done' if done else 'reopened'}."
     return f"Error: there is no to-do {todo_id}. Call list_tasks for the ids."
 
 

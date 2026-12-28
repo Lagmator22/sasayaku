@@ -149,10 +149,85 @@ func drawProArrow(from p1: NSPoint, to p2: NSPoint, color: NSColor, width: CGFlo
 class OverlayView: NSView {
     var items: [Ann] = []
     var holdUntil: [Int: Double] = [:]
+    var customOrigin: [Int: NSPoint] = [:]
+    var customWidth: [Int: CGFloat] = [:]
+    var dismissedIds = Set<Int>()
+    var activeCards: [(id: Int, card: NSRect, close: NSRect, resize: NSRect)] = []
+
+    var dragId: Int? = nil
+    var dragMode: String = "" // "move" or "resize"
+    var dragStartPt = NSPoint.zero
+    var dragStartOrigin = NSPoint.zero
+    var dragStartWidth: CGFloat = 320.0
+
+    override var acceptsFirstResponder: Bool { return true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { return true }
+
+    func isPointOverCard(_ screenPt: NSPoint) -> Bool {
+        if dragId != nil { return true }
+        for c in activeCards {
+            if c.card.insetBy(dx: -4, dy: -4).contains(screenPt) { return true }
+        }
+        return false
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let pt = event.locationInWindow
+        for c in activeCards.reversed() {
+            if c.close.insetBy(dx: -4, dy: -4).contains(pt) {
+                dismissedIds.insert(c.id)
+                needsDisplay = true
+                return
+            }
+            if c.resize.insetBy(dx: -6, dy: -6).contains(pt) {
+                dragId = c.id
+                dragMode = "resize"
+                dragStartPt = pt
+                dragStartOrigin = c.card.origin
+                dragStartWidth = c.card.width
+                holdUntil[c.id] = Date().timeIntervalSince1970 + 8.0
+                return
+            }
+            if c.card.contains(pt) {
+                dragId = c.id
+                dragMode = "move"
+                dragStartPt = pt
+                dragStartOrigin = c.card.origin
+                holdUntil[c.id] = Date().timeIntervalSince1970 + 8.0
+                return
+            }
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let aid = dragId else { return }
+        let pt = event.locationInWindow
+        let dx = pt.x - dragStartPt.x
+        let dy = pt.y - dragStartPt.y
+        holdUntil[aid] = Date().timeIntervalSince1970 + 8.0
+        if dragMode == "move" {
+            let nx = max(12.0, min(bounds.width - 120.0, dragStartOrigin.x + dx))
+            let ny = max(12.0, min(bounds.height - 60.0, dragStartOrigin.y + dy))
+            customOrigin[aid] = NSPoint(x: nx, y: ny)
+        } else if dragMode == "resize" {
+            let nw = max(210.0, min(580.0, dragStartWidth + dx))
+            customWidth[aid] = nw
+        }
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if let aid = dragId {
+            holdUntil[aid] = Date().timeIntervalSince1970 + 4.5
+        }
+        dragId = nil
+        dragMode = ""
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         NSColor.clear.set()
         dirtyRect.fill()
+        activeCards.removeAll(keepingCapacity: true)
         let now = Date().timeIntervalSince1970
         let mousePt = NSEvent.mouseLocation
         let w = bounds.width
@@ -160,6 +235,7 @@ class OverlayView: NSView {
 
         for a in items {
             let aid = a.id ?? Int(a.at * 1000)
+            if dismissedIds.contains(aid) { continue }
             let baseTtl = max(0.32, a.ttl ?? 0.42)
             let baseEnd = a.at + baseTtl
             let effEnd = max(baseEnd, holdUntil[aid] ?? 0.0)
@@ -189,7 +265,7 @@ class OverlayView: NSView {
                 continue
             }
 
-            // 2. Ultra-Minimal OpenAI-Skydive Editorial Highlight + Smart Non-Overlapping Callout Card
+            // 2. Ultra-Minimal Readjustable (Draggable + Resizable + Dismissible) Skydive Callout
             let targetRect: NSRect
             if let bwNorm = a.w, let bhNorm = a.h, bwNorm > 4, bhNorm > 4 {
                 let rw = max(24.0, CGFloat(bwNorm / 1000.0) * w + 10.0)
@@ -204,61 +280,67 @@ class OverlayView: NSView {
             let bgHex = a.bg_color ?? "#ffffff"
             let txtHex = a.text_color ?? "#0b1220"
 
-            // Smart 4-way collision-free placement (never overlaps target, menu bar, or screen edges!)
-            enum CardSide { case below, right, left, above }
-            var chosenSide: CardSide = .below
-            let padX: CGFloat = 18.0, padY: CGFloat = 11.0
-            let maxBoxW: CGFloat = 340.0
+            let padL: CGFloat = 18.0, padR: CGFloat = 34.0, padY: CGFloat = 13.0
+            let defaultMaxW: CGFloat = 340.0
             let topSafe: CGFloat = 46.0
             let edgeSafe: CGFloat = 24.0
             let gap: CGFloat = 34.0
             let para = NSMutableParagraphStyle()
             para.lineBreakMode = .byWordWrapping
-            para.lineSpacing = 2.6
+            para.lineSpacing = 3.0
             if !a.label.isEmpty {
                 let measureAttrs: [NSAttributedString.Key: Any] = [
-                    .font: NSFont.systemFont(ofSize: 14.5, weight: .medium),
+                    .font: NSFont.systemFont(ofSize: 15.0, weight: .medium),
                     .paragraphStyle: para
                 ]
-                let fullBounds = NSAttributedString(string: a.label, attributes: measureAttrs)
-                    .boundingRect(with: NSSize(width: maxBoxW, height: 200), options: [.usesLineFragmentOrigin, .usesFontLeading])
-                let boxW = min(maxBoxW + padX * 2, ceil(fullBounds.width) + padX * 2 + 6)
-                let boxH = ceil(fullBounds.height) + padY * 2
-
-                let clampX = { (x: CGFloat) in max(edgeSafe, min(w - boxW - edgeSafe - 16, x)) }
-                let clampY = { (y: CGFloat) in max(edgeSafe, min(h - topSafe - boxH, y)) }
-
-                let candBelow = NSRect(x: clampX(targetRect.midX - boxW * 0.5), y: targetRect.minY - gap - boxH, width: boxW, height: boxH)
-                let candRight = NSRect(x: targetRect.maxX + gap, y: clampY(targetRect.midY - boxH * 0.5), width: boxW, height: boxH)
-                let candLeft  = NSRect(x: targetRect.minX - gap - boxW, y: clampY(targetRect.midY - boxH * 0.5), width: boxW, height: boxH)
-                let candAbove = NSRect(x: clampX(targetRect.midX - boxW * 0.5), y: targetRect.maxY + gap, width: boxW, height: boxH)
-
-                let fits: (NSRect) -> Bool = { r in
-                    r.minX >= edgeSafe && r.maxX <= (w - edgeSafe - 14) &&
-                    r.minY >= edgeSafe && r.maxY <= (h - topSafe) &&
-                    !r.insetBy(dx: -8, dy: -8).intersects(targetRect)
-                }
-
-                // Prefer below when target is near the top bar (tabs/nav); otherwise right -> below -> left -> above
-                let nearTop = targetRect.maxY > (h - 145.0)
-                let order: [(CardSide, NSRect)] = nearTop
-                    ? [(.below, candBelow), (.right, candRight), (.left, candLeft), (.above, candAbove)]
-                    : [(.right, candRight), (.below, candBelow), (.left, candLeft), (.above, candAbove)]
-
-                if let best = order.first(where: { fits($0.1) }) {
-                    chosenSide = best.0
-                    cardRect = best.1
+                let boxW: CGFloat
+                let innerW: CGFloat
+                if let cw = customWidth[aid] {
+                    boxW = cw
+                    innerW = max(120.0, cw - padL - padR)
                 } else {
-                    chosenSide = .below
-                    cardRect = NSRect(x: clampX(targetRect.midX - boxW * 0.5), y: clampY(targetRect.minY - gap - boxH), width: boxW, height: boxH)
+                    let fb = NSAttributedString(string: a.label, attributes: measureAttrs)
+                        .boundingRect(with: NSSize(width: defaultMaxW, height: 220), options: [.usesLineFragmentOrigin, .usesFontLeading])
+                    innerW = min(defaultMaxW, ceil(fb.width) + 6)
+                    boxW = max(180.0, innerW + padL + padR)
+                }
+                let textBounds = NSAttributedString(string: a.label, attributes: measureAttrs)
+                    .boundingRect(with: NSSize(width: innerW, height: 260), options: [.usesLineFragmentOrigin, .usesFontLeading])
+                let boxH = max(44.0, ceil(textBounds.height) + padY * 2)
+
+                if let orig = customOrigin[aid] {
+                    cardRect = NSRect(
+                        x: max(12.0, min(w - boxW - 12.0, orig.x)),
+                        y: max(12.0, min(h - topSafe - boxH, orig.y)),
+                        width: boxW, height: boxH
+                    )
+                } else {
+                    let clampX = { (x: CGFloat) in max(edgeSafe, min(w - boxW - edgeSafe - 16, x)) }
+                    let clampY = { (y: CGFloat) in max(edgeSafe, min(h - topSafe - boxH, y)) }
+                    let candBelow = NSRect(x: clampX(targetRect.midX - boxW * 0.5), y: targetRect.minY - gap - boxH, width: boxW, height: boxH)
+                    let candRight = NSRect(x: targetRect.maxX + gap, y: clampY(targetRect.midY - boxH * 0.5), width: boxW, height: boxH)
+                    let candLeft  = NSRect(x: targetRect.minX - gap - boxW, y: clampY(targetRect.midY - boxH * 0.5), width: boxW, height: boxH)
+                    let candAbove = NSRect(x: clampX(targetRect.midX - boxW * 0.5), y: targetRect.maxY + gap, width: boxW, height: boxH)
+                    let fits: (NSRect) -> Bool = { r in
+                        r.minX >= edgeSafe && r.maxX <= (w - edgeSafe - 14) &&
+                        r.minY >= edgeSafe && r.maxY <= (h - topSafe) &&
+                        !r.insetBy(dx: -8, dy: -8).intersects(targetRect)
+                    }
+                    let nearTop = targetRect.maxY > (h - 150.0)
+                    let order = nearTop ? [candBelow, candRight, candLeft, candAbove] : [candRight, candBelow, candLeft, candAbove]
+                    if let best = order.first(where: { fits($0) }) {
+                        cardRect = best
+                    } else {
+                        cardRect = NSRect(x: clampX(targetRect.midX - boxW * 0.5), y: clampY(targetRect.minY - gap - boxH), width: boxW, height: boxH)
+                    }
                 }
             }
 
-            // HOVER-TO-KEEP-ALIVE: while cursor hovers over card OR drawn target shape, keep pinned!
-            let isHovered = cardRect.insetBy(dx: -10, dy: -10).contains(mousePt)
-                || targetRect.insetBy(dx: -12, dy: -12).contains(mousePt)
+            let isHovered = dragId == aid
+                || cardRect.insetBy(dx: -8, dy: -8).contains(mousePt)
+                || targetRect.insetBy(dx: -10, dy: -10).contains(mousePt)
             if isHovered {
-                holdUntil[aid] = now + 1.25
+                holdUntil[aid] = now + 1.8
             }
             let liveEnd = max(baseEnd, holdUntil[aid] ?? 0.0)
             let remaining = CGFloat(max(0.0, liveEnd - now))
@@ -266,15 +348,14 @@ class OverlayView: NSView {
             let fadeOut: CGFloat = isHovered ? 1.0 : min(1.0, remaining / 0.55)
             let fade = fadeIn * fadeOut
 
-            let bgCol = hexColor(bgHex, alpha: 0.97 * fade)
+            let bgCol = hexColor(bgHex, alpha: 0.98 * fade)
             let txtCol = hexColor(txtHex, alpha: fade)
-            // Use crisp accent border (subtle blue-slate on white card, or matching bg color if colored like green)
             let isWhiteCard = bgHex.lowercased() == "#ffffff" || bgHex.lowercased() == "#fff"
             let strokeCol = isWhiteCard
                 ? NSColor(calibratedRed: 0.12, green: 0.45, blue: 0.96, alpha: (isHovered ? 0.96 : 0.86) * fade)
                 : bgCol.withAlphaComponent((isHovered ? 1.0 : 0.92) * fade)
 
-            // Crisp Minimal Target Highlight Frame (thin 1.8px stroke + soft shadow, zero chunky black border!)
+            // Minimal target highlight frame
             if a.shape == "box" || a.shape == "circle" || a.shape == "callout" || a.shape == "arrow" {
                 let hp = a.shape == "circle"
                     ? NSBezierPath(ovalIn: targetRect)
@@ -294,17 +375,21 @@ class OverlayView: NSView {
             }
 
             if !a.label.isEmpty {
-                let charsToShow = max(1, min(a.label.count, Int(age * 65.0) + 1))
+                let closeRect = NSRect(x: cardRect.maxX - 24, y: cardRect.maxY - 24, width: 18, height: 18)
+                let resizeRect = NSRect(x: cardRect.maxX - 16, y: cardRect.minY + 2, width: 14, height: 14)
+                activeCards.append((id: aid, card: cardRect, close: closeRect, resize: resizeRect))
+
+                let charsToShow = max(1, min(a.label.count, Int(age * 70.0) + 1))
                 let visibleStr = String(a.label.prefix(charsToShow))
                 let attrs: [NSAttributedString.Key: Any] = [
-                    .font: NSFont.systemFont(ofSize: 14.5, weight: .medium),
+                    .font: NSFont.systemFont(ofSize: 15.0, weight: .medium),
                     .foregroundColor: txtCol,
                     .paragraphStyle: para
                 ]
                 let visAttr = NSAttributedString(string: visibleStr, attributes: attrs)
 
                 let shadow = NSShadow()
-                shadow.shadowColor = NSColor.black.withAlphaComponent(0.18 * fade)
+                shadow.shadowColor = NSColor.black.withAlphaComponent(0.20 * fade)
                 shadow.shadowOffset = NSSize(width: 0, height: -5)
                 shadow.shadowBlurRadius = 18
                 NSGraphicsContext.saveGraphicsState()
@@ -314,48 +399,75 @@ class OverlayView: NSView {
                 card.fill()
                 NSGraphicsContext.restoreGraphicsState()
 
-                // Delicate hairline edge
-                NSColor.black.withAlphaComponent((isHovered ? 0.16 : 0.07) * fade).setStroke()
+                NSColor.black.withAlphaComponent((isHovered ? 0.18 : 0.08) * fade).setStroke()
                 let border = NSBezierPath(roundedRect: cardRect, xRadius: 15, yRadius: 15)
-                border.lineWidth = 0.75
+                border.lineWidth = isHovered ? 1.1 : 0.75
                 border.stroke()
 
-                // Minimal vector pointer arrow from nearest card edge to nearest target edge (8px breathing gap!)
-                if a.shape != "bubble" {
+                // Live-tracking arrow from nearest card edge to nearest target edge (updates smoothly while dragging!)
+                if a.shape != "bubble" && !cardRect.insetBy(dx: -6, dy: -6).intersects(targetRect) {
+                    let dx = targetRect.midX - cardRect.midX
+                    let dy = targetRect.midY - cardRect.midY
                     let pFrom: NSPoint
                     let pTo: NSPoint
-                    switch chosenSide {
-                    case .below:
-                        pFrom = NSPoint(x: max(cardRect.minX + 18, min(cardRect.maxX - 18, targetRect.midX)), y: cardRect.maxY + 5)
-                        pTo = NSPoint(x: targetRect.midX, y: targetRect.minY - 7)
-                    case .above:
-                        pFrom = NSPoint(x: max(cardRect.minX + 18, min(cardRect.maxX - 18, targetRect.midX)), y: cardRect.minY - 5)
-                        pTo = NSPoint(x: targetRect.midX, y: targetRect.maxY + 7)
-                    case .right:
-                        pFrom = NSPoint(x: cardRect.minX - 5, y: max(cardRect.minY + 14, min(cardRect.maxY - 14, targetRect.midY)))
-                        pTo = NSPoint(x: targetRect.maxX + 7, y: targetRect.midY)
-                    case .left:
+                    if abs(dy) > abs(dx) * 0.72 {
+                        if dy > 0 {
+                            pFrom = NSPoint(x: max(cardRect.minX + 18, min(cardRect.maxX - 18, targetRect.midX)), y: cardRect.maxY + 5)
+                            pTo = NSPoint(x: targetRect.midX, y: targetRect.minY - 7)
+                        } else {
+                            pFrom = NSPoint(x: max(cardRect.minX + 18, min(cardRect.maxX - 18, targetRect.midX)), y: cardRect.minY - 5)
+                            pTo = NSPoint(x: targetRect.midX, y: targetRect.maxY + 7)
+                        }
+                    } else if dx > 0 {
                         pFrom = NSPoint(x: cardRect.maxX + 5, y: max(cardRect.minY + 14, min(cardRect.maxY - 14, targetRect.midY)))
                         pTo = NSPoint(x: targetRect.minX - 7, y: targetRect.midY)
+                    } else {
+                        pFrom = NSPoint(x: cardRect.minX - 5, y: max(cardRect.minY + 14, min(cardRect.maxY - 14, targetRect.midY)))
+                        pTo = NSPoint(x: targetRect.maxX + 7, y: targetRect.midY)
                     }
                     drawProArrow(from: pFrom, to: pTo, color: strokeCol, width: 2.0, fade: fade)
                 }
 
-                visAttr.draw(in: NSRect(x: cardRect.minX + padX, y: cardRect.minY + padY - 1, width: cardRect.width - padX * 2, height: cardRect.height - padY * 2 + 4))
+                visAttr.draw(in: NSRect(x: cardRect.minX + padL, y: cardRect.minY + padY - 1, width: cardRect.width - padL - padR, height: cardRect.height - padY * 2 + 4))
 
-                // Minimal Skydive status dot
-                let dotX = cardRect.maxX + 8
-                if dotX + 8 < w - 8 {
-                    let sdot = NSBezierPath(ovalIn: NSRect(x: dotX, y: cardRect.midY - 4, width: 8, height: 8))
-                    bgCol.setFill()
-                    sdot.fill()
+                // Subtle close (x) button top-right
+                let closeHover = closeRect.contains(mousePt)
+                if closeHover {
+                    txtCol.withAlphaComponent(0.12 * fade).setFill()
+                    NSBezierPath(ovalIn: closeRect).fill()
                 }
+                let xPath = NSBezierPath()
+                xPath.lineCapStyle = .round
+                xPath.move(to: NSPoint(x: closeRect.midX - 3.5, y: closeRect.midY - 3.5))
+                xPath.line(to: NSPoint(x: closeRect.midX + 3.5, y: closeRect.midY + 3.5))
+                xPath.move(to: NSPoint(x: closeRect.midX + 3.5, y: closeRect.midY - 3.5))
+                xPath.line(to: NSPoint(x: closeRect.midX - 3.5, y: closeRect.midY + 3.5))
+                txtCol.withAlphaComponent((closeHover ? 0.85 : 0.36) * fade).setStroke()
+                xPath.lineWidth = 1.4
+                xPath.stroke()
+
+                // Subtle bottom-right resize grip
+                let gripPath = NSBezierPath()
+                gripPath.lineCapStyle = .round
+                gripPath.move(to: NSPoint(x: resizeRect.minX + 3, y: resizeRect.minY + 3))
+                gripPath.line(to: NSPoint(x: resizeRect.maxX - 3, y: resizeRect.maxY - 3))
+                gripPath.move(to: NSPoint(x: resizeRect.minX + 7.5, y: resizeRect.minY + 3))
+                gripPath.line(to: NSPoint(x: resizeRect.maxX - 3, y: resizeRect.maxY - 7.5))
+                txtCol.withAlphaComponent((isHovered ? 0.38 : 0.18) * fade).setStroke()
+                gripPath.lineWidth = 1.2
+                gripPath.stroke()
             }
         }
     }
 }
 
 let jsonPath = CommandLine.arguments.count >= 2 ? CommandLine.arguments[1] : ""
+let pidPath = CommandLine.arguments.count >= 3 ? CommandLine.arguments[2] : ""
+let myPid = String(getpid())
+if !pidPath.isEmpty {
+    try? myPid.write(toFile: pidPath, atomically: true, encoding: .utf8)
+}
+
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let frame = NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
@@ -372,9 +484,20 @@ win.contentView = view
 win.orderFrontRegardless()
 
 Timer.scheduledTimer(withTimeInterval: 0.033, repeats: true) { _ in
+    // Self-exit immediately if a newer singleton overlay replaced us!
+    if !pidPath.isEmpty,
+       let livePid = try? String(contentsOfFile: pidPath, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+       !livePid.isEmpty && livePid != myPid {
+        exit(0)
+    }
     if let data = try? Data(contentsOf: URL(fileURLWithPath: jsonPath)),
        let parsed = try? JSONDecoder().decode([Ann].self, from: data) {
         view.items = parsed
+    }
+    // Click-through everywhere EXCEPT over an active drawn card (so cards are draggable, resizable & dismissible!)
+    let overCard = view.isPointOverCard(NSEvent.mouseLocation)
+    if win.ignoresMouseEvents == overCard {
+        win.ignoresMouseEvents = !overCard
     }
     view.needsDisplay = true
 }
@@ -383,13 +506,14 @@ app.run()
 
 
 def _sync_native_overlay(items: list[dict]) -> None:
-    """Write live Skydive annotations to the click-through native macOS screen overlay."""
+    """Write live Skydive annotations to the singleton native macOS screen overlay."""
     if not IS_MAC or not _enabled():
         return
     try:
         cache_dir = ROOT / ".cache"
         cache_dir.mkdir(exist_ok=True)
         json_path = cache_dir / "skydive_overlay.json"
+        pid_path = cache_dir / "skydive_overlay.pid"
         payload = [
             {
                 "id": int(a.get("id", 0)),
@@ -406,7 +530,7 @@ def _sync_native_overlay(items: list[dict]) -> None:
                 "at": float(a.get("at", time.time())),
                 "ttl": float(a.get("ttl", 0.42)),
             }
-            for a in items[-4:]
+            for a in items[-2:]
         ]
         json_path.write_text(json.dumps(payload), encoding="utf-8")
         if not payload:
@@ -419,21 +543,27 @@ def _sync_native_overlay(items: list[dict]) -> None:
                 src_path = cache_dir / "skydive_overlay.swift"
                 needs_build = not (bin_path.exists() and src_path.exists() and src_path.read_text("utf-8") == _MAC_OVERLAY_SWIFT)
                 if needs_build:
-                    if _OVERLAY_PROC is not None and _OVERLAY_PROC.poll() is None:
-                        try:
-                            _OVERLAY_PROC.terminate()
-                        except Exception:
-                            pass
-                        _OVERLAY_PROC = None
+                    _run(["pkill", "-9", "-f", "skydive_overlay"], timeout=2.0)
+                    _OVERLAY_PROC = None
                     src_path.write_text(_MAC_OVERLAY_SWIFT, encoding="utf-8")
                     rc, _, _ = _run(["swiftc", "-Onone", str(src_path), "-o", str(bin_path)], timeout=22.0)
                     if rc != 0 or not bin_path.exists():
                         return
+                # Reuse existing healthy singleton PID if already running the current binary
+                if not needs_build and pid_path.exists():
+                    try:
+                        live_pid = int(pid_path.read_text("utf-8").strip())
+                        if psutil.pid_exists(live_pid):
+                            return
+                    except Exception:
+                        pass
                 if _OVERLAY_PROC is not None and _OVERLAY_PROC.poll() is None:
                     return
+                # Kill any orphaned older overlay processes before spawning the single active instance!
+                _run(["pkill", "-9", "-f", "skydive_overlay"], timeout=2.0)
                 try:
                     _OVERLAY_PROC = subprocess.Popen(
-                        [str(bin_path), str(json_path)],
+                        [str(bin_path), str(json_path), str(pid_path)],
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL,
                         start_new_session=True,
@@ -702,6 +832,41 @@ func axAttr(_ el: AXUIElement, _ attr: String) -> AnyObject? {
 
 let cmd = CommandLine.arguments.count >= 2 ? CommandLine.arguments[1] : "list"
 let query = CommandLine.arguments.count >= 3 ? CommandLine.arguments[2].lowercased() : ""
+
+if cmd == "frontbounds" {
+    let frontName = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
+    let optsB = CGWindowListOption([.optionOnScreenOnly, .excludeDesktopElements])
+    let wList = (CGWindowListCopyWindowInfo(optsB, kCGNullWindowID) as? [[String: Any]]) ?? []
+    var best: [String: Any] = ["ok": false]
+    for pass in 0..<2 {
+        for w in wList {
+            let layer = (w[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 99
+            let owner = (w[kCGWindowOwnerName as String] as? String) ?? ""
+            if layer != 0 || owner == "WindowManager" || owner == "Dock" || owner == "Control Center" { continue }
+            if pass == 0 && !frontName.isEmpty && owner != frontName { continue }
+            if let b = w[kCGWindowBounds as String] as? [String: Any] {
+                let ww = (b["Width"] as? NSNumber)?.intValue ?? 0
+                let wh = (b["Height"] as? NSNumber)?.intValue ?? 0
+                if ww > 260 && wh > 200 {
+                    best = [
+                        "ok": true, "owner": owner,
+                        "x": (b["X"] as? NSNumber)?.intValue ?? 0,
+                        "y": (b["Y"] as? NSNumber)?.intValue ?? 0,
+                        "w": ww, "h": wh,
+                    ]
+                    break
+                }
+            }
+        }
+        if (best["ok"] as? Bool) == true { break }
+    }
+    if let data = try? JSONSerialization.data(withJSONObject: best), let s = String(data: data, encoding: .utf8) {
+        print(s)
+    } else {
+        print("{\"ok\":false}")
+    }
+    exit(0)
+}
 
 if cmd == "focused" {
     let frontApp = NSWorkspace.shared.frontmostApplication
@@ -1875,13 +2040,50 @@ def native_mouse(action: str, x_norm: float, y_norm: float, scroll_delta: int = 
                 _post_at(px, py, 3, 1, 1); time.sleep(0.04); _post_at(px, py, 4, 1, 1)
                 return f"Right-clicked at ({px}, {py}) [{spd}]."
             if act == "scroll":
-                cg.CGEventCreateScrollWheelEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int32]
-                cg.CGEventCreateScrollWheelEvent.restype = ctypes.c_void_p
-                ev = cg.CGEventCreateScrollWheelEvent(ev_src, 0, 1, int(scroll_delta or -4))
-                if ev:
-                    cg.CGEventPost(0, ev)
-                    cg.CFRelease(ev)
-                return f"Scrolled {scroll_delta or -4} at ({px}, {py})."
+                # Snap scroll cursor inside the frontmost window bounds (via 15ms native CGWindowList!)
+                # so we NEVER scroll over empty desktop wallpaper or Stage Manager thumbnails!
+                try:
+                    win_bin = _ensure_mac_win_binary()
+                    if win_bin:
+                        rc_b, out_b, _ = _run([str(win_bin), "frontbounds"], timeout=1.2)
+                        if rc_b == 0 and out_b:
+                            bd = json.loads(out_b)
+                            if bd.get("ok"):
+                                wx, wy, ww, wh = int(bd["x"]), int(bd["y"]), int(bd["w"]), int(bd["h"])
+                                if not (wx + 24 <= px <= wx + ww - 24 and wy + 90 <= py <= wy + wh - 24):
+                                    px = max(0, min(sw - 1, wx + ww // 2))
+                                    py = max(0, min(sh - 1, wy + int(wh * 0.55)))
+                                    cg.CGWarpMouseCursorPosition(CGPoint(float(px), float(py)))
+                                    _post_at(px, py, 5, 0)
+                                    time.sleep(0.025)
+                except Exception:
+                    pass
+                # Use non-variadic CGEventCreateScrollWheelEvent2 (Apple Silicon ARM64 ABI-safe!)
+                # with smooth multi-burst pixel scrolling (unit=0 -> kCGScrollEventUnitPixel).
+                raw_d = int(scroll_delta or -6)
+                total_px = raw_d * 76 if abs(raw_d) <= 30 else max(-1200, min(1200, raw_d))
+                bursts = 8
+                per_px = int(round(total_px / bursts)) or (-48 if total_px < 0 else 48)
+                fn_scroll = getattr(cg, "CGEventCreateScrollWheelEvent2", None)
+                if fn_scroll is not None:
+                    fn_scroll.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32]
+                    fn_scroll.restype = ctypes.c_void_p
+                    for _ in range(bursts):
+                        ev = fn_scroll(ev_src, 0, 1, per_px, 0, 0)
+                        if ev:
+                            cg.CGEventPost(0, ev)
+                            cg.CFRelease(ev)
+                        time.sleep(0.015)
+                else:
+                    cg.CGEventCreateScrollWheelEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_int32]
+                    cg.CGEventCreateScrollWheelEvent.restype = ctypes.c_void_p
+                    for _ in range(bursts):
+                        ev = cg.CGEventCreateScrollWheelEvent(ev_src, 0, 1, per_px)
+                        if ev:
+                            cg.CGEventPost(0, ev)
+                            cg.CFRelease(ev)
+                        time.sleep(0.015)
+                return f"Scrolled {total_px}px smoothly at ({px}, {py})."
             return f"Unsupported mouse action '{action}'."
         finally:
             if ev_src:
@@ -1907,8 +2109,14 @@ def native_mouse(action: str, x_norm: float, y_norm: float, scroll_delta: int = 
             u32.mouse_event(0x0008, 0, 0, 0, 0); time.sleep(0.04); u32.mouse_event(0x0010, 0, 0, 0, 0)
             return f"Right-clicked at ({px}, {py}) [{spd}]."
         if act == "scroll":
-            u32.mouse_event(0x0800, 0, 0, int((scroll_delta or -4) * 120), 0)
-            return f"Scrolled {scroll_delta or -4} at ({px}, {py})."
+            raw_d = int(scroll_delta or -6)
+            ticks = max(-14, min(14, raw_d if abs(raw_d) <= 20 else int(raw_d / 60)))
+            bursts = 6
+            step_w = int(round((ticks * 120) / bursts)) or (-120 if ticks < 0 else 120)
+            for _ in range(bursts):
+                u32.mouse_event(0x0800, 0, 0, step_w, 0)
+                time.sleep(0.016)
+            return f"Scrolled {ticks} ticks smoothly at ({px}, {py})."
         return f"Unsupported mouse action '{action}'."
 
     return "Mouse control is supported on macOS and Windows."

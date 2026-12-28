@@ -1139,6 +1139,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
 
             def _speak_summary(text: str) -> None:
                 clean = _clean_speech(text)
+                if len(clean) > 460:
+                    clean = clean[:457].rstrip() + "..."
                 last_skydive["reply"] = clean.lower()
                 last_skydive["ended_at"] = _time.monotonic()
                 if not speak_reply or not clean or desktop_mcp.is_stopped():
@@ -1151,6 +1153,12 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     wav_b = spoken.get("audio")
                     if wav_b:
                         self._line({"type": "audio", "wav": base64.b64encode(wav_b).decode("ascii")})
+                        return
+                except Exception:
+                    pass
+                # Never stay silent when unmuted: fall back cleanly to browser TTS if cloud TTS fails
+                try:
+                    self._line({"type": "audio_local", "text": clean, "language": heard_lang or "en-IN"})
                 except Exception:
                     pass
 
@@ -1955,6 +1963,17 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                             self._line({"type": "done", "step": step, "summary": summary})
                             _remember_turn(summary, snap.get("front_app", ""), active_tab_hint)
                             _speak_summary(summary)
+                            return
+
+                        # Hard anti-CAPTCHA / anti-bot guard: never click "I am human" or CAPTCHA checkboxes!
+                        if act in ("click", "double_click") and _re.search(
+                            r"\b(i am human|not a robot|captcha|recaptcha|hcaptcha|turnstile|verify you are human|security check)\b",
+                            f"{label} {thought}".lower(),
+                        ):
+                            msg_cap = "Paused at a human verification check — please complete it directly on screen, then tell me to continue."
+                            self._line({"type": "done", "step": step, "summary": msg_cap})
+                            _remember_turn(msg_cap, snap.get("front_app", ""), active_tab_hint)
+                            _speak_summary(msg_cap)
                             return
 
                         # HARD FOCUS-SAFETY GUARD before typing: prevents typing code into VS Code Explorer / file-rename boxes!

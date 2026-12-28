@@ -115,20 +115,29 @@
   --shadow:0 18px 42px rgba(11,14,11,0.22);
 }
 
-/* Clean Non-Obscuring Accent Ring Wave for Theme Switching (Zero Full-Screen Flash!) */
-.theme-ripple{
-  position:fixed;left:0;top:0;border-radius:50%;pointer-events:none;z-index:200;
-  background:transparent;
-  border:2px solid var(--accent);
-  box-shadow:0 0 36px var(--accent-soft),inset 0 0 24px var(--accent-soft);
-  transform:translate3d(-50%,-50%,0) scale(0.02);
-  opacity:0.75;
-  will-change:transform,opacity;
-}
-.theme-ripple.run{
-  transition:transform 680ms cubic-bezier(0.22,1,0.36,1),opacity 520ms ease-out 180ms;
-  transform:translate3d(-50%,-50%,0) scale(1);
-  opacity:0;
+/* Ultra-Smooth Crossfade Theme Transition (Zero Ripple Flash!) */
+html.theme-fading,
+html.theme-fading body,
+html.theme-fading .sidebar,
+html.theme-fading .topbar,
+html.theme-fading .dock-capsule,
+html.theme-fading .pill,
+html.theme-fading .nav-btn,
+html.theme-fading .card,
+html.theme-fading .list-row,
+html.theme-fading .seg,
+html.theme-fading .menu-pop,
+html.theme-fading .set-dialog,
+html.theme-fading .island-pill,
+html.theme-fading .orb-caption,
+html.theme-fading .sky-whisper{
+  transition:
+    background-color 520ms cubic-bezier(0.22,1,0.36,1),
+    color 460ms cubic-bezier(0.22,1,0.36,1),
+    border-color 480ms cubic-bezier(0.22,1,0.36,1),
+    box-shadow 520ms cubic-bezier(0.22,1,0.36,1),
+    fill 460ms cubic-bezier(0.22,1,0.36,1),
+    stroke 460ms cubic-bezier(0.22,1,0.36,1) !important;
 }
 
 html,body{
@@ -488,7 +497,8 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .dock-capsule.expanded.settled .dock-extra,
 .dock-capsule.expanded.settled .dock-extra-inner{overflow:visible}
 .dock-capsule:not(.expanded) .dock-extra [data-tip]::after{display:none}
-#expandDockBtn .ic{transition:transform 300ms var(--spring)}
+#expandDockBtn{width:40px;height:38px;padding:0}
+#expandDockBtn .ic{transition:transform 320ms var(--spring)}
 .dock-capsule.expanded #expandDockBtn .ic{transform:rotate(45deg)}
 #micBtn.is-listening,#voiceSkyBtn.is-on,#skyToggleBtn.is-on{background:var(--accent);color:var(--accent-ink);border-color:transparent}
 #micBtn.is-speaking{background:var(--surface-2);color:var(--ink);border-color:var(--accent)}
@@ -993,7 +1003,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
             <svg class="ic ic-sm"><use href="#ic-desktop"/></svg><span id="voiceSkyLbl">Skydive</span>
           </button>
 
-          <button type="button" class="pill pill-ghost pill-icon" id="muteBtn" data-tip="Mute voice reply" aria-label="Mute voice output">
+          <button type="button" class="pill pill-ghost pill-icon" id="muteBtn" data-tip="Mute" aria-label="Mute">
             <svg class="ic" id="muteIc"><use href="#ic-vol"/></svg>
           </button>
 
@@ -1001,7 +1011,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
             <svg class="ic"><use href="#ic-cc"/></svg>
           </button>
 
-          <button type="button" class="pill pill-ghost pill-icon" id="expandDockBtn" data-tip="More" aria-label="Expand tools">
+          <button type="button" class="pill pill-pri pill-icon" id="expandDockBtn" data-tip="More" aria-label="Expand tools">
             <svg class="ic"><use href="#ic-plus"/></svg>
           </button>
 
@@ -1083,7 +1093,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
           <button type="button" class="pill pill-pri" id="skyToggleBtn" style="height:42px;padding:0 22px;font-size:14px">
             <svg class="ic ic-sm"><use href="#ic-desktop"/></svg><span id="skyToggleLbl" class="text-morph">Turn on Skydive</span>
           </button>
-          <button type="button" class="pill pill-ghost pill-icon" id="skyMuteBtn" data-tip="Mute voice reply" aria-label="Mute voice output">
+          <button type="button" class="pill pill-ghost pill-icon" id="skyMuteBtn" data-tip="Mute" aria-label="Mute">
             <svg class="ic" id="skyMuteIc"><use href="#ic-vol"/></svg>
           </button>
           <button type="button" class="pill pill-ghost pill-icon" id="skyClearAnnBtn" data-tip="Clear drawings" aria-label="Clear drawings" style="display:none">
@@ -1478,40 +1488,24 @@ function syncRange(inp) {
 }
 function syncAllRanges() { $$('input.knob-range').forEach(syncRange); }
 
-/* ---------- 3 Signature Themes + Clean Accent Ring Wave (Zero White/Black/Green Flash!) ---------- */
+/* ---------- 3 Signature Themes + Silky Crossfade (No Ripple Flash!) ---------- */
+let themeFadeTimer = null;
 function setTheme(next, ev=null) {
-  const apply = () => {
-    state.theme = next;
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem('sasayaku_theme_v3', next);
-    const m = $('meta[name="color-scheme"]');
-    if (m) m.content = next === 'obsidian' ? 'dark' : 'light';
-    const tc = $('#themeColorMeta');
-    if (tc) tc.content = next === 'alpine' ? '#fafafa' : next === 'sage' ? '#9fb29a' : '#07080a';
-    $$('[data-set-theme]').forEach(b => b.classList.toggle('active', b.dataset.setTheme === next));
-    try { $('#tuiFrame')?.contentWindow?.postMessage({type:'sasayaku-theme', theme:next}, '*'); } catch {}
-  };
   const changed = next !== state.theme;
-  apply();
   if (ev && changed && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const old = $('#themeRipple');
-    if (old) old.remove();
-    const x = ev.clientX || window.innerWidth / 2;
-    const y = ev.clientY || window.innerHeight / 2;
-    const maxR = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)) * 2.0;
-    const wave = document.createElement('div');
-    wave.id = 'themeRipple';
-    wave.className = 'theme-ripple';
-    wave.style.left = x + 'px';
-    wave.style.top = y + 'px';
-    wave.style.width = maxR + 'px';
-    wave.style.height = maxR + 'px';
-    document.body.appendChild(wave);
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      wave.classList.add('run');
-      setTimeout(() => wave.remove(), 760);
-    }));
+    document.documentElement.classList.add('theme-fading');
+    clearTimeout(themeFadeTimer);
+    themeFadeTimer = setTimeout(() => document.documentElement.classList.remove('theme-fading'), 560);
   }
+  state.theme = next;
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem('sasayaku_theme_v3', next);
+  const m = $('meta[name="color-scheme"]');
+  if (m) m.content = next === 'obsidian' ? 'dark' : 'light';
+  const tc = $('#themeColorMeta');
+  if (tc) tc.content = next === 'alpine' ? '#fafafa' : next === 'sage' ? '#9fb29a' : '#07080a';
+  $$('[data-set-theme]').forEach(b => b.classList.toggle('active', b.dataset.setTheme === next));
+  try { $('#tuiFrame')?.contentWindow?.postMessage({type:'sasayaku-theme', theme:next}, '*'); } catch {}
 }
 $$('[data-set-theme]').forEach(b => b.onclick = (e) => setTheme(b.dataset.setTheme, e));
 setTheme(state.theme);
@@ -1575,7 +1569,7 @@ function syncMuteUI() {
   const m = state.muted;
   localStorage.setItem('sasayaku_muted', m ? '1' : '0');
   const href = m ? '#ic-vol-x' : '#ic-vol';
-  const tip = m ? 'Unmute voice' : 'Mute voice reply';
+  const tip = m ? 'Unmute' : 'Mute';
   for (const [btnId, icId] of [['#muteBtn', '#muteIc'], ['#skyMuteBtn', '#skyMuteIc']]) {
     const b = $(btnId), ic = $(icId);
     if (b) { b.classList.toggle('is-on', m); b.setAttribute('data-tip', tip); b.setAttribute('aria-label', tip); }
@@ -1584,7 +1578,11 @@ function syncMuteUI() {
 }
 function toggleMute() {
   state.muted = !state.muted;
-  if (state.muted) stopAudio();
+  if (state.muted) {
+    stopAudio();
+  } else {
+    unlockAudio(true);
+  }
   syncMuteUI();
   toast(state.muted ? 'Voice muted · silent action mode' : 'Voice unmuted');
 }
@@ -2080,16 +2078,33 @@ $('#tourOrbBtn').onclick = () => {
 const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 const player = new Audio();
 player.playsInline = true;
+let playCtx = null;
+let playCtxSource = null;
 
-function unlockAudio() {
-  if (state.audioUnlocked) return;
+function unlockAudio(force=false) {
+  if (state.audioUnlocked && !force) return;
   state.audioUnlocked = true;
-  try { player.src = SILENT_WAV; player.play().catch(()=>{}); } catch {}
+  try {
+    player.muted = false;
+    player.volume = 1.0;
+    if (!state.playing) {
+      player.src = SILENT_WAV;
+      player.play().catch(()=>{});
+    }
+  } catch {}
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) {
+      if (!playCtx) playCtx = new AC();
+      if (playCtx.state === 'suspended') playCtx.resume().catch(()=>{});
+    }
+  } catch {}
 }
 
 function stopAudio() {
   state.audioQueue.length = 0;
   try { player.pause(); if (player.dataset.obj) { URL.revokeObjectURL(player.dataset.obj); player.dataset.obj = ''; } } catch {}
+  try { if (playCtxSource) { playCtxSource.onended = null; playCtxSource.stop(); playCtxSource = null; } } catch {}
   try { window.speechSynthesis?.cancel(); } catch {}
   state.playing = null;
   state.duplex?.notifyPlaybackEnd?.();
@@ -2097,6 +2112,10 @@ function stopAudio() {
 }
 
 function playNextAudio() {
+  if (state.muted) {
+    stopAudio();
+    return;
+  }
   if (state.playing || !state.audioQueue.length) {
     if (!state.playing && state.orbState === 'speak') {
       state.duplex?.notifyPlaybackEnd?.();
@@ -2111,6 +2130,8 @@ function playNextAudio() {
   const url = URL.createObjectURL(new Blob([bytes], {type:'audio/wav'}));
   if (player.dataset.obj) URL.revokeObjectURL(player.dataset.obj);
   player.dataset.obj = url;
+  player.muted = false;
+  player.volume = 1.0;
   player.src = url;
   state.playing = player;
   setOrbState('speak');
@@ -2119,7 +2140,29 @@ function playNextAudio() {
     state.playing = null;
     playNextAudio();
   };
-  player.play().then(() => state.duplex?.notifyPlaybackStart?.()).catch(() => {
+  player.play().then(() => state.duplex?.notifyPlaybackStart?.()).catch(async () => {
+    // Fallback to Web Audio API AudioContext if HTMLAudioElement is blocked in a background tab / WebView
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        if (!playCtx) playCtx = new AC();
+        if (playCtx.state === 'suspended') await playCtx.resume();
+        const audioBuf = await playCtx.decodeAudioData(bytes.buffer.slice(0));
+        const src = playCtx.createBufferSource();
+        src.buffer = audioBuf;
+        src.connect(playCtx.destination);
+        playCtxSource = src;
+        state.playing = src;
+        state.duplex?.notifyPlaybackStart?.();
+        src.onended = () => {
+          if (playCtxSource === src) playCtxSource = null;
+          state.playing = null;
+          playNextAudio();
+        };
+        src.start(0);
+        return;
+      }
+    } catch {}
     state.playing = null;
     state.duplex?.notifyPlaybackEnd?.();
     playNextAudio();
@@ -2127,7 +2170,7 @@ function playNextAudio() {
 }
 
 function enqueueWav(b64) {
-  if (!b64) return;
+  if (!b64 || state.muted) return;
   state.audioQueue.push(b64);
   playNextAudio();
 }
@@ -2915,12 +2958,13 @@ async function runSkydiveStream(fetchOpts, goalForApproval=null) {
 
 async function runSkydiveGoal(goal, confirmed=false) {
   const g = (goal || '').trim(); if (!g) return;
+  if (!state.muted) unlockAudio(true);
   const hdrs = {...H, 'Content-Type':'application/json', 'X-Skydive-Target': state.skyTarget};
   if (state.muted) hdrs['X-Mute-TTS'] = '1';
   await runSkydiveStream({
     method:'POST',
     headers:hdrs,
-    body:JSON.stringify({goal:g, target:state.skyTarget, speed:state.skySpeed, confirmed, speak:!state.muted, max_steps:4}),
+    body:JSON.stringify({goal:g, target:state.skyTarget, speed:state.skySpeed, confirmed, speak:!state.muted, max_steps:16}),
   }, g);
 }
 
@@ -3169,8 +3213,17 @@ async function loadTasks() {
     todos.forEach(t => {
       const el = document.createElement('div'); el.className = 'list-row';
       const chk = document.createElement('button'); chk.type='button'; chk.className='pill pill-icon pill-sm';
+      chk.setAttribute('data-tip', t.done ? 'Mark incomplete' : 'Mark done');
+      chk.setAttribute('aria-label', t.done ? 'Mark incomplete' : 'Mark done');
       chk.innerHTML = t.done ? '<svg class="ic ic-sm" style="color:var(--ok)"><use href="#ic-check"/></svg>' : '';
-      chk.onclick = async () => { await fetch(`/api/done/${t.id}`, {method:'POST', headers:H}); loadTasks(); };
+      chk.onclick = async () => {
+        await fetch(`/api/done/${t.id}`, {
+          method:'POST',
+          headers:{...H, 'Content-Type':'application/json'},
+          body: JSON.stringify({done: !t.done}),
+        });
+        loadTasks();
+      };
       const txt = document.createElement('div'); txt.className='txt';
       txt.style.textDecoration = t.done ? 'line-through' : 'none'; txt.style.opacity = t.done ? '0.5' : '1';
       txt.textContent = t.text;
