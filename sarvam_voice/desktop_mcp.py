@@ -52,6 +52,180 @@ _MOUSE_SPEED = "fast"  # "slow" | "normal" | "fast" (fast default for snappy Sky
 _ANNOTATIONS: list[dict] = []
 _LAST_CURSOR: dict = {"x": 500, "y": 500, "at": 0.0, "label": ""}
 _SOM_BUILD_LOCK = threading.Lock()
+_OVERLAY_PROC: subprocess.Popen | None = None
+_OVERLAY_LOCK = threading.Lock()
+
+_MAC_OVERLAY_SWIFT = r'''
+import AppKit
+import Foundation
+
+struct Ann: Codable {
+    let x: Double
+    let y: Double
+    let label: String
+    let shape: String
+    let color: String
+    let radius: Double
+    let at: Double
+}
+
+func hexColor(_ hex: String, alpha: CGFloat = 1.0) -> NSColor {
+    var s = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+    if s.count == 3 { s = s.map { "\($0)\($0)" }.joined() }
+    var val: UInt64 = 0
+    Scanner(string: s).scanHexInt64(&val)
+    let r = CGFloat((val >> 16) & 0xFF) / 255.0
+    let g = CGFloat((val >> 8) & 0xFF) / 255.0
+    let b = CGFloat(val & 0xFF) / 255.0
+    return NSColor(calibratedRed: r, green: g, blue: b, alpha: alpha)
+}
+
+class OverlayView: NSView {
+    var items: [Ann] = []
+    var phase: CGFloat = 0
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.clear.set()
+        dirtyRect.fill()
+        let now = Date().timeIntervalSince1970
+        let active = items.filter { now - $0.at < 9.0 }
+        if active.isEmpty { return }
+        let w = bounds.width
+        let h = bounds.height
+
+        for a in active {
+            let age = CGFloat(max(0.0, now - a.at))
+            let fade: CGFloat = age > 7.5 ? max(0.0, (9.0 - age) / 1.5) : 1.0
+            let cx = CGFloat(a.x / 1000.0) * w
+            let cy = h - CGFloat(a.y / 1000.0) * h
+            let baseR = max(20.0, CGFloat(a.radius) * 0.9)
+            let pulse = (sin(phase * 3.8) + 1.0) * 0.5
+            let col = hexColor(a.color, alpha: fade)
+
+            // Outer expanding soft halo ring
+            let haloR = baseR + 10.0 + pulse * 14.0
+            let halo = NSBezierPath(ovalIn: NSRect(x: cx - haloR, y: cy - haloR, width: haloR * 2, height: haloR * 2))
+            halo.lineWidth = 2.5
+            col.withAlphaComponent(0.38 * fade * (1.0 - pulse * 0.65)).setStroke()
+            halo.stroke()
+
+            // Crisp Skydive target circle / box
+            let mainRect = NSRect(x: cx - baseR, y: cy - baseR, width: baseR * 2, height: baseR * 2)
+            let mainPath = a.shape == "box"
+                ? NSBezierPath(roundedRect: mainRect, xRadius: 10, yRadius: 10)
+                : NSBezierPath(ovalIn: mainRect)
+            mainPath.lineWidth = 3.5
+            col.setStroke()
+            mainPath.stroke()
+
+            // Center dot
+            let dot = NSBezierPath(ovalIn: NSRect(x: cx - 4.5, y: cy - 4.5, width: 9, height: 9))
+            col.setFill()
+            dot.fill()
+
+            // Crisp floating pill label beside the ring
+            if !a.label.isEmpty {
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+                    .foregroundColor: NSColor.white.withAlphaComponent(fade)
+                ]
+                let str = NSAttributedString(string: a.label, attributes: attrs)
+                let sz = str.size()
+                let padX: CGFloat = 12, padY: CGFloat = 6
+                let pillW = sz.width + padX * 2
+                let pillH = sz.height + padY * 2
+                var px = cx + baseR + 10
+                if px + pillW > w - 16 { px = cx - baseR - pillW - 10 }
+                let py = max(16, min(h - pillH - 16, cy - pillH * 0.5))
+                let pill = NSBezierPath(roundedRect: NSRect(x: px, y: py, width: pillW, height: pillH), xRadius: pillH * 0.5, yRadius: pillH * 0.5)
+                NSColor(calibratedRed: 0.06, green: 0.07, blue: 0.09, alpha: 0.90 * fade).setFill()
+                pill.fill()
+                col.withAlphaComponent(0.85 * fade).setStroke()
+                pill.lineWidth = 1.5
+                pill.stroke()
+                str.draw(at: NSPoint(x: px + padX, y: py + padY))
+            }
+        }
+    }
+}
+
+let jsonPath = CommandLine.arguments.count >= 2 ? CommandLine.arguments[1] : ""
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+let frame = NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+let win = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+win.isOpaque = false
+win.backgroundColor = .clear
+win.hasShadow = false
+win.ignoresMouseEvents = true
+win.level = .screenSaver
+win.sharingType = .none // Invisible to screencapture so Vision never sees its own overlay!
+win.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+let view = OverlayView(frame: frame)
+win.contentView = view
+win.orderFrontRegardless()
+
+Timer.scheduledTimer(withTimeInterval: 0.04, repeats: true) { _ in
+    view.phase += 0.04
+    if let data = try? Data(contentsOf: URL(fileURLWithPath: jsonPath)),
+       let parsed = try? JSONDecoder().decode([Ann].self, from: data) {
+        view.items = parsed
+    }
+    view.needsDisplay = true
+}
+app.run()
+'''
+
+
+def _sync_native_overlay(items: list[dict]) -> None:
+    """Write live Skydive annotations to the click-through native macOS screen overlay."""
+    if not IS_MAC or not _enabled():
+        return
+    try:
+        cache_dir = ROOT / ".cache"
+        cache_dir.mkdir(exist_ok=True)
+        json_path = cache_dir / "skydive_overlay.json"
+        payload = [
+            {
+                "x": float(a.get("x", 500)),
+                "y": float(a.get("y", 500)),
+                "label": str(a.get("label", ""))[:44],
+                "shape": str(a.get("shape", "circle")),
+                "color": str(a.get("color", "#e84b2c")),
+                "radius": float(a.get("radius", 34)),
+                "at": float(a.get("at", time.time())),
+            }
+            for a in items[-6:]
+        ]
+        json_path.write_text(json.dumps(payload), encoding="utf-8")
+        if not payload:
+            return
+
+        def _ensure_daemon() -> None:
+            global _OVERLAY_PROC
+            with _OVERLAY_LOCK:
+                if _OVERLAY_PROC is not None and _OVERLAY_PROC.poll() is None:
+                    return
+                bin_path = cache_dir / "skydive_overlay"
+                src_path = cache_dir / "skydive_overlay.swift"
+                if not (bin_path.exists() and src_path.exists() and src_path.read_text("utf-8") == _MAC_OVERLAY_SWIFT):
+                    src_path.write_text(_MAC_OVERLAY_SWIFT, encoding="utf-8")
+                    rc, _, _ = _run(["swiftc", "-Onone", str(src_path), "-o", str(bin_path)], timeout=20.0)
+                    if rc != 0 or not bin_path.exists():
+                        return
+                try:
+                    _OVERLAY_PROC = subprocess.Popen(
+                        [str(bin_path), str(json_path)],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        start_new_session=True,
+                    )
+                except Exception:
+                    pass
+
+        threading.Thread(target=_ensure_daemon, daemon=True).start()
+    except Exception:
+        pass
 
 
 def set_mouse_speed(speed: str) -> str:
@@ -103,6 +277,8 @@ def add_annotation(x: float, y: float, label: str = "", shape: str = "circle",
         if len(_ANNOTATIONS) > 12:
             del _ANNOTATIONS[:-12]
         _LAST_CURSOR.update({"x": item["x"], "y": item["y"], "at": item["at"], "label": item["label"]})
+        snapshot = list(_ANNOTATIONS)
+    _sync_native_overlay(snapshot)
     return item
 
 
@@ -114,6 +290,7 @@ def get_annotations() -> list[dict]:
 def clear_annotations() -> None:
     with _STATE_LOCK:
         _ANNOTATIONS.clear()
+    _sync_native_overlay([])
 
 RISKY_WORDS = (
     "delete", "remove", "erase", "trash", "empty", "format", "wipe",

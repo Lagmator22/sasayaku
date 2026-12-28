@@ -266,7 +266,21 @@ class VoiceAgent:
             chunks = _split_speech_chunks(answer) if stream_steps else [answer]
             try:
                 for idx, piece in enumerate(chunks):
-                    spoken = self.speech.speak(piece, heard["language"])
+                    if not piece.strip():
+                        continue
+                    try:
+                        spoken = self.speech.speak(piece, heard["language"])
+                    except OfflineTTSRequired:
+                        raise
+                    except SpeechError:
+                        # Retry once on transient chunk failure so long book/paragraph
+                        # reading never cuts off mid-caption.
+                        try:
+                            spoken = self.speech.speak(piece, heard["language"])
+                        except OfflineTTSRequired:
+                            raise
+                        except SpeechError:
+                            continue
                     yield {"type": "audio", "wav": base64.b64encode(spoken["audio"]).decode(),
                            "language": spoken["language"],
                            "chunk": idx,

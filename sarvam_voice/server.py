@@ -876,7 +876,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 try:
-                    heard = speech.transcribe(raw_body)
+                    heard = voice.speech.transcribe(raw_body)
                     goal = (heard.get("text") or "").strip()[:800]
                     heard_lang = heard.get("language")
                 except Exception as exc:
@@ -921,13 +921,9 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     if state.offline:
                         self._line({"type": "audio_local", "text": text, "language": heard_lang or "en-IN"})
                         return
-                    pcm = bytearray()
-                    for chunk in speech.stream(text, heard=heard_lang):
-                        if desktop_mcp.is_stopped():
-                            return
-                        pcm.extend(chunk)
-                    if pcm:
-                        wav_b = _pcm_to_wav(bytes(pcm))
+                    spoken = voice.speech.speak(text, heard_lang)
+                    wav_b = spoken.get("audio")
+                    if wav_b:
                         self._line({"type": "audio", "wav": base64.b64encode(wav_b).decode("ascii")})
                 except Exception:
                     pass

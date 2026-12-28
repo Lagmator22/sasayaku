@@ -109,15 +109,18 @@
   --shadow:0 18px 42px rgba(11,14,11,0.22);
 }
 
-/* Silky 60fps GPU-Composited Theme Ripple (Zero Safari/WebKit Snapshot Hitch!) */
+/* Clean Non-Obscuring Accent Ring Wave for Theme Switching (Zero Full-Screen Flash!) */
 .theme-ripple{
   position:fixed;left:0;top:0;border-radius:50%;pointer-events:none;z-index:200;
-  transform:translate3d(-50%,-50%,0) scale(0);
-  opacity:0;
+  background:transparent;
+  border:2px solid var(--accent);
+  box-shadow:0 0 36px var(--accent-soft),inset 0 0 24px var(--accent-soft);
+  transform:translate3d(-50%,-50%,0) scale(0.02);
+  opacity:0.75;
   will-change:transform,opacity;
 }
 .theme-ripple.run{
-  transition:transform 760ms cubic-bezier(0.22,1,0.36,1),opacity 420ms ease-out 440ms;
+  transition:transform 680ms cubic-bezier(0.22,1,0.36,1),opacity 520ms ease-out 180ms;
   transform:translate3d(-50%,-50%,0) scale(1);
   opacity:0;
 }
@@ -1199,7 +1202,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="/static/duplex.js?v=20261228h"></script>
-<script src="/static/neural-orb.js?v=20261228g"></script>
+<script src="/static/neural-orb.js?v=20261228i"></script>
 <script>
 (()=>{
 'use strict';
@@ -1307,13 +1310,7 @@ function syncRange(inp) {
 }
 function syncAllRanges() { $$('input.knob-range').forEach(syncRange); }
 
-/* ---------- 3 Signature Themes + Silky 60fps GPU Ripple (Smooth on iOS Safari & Desktop) ---------- */
-const THEME_RIPPLE_COLORS = {
-  obsidian: 'rgba(12, 14, 18, 0.92)',
-  alpine: 'rgba(246, 250, 255, 0.92)',
-  sage: 'rgba(159, 178, 154, 0.92)',
-};
-let rippleTimer = null;
+/* ---------- 3 Signature Themes + Clean Accent Ring Wave (Zero White/Black/Green Flash!) ---------- */
 function setTheme(next, ev=null) {
   const apply = () => {
     state.theme = next;
@@ -1324,13 +1321,14 @@ function setTheme(next, ev=null) {
     $$('[data-set-theme]').forEach(b => b.classList.toggle('active', b.dataset.setTheme === next));
     try { $('#tuiFrame')?.contentWindow?.postMessage({type:'sasayaku-theme', theme:next}, '*'); } catch {}
   };
-  if (ev && next !== state.theme && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const changed = next !== state.theme;
+  apply();
+  if (ev && changed && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const old = $('#themeRipple');
     if (old) old.remove();
-    clearTimeout(rippleTimer);
     const x = ev.clientX || window.innerWidth / 2;
     const y = ev.clientY || window.innerHeight / 2;
-    const maxR = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)) * 2.15;
+    const maxR = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)) * 2.0;
     const wave = document.createElement('div');
     wave.id = 'themeRipple';
     wave.className = 'theme-ripple';
@@ -1338,19 +1336,11 @@ function setTheme(next, ev=null) {
     wave.style.top = y + 'px';
     wave.style.width = maxR + 'px';
     wave.style.height = maxR + 'px';
-    wave.style.background = `radial-gradient(circle, ${THEME_RIPPLE_COLORS[next] || THEME_RIPPLE_COLORS.obsidian} 0%, ${THEME_RIPPLE_COLORS[next] || THEME_RIPPLE_COLORS.obsidian} 62%, transparent 100%)`;
-    wave.style.opacity = '0.96';
     document.body.appendChild(wave);
-    // Double-RAF guarantees iOS Safari paints frame 0 before animating GPU scale(0 -> 1)
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        wave.classList.add('run');
-        rippleTimer = setTimeout(() => apply(), 210);
-        setTimeout(() => wave.remove(), 920);
-      });
-    });
-  } else {
-    apply();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      wave.classList.add('run');
+      setTimeout(() => wave.remove(), 760);
+    }));
   }
 }
 $$('[data-set-theme]').forEach(b => b.onclick = (e) => setTheme(b.dataset.setTheme, e));

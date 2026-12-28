@@ -241,24 +241,39 @@ class SarvamSpeech:
             body["pitch"] = pitch
         if loudness != 1.0:
             body["loudness"] = loudness
-        try:
-            with self.client.stream(
-                    "POST", API + "/text-to-speech/stream",
-                    headers=self._headers, json=body) as reply:
-                if reply.status_code != 200:
-                    raise SpeechError("Sarvam /text-to-speech/stream returned "
-                                      f"{reply.status_code}")
-                known = model in TTS_PER_1K_CHARS
-                self.ledger.record(
-                    f"Bulbul ({model if known else EARLY_LABEL})",
-                    f"{len(text)} chars", cost,
-                    "" if known else "price not published, Rs 5 per 1k assumed")
-                for piece in reply.iter_bytes():
-                    sound += piece
-                    yield piece
-        except httpx.HTTPError as exc:
-            raise SpeechError(f"Could not reach Sarvam ({type(exc).__name__}).") from exc
-        if cache:
+        last_err: Exception | None = None
+        for attempt in range(2):
+            sound = bytearray()
+            try:
+                with self.client.stream(
+                        "POST", API + "/text-to-speech/stream",
+                        headers=self._headers, json=body) as reply:
+                    if reply.status_code in (429, 502, 503, 504) and attempt == 0:
+                        import time as _t
+                        _t.sleep(0.7)
+                        continue
+                    if reply.status_code != 200:
+                        raise SpeechError("Sarvam /text-to-speech/stream returned "
+                                          f"{reply.status_code}")
+                    known = model in TTS_PER_1K_CHARS
+                    self.ledger.record(
+                        f"Bulbul ({model if known else EARLY_LABEL})",
+                        f"{len(text)} chars", cost,
+                        "" if known else "price not published, Rs 5 per 1k assumed")
+                    for piece in reply.iter_bytes():
+                        sound += piece
+                        yield piece
+                    last_err = None
+                    break
+            except httpx.HTTPError as exc:
+                last_err = SpeechError(f"Could not reach Sarvam ({type(exc).__name__}).")
+                if attempt == 0:
+                    import time as _t
+                    _t.sleep(0.6)
+                    continue
+        if last_err is not None:
+            raise last_err
+        if cache and sound:
             cache.write_bytes(sound)
 
     def speak(self, text: str, heard: str | None = None) -> dict:
