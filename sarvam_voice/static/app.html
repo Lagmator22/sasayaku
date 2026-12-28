@@ -2497,30 +2497,41 @@ function showWriteOnBubble(a) {
   clearInterval(bubbleTypeTimer); clearTimeout(bubbleHideTimer);
   const bgCol = a.bg_color || '#ffffff';
   const txtCol = a.text_color || '#0b1220';
+  const isWhiteCard = bgCol.toLowerCase() === '#ffffff' || bgCol.toLowerCase() === '#fff';
+  const accentCol = isWhiteCard ? '#1f73f5' : bgCol;
   bub.style.background = bgCol;
   bub.style.color = txtCol;
 
-  // Position sleek target highlight frame using exact Set-of-Mark box (w, h) if available
+  // Position sleek minimal target highlight frame using exact Set-of-Mark box (w, h)
   const hasBox = a.shape !== 'bubble';
-  const bwPct = a.w ? Math.max(4, Math.min(48, a.w / 10 + 1.4)) : 6.5;
-  const bhPct = a.h ? Math.max(3.6, Math.min(28, a.h / 10 + 1.4)) : 5.5;
+  const bwPct = a.w ? Math.max(3.6, Math.min(48, a.w / 10 + 1.0)) : 5.5;
+  const bhPct = a.h ? Math.max(3.0, Math.min(28, a.h / 10 + 1.0)) : 4.6;
   if (hl) {
     if (hasBox) {
       hl.style.left = Math.max(1, (a.x / 10) - bwPct / 2) + '%';
       hl.style.top = Math.max(1, (a.y / 10) - bhPct / 2) + '%';
       hl.style.width = bwPct + '%';
       hl.style.height = bhPct + '%';
-      hl.style.borderRadius = a.shape === 'circle' ? '9999px' : '11px';
-      hl.style.borderColor = bgCol;
+      hl.style.borderRadius = a.shape === 'circle' ? '9999px' : '8px';
+      hl.style.borderColor = accentCol;
+      hl.style.borderWidth = '2px';
       hl.classList.add('show');
     } else {
       hl.classList.remove('show', 'pinned');
     }
   }
 
+  // Smart placement: below when target is near top bar (tabs/toolbar), else right or left without overlap
+  const nearTop = a.y < 185;
   const placeRight = a.x < 540;
-  const leftPct = Math.max(5, Math.min(56, placeRight ? ((a.x / 10) + bwPct / 2 + 5.5) : ((a.x / 10) - bwPct / 2 - 40)));
-  const topPct = Math.max(8, Math.min(72, (a.y / 10) - 6));
+  let leftPct, topPct;
+  if (nearTop) {
+    leftPct = Math.max(4, Math.min(58, (a.x / 10) - 14));
+    topPct = Math.min(78, (a.y / 10) + bhPct / 2 + 5.5);
+  } else {
+    leftPct = Math.max(4, Math.min(56, placeRight ? ((a.x / 10) + bwPct / 2 + 4.5) : ((a.x / 10) - bwPct / 2 - 38)));
+    topPct = Math.max(8, Math.min(76, (a.y / 10) - 4.5));
+  }
   bub.style.left = leftPct + '%';
   bub.style.top = topPct + '%';
   bub.textContent = '';
@@ -2532,17 +2543,17 @@ function showWriteOnBubble(a) {
     i += 2;
     bub.textContent = txt.slice(0, i);
     if (i >= txt.length) clearInterval(bubbleTypeTimer);
-  }, 22);
+  }, 20);
 
   if (svg && hasBox) {
-    const x1 = Math.max(20, Math.min(980, placeRight ? (leftPct * 10 - 6) : (leftPct * 10 + 340)));
-    const y1 = Math.max(20, Math.min(980, topPct * 10 + 55));
-    const x2 = Math.max(10, Math.min(990, placeRight ? (a.x + bwPct * 5 + 8) : (a.x - bwPct * 5 - 8)));
-    const y2 = a.y;
-    const mx = (x1 + x2) / 2;
-    const my = (y1 + y2) / 2 - 22;
+    const x1 = nearTop ? Math.max(30, Math.min(970, a.x)) : Math.max(20, Math.min(980, placeRight ? (leftPct * 10 - 6) : (leftPct * 10 + 340)));
+    const y1 = nearTop ? Math.max(20, Math.min(980, topPct * 10 - 6)) : Math.max(20, Math.min(980, topPct * 10 + 42));
+    const x2 = nearTop ? a.x : Math.max(10, Math.min(990, placeRight ? (a.x + bwPct * 5 + 8) : (a.x - bwPct * 5 - 8)));
+    const y2 = nearTop ? Math.min(980, a.y + bhPct * 5 + 8) : a.y;
+    const mx = (x1 + x2) / 2 + (nearTop ? 10 : 0);
+    const my = (y1 + y2) / 2 - (nearTop ? 0 : 12);
     const d = `M ${x1} ${y1} Q ${mx} ${my} ${x2} ${y2}`;
-    svg.innerHTML = `<defs><marker id="skyArrBg" markerWidth="9" markerHeight="9" refX="6" refY="4.5" orient="auto"><path d="M1,1.2 L7.2,4.5 L1,7.8" fill="none" stroke="rgba(11,14,18,0.35)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="skyArrFg" markerWidth="9" markerHeight="9" refX="6" refY="4.5" orient="auto"><path d="M1,1.2 L7.2,4.5 L1,7.8" fill="none" stroke="${bgCol}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><path d="${d}" fill="none" stroke="rgba(11,14,18,0.34)" stroke-width="8" stroke-linecap="round" marker-end="url(#skyArrBg)"/><path d="${d}" fill="none" stroke="${bgCol}" stroke-width="4.5" stroke-linecap="round" marker-end="url(#skyArrFg)"/>`;
+    svg.innerHTML = `<defs><filter id="skyGlow"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#000" flood-opacity="0.28"/></filter><marker id="skyArrFg" markerWidth="8" markerHeight="8" refX="5.5" refY="4" orient="auto"><path d="M1,1.3 L6.5,4 L1,6.7" fill="none" stroke="${accentCol}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><path d="${d}" fill="none" stroke="${accentCol}" stroke-width="3.2" stroke-linecap="round" filter="url(#skyGlow)" marker-end="url(#skyArrFg)"/>`;
   }
   const ttlMs = Math.max(3200, Math.round((a.ttl || 6.5) * 1000));
   scheduleBubbleFade(ttlMs);
@@ -2799,7 +2810,12 @@ document.addEventListener('keydown', (e) => {
 async function runSkydiveStream(fetchOpts, goalForApproval=null) {
   if (state.turnAbort) abortActiveTurn();
   const ac = new AbortController();
-  const streamGuard = setTimeout(() => { try { ac.abort(); } catch {} }, 35000);
+  let streamGuard = null;
+  const resetGuard = () => {
+    clearTimeout(streamGuard);
+    streamGuard = setTimeout(() => { try { ac.abort(); } catch {} }, 30000);
+  };
+  resetGuard();
   state.turnAbort = ac;
   state.busyTurn = true;
   setOrbState('tool', 'Seeing screen');
@@ -2813,6 +2829,7 @@ async function runSkydiveStream(fetchOpts, goalForApproval=null) {
     let buf = '';
     while (true) {
       const {value, done} = await reader.read(); if (done) break;
+      resetGuard();
       buf += dec.decode(value, {stream:true});
       let idx;
       while ((idx = buf.indexOf('\n')) >= 0) {

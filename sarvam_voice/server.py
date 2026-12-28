@@ -1061,7 +1061,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             goal = ""
             mode_kind = "auto"
             target = target_hdr if target_hdr in ("desktop", "android") else "desktop"
-            max_steps = 10
+            max_steps = 16
             speed = desktop_mcp.get_mouse_speed()
             confirmed = False
             style_now = desktop_mcp.get_overlay_style()
@@ -1099,7 +1099,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 mode_kind = str(body.get("mode") or "auto").strip().lower()
                 if str(body.get("target") or "").strip().lower() in ("desktop", "android"):
                     target = str(body.get("target")).strip().lower()
-                max_steps = max(1, min(20, int(body.get("max_steps", 10))))
+                max_steps = max(1, min(25, int(body.get("max_steps", 16))))
                 speed = desktop_mcp.set_mouse_speed(str(body.get("speed") or desktop_mcp.get_mouse_speed()))
                 confirmed = bool(body.get("confirmed", False))
                 speak_reply = (not muted_hdr) and bool(body.get("speak", False))
@@ -1121,6 +1121,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 s = (text or "").strip()
                 # Strip markdown & any accidental prompt/step/debug prefixes
                 s = _re.sub(r"[*_`#]+", "", s)
+                s = _re.sub(r",?\s*(?:highlighted\s+)?(?:by|at|on|in|with)\s+badge\s*\[?\d+\]?", "", s, flags=_re.I)
+                s = _re.sub(r"\bbadge\s*\[?\d+\]?", "", s, flags=_re.I)
                 s = _re.sub(r"^(?:in\s+)?skydive\s*(?:step\s*\d+)?[:.\-\s]*", "", s, flags=_re.I)
                 s = _re.sub(r"^done\s+with\s+", "Done — ", s, flags=_re.I)
                 s = _re.sub(r"\s+", " ", s).strip()
@@ -1152,18 +1154,24 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 except Exception:
                     pass
 
-            def _fast_vlm_plan(img_jpg: bytes, prompt_text: str, max_tok: int = 240) -> str:
-                """Ultra-fast (~680ms) Token Factory `/v2/chat/completions` computer-use planner
-                using Qwen 3.8 VL (`reasoning_effort: none`) with Gemma 4 fallback."""
+            def _fast_vlm_plan(img_jpg: bytes, prompt_text: str, max_tok: int = 1024, deep: bool = False) -> str:
+                """Hybrid ultra-fast Token Factory `/v2/chat/completions` computer-use planner:
+                - Default (~550ms): Qwen 3.8 VL (`reasoning_effort: none` + mandatory JSON `thought` CoT)
+                - Auto-escalates (`deep=True`, ~2.5s) on focus hazards, stuck screens, or visual locate precision."""
                 api_key = os.environ.get("SARVAM_API_KEY", "").strip()
                 if api_key and not state.offline:
                     b64_img = base64.b64encode(img_jpg).decode("ascii")
                     headers = {"api-subscription-key": api_key, "Content-Type": "application/json"}
-                    for model_id, extra in (("qwen38-27b", {"reasoning_effort": "none"}), ("gemma4", {})):
+                    chain = (
+                        (("qwen38-27b", {"reasoning_effort": "low"}), ("qwen38-27b", {"reasoning_effort": "none"}), ("gemma4", {}))
+                        if deep else
+                        (("qwen38-27b", {"reasoning_effort": "none"}), ("qwen38-27b", {"reasoning_effort": "low"}), ("gemma4", {}))
+                    )
+                    for model_id, extra in chain:
                         try:
                             payload = {
                                 "model": model_id,
-                                "temperature": 0.02,
+                                "temperature": 0.05,
                                 "max_tokens": max_tok,
                                 **extra,
                                 "messages": [{
@@ -1174,7 +1182,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                                     ],
                                 }],
                             }
-                            r = _httpx.post("https://api.sarvam.ai/v2/chat/completions", headers=headers, json=payload, timeout=18.0)
+                            r = _httpx.post("https://api.sarvam.ai/v2/chat/completions", headers=headers, json=payload, timeout=22.0)
                             if r.status_code == 200:
                                 msg = r.json()["choices"][0]["message"]
                                 out_txt = (msg.get("content") or "").strip()
@@ -1224,12 +1232,19 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 low_goal = _re.sub(r"\b(on my phone|on android|android phone|my android)\b", "", low_goal).strip()
 
             has_action_verb = bool(_re.search(
-                r"\b(scroll|click|tap|open|type|write|search|run|switch|go to|navigate|press|create|close)\b",
+                r"\b(scroll|click|tap|open|type|write|search|run|switch|go to|navigate|press|create|close|delete|edit|paste|copy)\b",
                 low_goal,
             ))
-            teach_only = mode_kind == "teach" or (
+            starts_pure_locate = bool(_re.match(
+                r"^(?:please\s+)?(?:where(?:'s| is| are)|show me(?: where)?|point (?:to|at|out)|circle|highlight|draw (?:on|a box|an arrow)|annotate|locate|guide me|teach me|what(?:'s| is) on(?: the)? screen|can you see)\b",
+                low_goal,
+            )) and not bool(_re.search(
+                r"\b(?:and|then)\s+(?:click|tap|open|type|write|search|run|switch|scroll|press|create|close|paste)\b",
+                low_goal,
+            ))
+            teach_only = mode_kind == "teach" or starts_pure_locate or (
                 bool(_re.search(
-                    r"\b(show me where|point to|point at|point out|circle|highlight|draw on|draw a box|draw an arrow|annotate|where is the|guide me|teach me)\b",
+                    r"\b(where(?:'s| is| are)|show me(?: where)?|point (?:to|at|out)|circle|highlight|draw (?:on|a box|an arrow)|annotate|locate|guide me|teach me|what(?:'s| is) on(?: the)? screen|can you see)\b",
                     low_goal,
                 )) and not has_action_verb
             )
@@ -1416,10 +1431,10 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                                 _speak_summary(summary)
                                 return
 
-                        # Android Vision Set-of-Mark loop with conversation memory & frame diffing
+                        # Android strict single-action loop: capture -> think -> 1 action -> capture -> verify
                         a_mem = "\n".join(f"- User: {m['goal']} -> {m['summary']}" for m in skydive_memory[-4:] if m["target"] == "android") or "(first turn)"
                         a_hist: list[str] = []
-                        a_seen: set[str] = set()
+                        a_repeat: dict[str, int] = {}
                         prev_a_jpg: bytes | None = None
                         for step in range(1, max_steps + 1):
                             if desktop_mcp.is_stopped():
@@ -1428,18 +1443,23 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                             self._line({"type": "step", "step": step, "phase": "observing", "front_app": "Android", "front_window": ""})
                             raw_jpg = android_mcp.android_capture_jpeg(max_side=960, quality=72)
                             if prev_a_jpg is not None and desktop_mcp.frame_diff_score(prev_a_jpg, raw_jpg) < 0.006:
-                                a_hist.append("Notice: screen did not change visually after the previous action — tap the target input/button directly.")
+                                a_hist.append("Notice: screen did not change visually after the previous action — tap the exact target element or try another approach.")
                             prev_a_jpg = raw_jpg
                             els = android_mcp.android_extract_elements()
                             by_id = {e["id"]: e for e in els}
                             som_jpg = desktop_mcp.annotate_som_jpeg(raw_jpg, els, quality=72) if els else raw_jpg
                             el_table = "\n".join(f"[{e['id']}] {e['role']}: {e['text']} ({e['x']},{e['y']})" for e in els[:45]) or "(no UI nodes)"
                             prompt_a = (
-                                f"You are Sasayaku Skydive controlling an Android phone. Goal: {goal}\n"
+                                f"You are Sasayaku Skydive controlling an Android phone.\n"
+                                f"Goal: {goal}\n"
                                 f"Recent turns:\n{a_mem}\n"
-                                f"Completed this turn:\n" + ("\n".join(a_hist[-4:]) or "(none)") + "\n"
-                                f"Android UI badges:\n{el_table}\n"
-                                f"Return ONLY JSON: {{\"actions\":[{{\"action\":\"tap_id\",\"id\":5,\"label\":\"Search\"}}],\"done_after\":true,\"summary\":\"Tapped Search.\"}}\n"
+                                f"Completed steps this turn:\n" + ("\n".join(a_hist[-6:]) or "(none)") + "\n"
+                                f"Android UI badges:\n{el_table}\n\n"
+                                f"STRICT SINGLE-ACTION PROTOCOL:\n"
+                                f"- Return ONLY ONE atomic action per turn. After it executes, you will IMMEDIATELY get a fresh screenshot to verify what happened before deciding the next step.\n"
+                                f"- NEVER return 'done' until you VISUALLY VERIFY on the current screenshot that the goal is completely finished!\n"
+                                f"- Return ONLY compact JSON (no markdown): {{\"thought\":\"...\",\"action\":\"tap_id\",\"id\":5,\"label\":\"Search\"}}\n"
+                                f"  Or when visually verified complete: {{\"thought\":\"...\",\"action\":\"done\",\"summary\":\"One natural sentence.\"}}\n"
                                 f"Actions: open_app(app), open_url(url), tap_id(id), tap(x,y,label), long_press(x,y), swipe(x1,y1,x2,y2), clear_field(), type(text,press_enter), key(home|back|recents|enter), done(summary)."
                             )
                             ans = _fast_vlm_plan(som_jpg, prompt_a)
@@ -1448,64 +1468,63 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                                 self._line({"type": "done", "step": step, "summary": "Done."})
                                 _remember_turn("Done.", "Android")
                                 return
-                            plan = json.loads(ans[sb:eb + 1])
-                            done_after = bool(plan.get("done_after", False))
+                            plan = json.loads(ans[sb:eb + 1], strict=False)
                             plan_sum = _clean_speech(str(plan.get("summary") or ""))
-                            subs = plan.get("actions") if isinstance(plan.get("actions"), list) else [plan]
-                            for sub in subs[:3]:
-                                if not isinstance(sub, dict):
+                            subs = plan.get("actions") if isinstance(plan.get("actions"), list) and plan.get("actions") else [plan]
+                            # Strictly execute ONLY ONE atomic action per screenshot cycle!
+                            sub = subs[0] if isinstance(subs[0], dict) else None
+                            if not sub:
+                                continue
+                            act = str(sub.get("action") or "done").lower()
+                            if act == "done":
+                                if step == 1 and not a_hist and has_action_verb:
+                                    a_hist.append("Notice: you returned 'done' without performing any action yet. Perform the first action now.")
                                     continue
-                                act = str(sub.get("action") or "done").lower()
-                                if act == "done":
-                                    s = _clean_speech(str(sub.get("summary") or plan_sum)) or "All set."
-                                    self._line({"type": "done", "step": step, "summary": s})
-                                    _remember_turn(s, "Android")
-                                    _speak_summary(s)
-                                    return
-                                if sub.get("id") is not None:
-                                    h = by_id.get(int(sub["id"]))
-                                    if h:
-                                        sub["x"], sub["y"] = h["x"], h["y"]
-                                        sub.setdefault("label", h["text"])
-                                if act == "tap_id":
-                                    act = "tap"
-                                lbl = str(sub.get("label") or sub.get("app") or sub.get("text") or act)
-                                sig = f"android:{act}:{lbl.lower()}"
-                                if sig in a_seen and act not in ("swipe", "type"):
-                                    self._line({"type": "done", "step": step, "summary": plan_sum or "All set."})
-                                    _remember_turn(plan_sum or "All set.", "Android")
-                                    _speak_summary(plan_sum or "All set.")
-                                    return
-                                a_seen.add(sig)
-                                ann = {"x": float(sub["x"]), "y": float(sub["y"]), "label": lbl[:48], "shape": "tap", "ttl": 0.38} if "x" in sub and "y" in sub else None
-                                self._line({"type": "plan", "step": step, "action": act, "annotation": ann})
-                                if act == "open_app":
-                                    res = android_mcp.android_open_app(str(sub.get("app") or lbl))
-                                elif act == "open_url":
-                                    res = android_mcp.android_open_url(str(sub.get("url") or lbl))
-                                elif act == "tap" and "x" in sub and "y" in sub:
-                                    res = android_mcp.android_tap(float(sub["x"]), float(sub["y"]))
-                                elif act == "long_press" and "x" in sub and "y" in sub:
-                                    res = android_mcp.android_long_press(float(sub["x"]), float(sub["y"]))
-                                elif act == "swipe":
-                                    res = android_mcp.android_swipe(float(sub.get("x1", 500)), float(sub.get("y1", 750)), float(sub.get("x2", 500)), float(sub.get("y2", 250)))
-                                elif act == "clear_field":
-                                    res = android_mcp.android_clear_field()
-                                elif act == "type":
-                                    res = android_mcp.android_type(str(sub.get("text") or ""), press_enter=bool(sub.get("press_enter", False)))
-                                elif act == "key":
-                                    res = android_mcp.android_key(str(sub.get("key") or lbl))
-                                else:
-                                    res = f"Skipped {act}."
-                                a_hist.append(f"{act}({lbl}) -> {res}")
-                                self._line({"type": "executed", "step": step, "action": act, "result": res, "annotation": ann})
-                                _time.sleep(0.18)
-                            if done_after:
-                                s = plan_sum or "All set."
+                                s = _clean_speech(str(sub.get("summary") or plan_sum)) or "All set."
                                 self._line({"type": "done", "step": step, "summary": s})
                                 _remember_turn(s, "Android")
                                 _speak_summary(s)
                                 return
+                            if sub.get("id") is not None:
+                                h = by_id.get(int(sub["id"]))
+                                if h:
+                                    sub["x"], sub["y"] = h["x"], h["y"]
+                                    sub.setdefault("label", h["text"])
+                            if act == "tap_id":
+                                act = "tap"
+                            lbl = str(sub.get("label") or sub.get("app") or sub.get("text") or act)
+                            sig = f"android:{act}:{lbl.lower()}"
+                            a_repeat[sig] = a_repeat.get(sig, 0) + 1
+                            if a_repeat[sig] >= 3 and act not in ("swipe", "type"):
+                                a_hist.append(f"Notice: already repeated {act}({lbl}) multiple times — try a different element or approach.")
+                                if a_repeat[sig] >= 4:
+                                    self._line({"type": "done", "step": step, "summary": plan_sum or "All set."})
+                                    _remember_turn(plan_sum or "All set.", "Android")
+                                    _speak_summary(plan_sum or "All set.")
+                                    return
+                            ann = {"x": float(sub["x"]), "y": float(sub["y"]), "label": lbl[:48], "shape": "tap", "ttl": 0.38} if "x" in sub and "y" in sub else None
+                            self._line({"type": "plan", "step": step, "action": act, "annotation": ann})
+                            if act == "open_app":
+                                res = android_mcp.android_open_app(str(sub.get("app") or lbl))
+                            elif act == "open_url":
+                                res = android_mcp.android_open_url(str(sub.get("url") or lbl))
+                            elif act == "tap" and "x" in sub and "y" in sub:
+                                res = android_mcp.android_tap(float(sub["x"]), float(sub["y"]))
+                            elif act == "long_press" and "x" in sub and "y" in sub:
+                                res = android_mcp.android_long_press(float(sub["x"]), float(sub["y"]))
+                            elif act == "swipe":
+                                res = android_mcp.android_swipe(float(sub.get("x1", 500)), float(sub.get("y1", 750)), float(sub.get("x2", 500)), float(sub.get("y2", 250)))
+                            elif act == "clear_field":
+                                res = android_mcp.android_clear_field()
+                            elif act == "type":
+                                res = android_mcp.android_type(str(sub.get("text") or ""), press_enter=bool(sub.get("press_enter", False)))
+                            elif act == "key":
+                                res = android_mcp.android_key(str(sub.get("key") or lbl))
+                            else:
+                                res = f"Skipped {act}."
+                            a_hist.append(f"Step {step}: {act}({lbl}) -> {res}")
+                            self._line({"type": "executed", "step": step, "action": act, "result": res, "annotation": ann})
+                            _time.sleep(0.26)
                         self._line({"type": "done", "step": max_steps, "summary": "All set."})
                         _remember_turn("All set.", "Android")
                         _speak_summary("All set.")
@@ -1652,12 +1671,17 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         if _re.search(rf"\b{_re.escape(app_alias)}\b", g_for_app):
                             desktop_mcp.desktop_open_app(app_alias)
                             return "app", app_alias
-                    # 2. Explicit web app / browser tab mention
+                    # 2. Explicit web app / browser tab mention:
+                    #    NEVER blindly open a new tab before seeing the screen! Only switch if ALREADY open!
                     for dest in sorted(desktop_mcp.KNOWN_WEB_DESTINATIONS.keys(), key=len, reverse=True):
                         if len(dest) < 3:
                             continue
                         if _re.search(rf"\b{_re.escape(dest)}\b", g_low):
-                            sw = desktop_mcp.switch_browser_tab(dest, open_if_missing=True)
+                            snap_cur = desktop_mcp.get_system_snapshot(fast=True)
+                            cur_w = (snap_cur.get("front_window") or "").lower()
+                            if dest in cur_w:
+                                return "tab", dest
+                            sw = desktop_mcp.switch_browser_tab(dest, open_if_missing=False)
                             if sw.get("ok"):
                                 return "tab", dest
                     # 3. Continuation follow-up ("now ask it about Punjab", "what about Mumbai")
@@ -1688,12 +1712,15 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                             _speak_summary(fast_res)
                             return
 
-                    # Bring referenced or continued behind-the-screen app/tab to foreground FIRST!
-                    pf_kind, pf_name = _prefocus_behind_screen(low_goal)
-                    if pf_name:
-                        active_tab_hint = pf_name if pf_kind == "tab" else ""
-                        history.append(f"Focused {pf_name} ({pf_kind}).")
-                        self._line({"type": "executed", "step": 0, "action": "focus_" + pf_kind, "result": f"Focused {pf_name}."})
+                    # Bring referenced behind-the-screen app/tab to foreground ONLY for action commands!
+                    # For visual/locate questions ("where is gpt written?"), ALWAYS look at the LIVE screen FIRST
+                    # without ever switching or opening tabs!
+                    if not teach_only:
+                        pf_kind, pf_name = _prefocus_behind_screen(low_goal)
+                        if pf_name:
+                            active_tab_hint = pf_name if pf_kind == "tab" else ""
+                            history.append(f"Focused {pf_name} ({pf_kind}).")
+                            self._line({"type": "executed", "step": 0, "action": "focus_" + pf_kind, "result": f"Focused {pf_name}."})
 
                     # 2. Tier 1: Fast local Set-of-Mark direct click ("click Settings", "tap Reload")
                     m_click = _re.fullmatch(r"(?:please\s+)?(?:click|tap|press|hit|select)\s+(?:on\s+)?(?:the\s+)?(.{2,42})", low_goal)
@@ -1720,13 +1747,15 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         _speak_summary(msg)
                         return
 
-                    # 3. Tier 2: Continuous Multi-Turn Qwen 3.8 VL / Gemma 4 + Comet Tabs + Frame-Diff Self-Correction
+                    # 3. Tier 2: Strict Single-Action ReAct Loop:
+                    #    Capture live screen -> Read AX focus -> Think -> 1 Atomic Action -> Capture -> Verify -> Done
                     mem_str = "\n".join(
                         f"- User: \"{m['goal']}\" ({m['app'] or m['tab'] or 'desktop'}) -> {m['summary']}"
                         for m in skydive_memory[-4:] if m["target"] == "desktop"
                     ) or "(first turn)"
                     prev_jpg: bytes | None = None
                     cached_tabs: list[dict] | None = None
+                    repeat_counts: dict[str, int] = {}
 
                     for step in range(1, max_steps + 1):
                         if desktop_mcp.is_stopped():
@@ -1755,15 +1784,30 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                             "front_window": snap.get("front_window", ""),
                         })
                         try:
-                            raw_jpg = desktop_mcp.capture_screen_jpeg(max_side=1024, quality=74, with_grid=False, fresh=True)
+                            raw_jpg = desktop_mcp.capture_screen_jpeg(max_side=960, quality=68, with_grid=False, fresh=True)
                         except Exception as exc:
                             self._line({"type": "error", "step": step, "message": str(exc)})
                             return
 
+                        focused = desktop_mcp.get_focused_element()
+                        if focused.get("ok"):
+                            focus_str = (
+                                f"role={focused.get('role')} editable={focused.get('editable')} "
+                                f"desc={focused.get('desc')!r} title={focused.get('title')!r} "
+                                f"pos=({focused.get('x')},{focused.get('y')}) hazard={focused.get('hazard') or 'none'}"
+                            )
+                        else:
+                            focus_str = f"unknown (front_app={snap.get('front_app', '')})"
+
+                        stuck_screen = False
                         if prev_jpg is not None:
                             diff = desktop_mcp.frame_diff_score(prev_jpg, raw_jpg)
-                            if diff < 0.006:
-                                history.append("Notice: screen did NOT visually change after last action — ensure you click the exact text input field badge or switch_tab first.")
+                            if diff < 0.005:
+                                stuck_screen = True
+                                history.append(
+                                    f"Notice (Step {step}): screen barely changed visually after the last action (diff={diff:.4f}, {focus_str}). "
+                                    f"Verify focus or pick a different element/coordinate."
+                                )
                         prev_jpg = raw_jpg
 
                         if desktop_mcp.is_stopped():
@@ -1772,42 +1816,53 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
 
                         elements = desktop_mcp.extract_screen_elements(raw_jpg)
                         by_id = {e["id"]: e for e in elements}
-                        som_jpg = desktop_mcp.annotate_som_jpeg(raw_jpg, elements, quality=74) if elements else desktop_mcp.capture_screen_jpeg(max_side=1024, quality=74, with_grid=True, fresh=True)
+                        som_jpg = desktop_mcp.annotate_som_jpeg(raw_jpg, elements, quality=68) if elements else desktop_mcp.capture_screen_jpeg(max_side=960, quality=68, with_grid=True, fresh=True)
                         el_table = "\n".join(f"[{e['id']}] {e['role']}: {e['text']} ({e['x']},{e['y']})" for e in elements[:50]) or "(use yellow 0-1000 grid)"
-                        hist_str = "\n".join(f"- {h}" for h in history[-5:]) or "(none yet)"
+                        hist_str = "\n".join(f"- {h}" for h in history[-7:]) or "(none yet)"
 
                         if teach_only:
                             instruction = (
-                                f"You are Sasayaku Skydive visually guiding the user on screen with a sleek write-on text box, highlight frame, and curved arrow.\n"
-                                f"User request: {goal}\n"
-                                f"OS: {snap.get('os')} | App: {snap.get('front_app')} | Window: {snap.get('front_window')}\n"
-                                f"Detected UI badges:\n{el_table}\n"
-                                f"Pick the target using badge id (preferred) OR yellow 0-1000 x,y.\n"
-                                f"Write a short, crisp on-screen explanation (1-2 sentences, no badge numbers).\n"
-                                f"Return ONLY JSON: {{\"action\":\"annotate\",\"id\":12,\"shape\":\"box\",\"label\":\"Click here to ask a follow-up question.\",\"summary\":\"Highlighted the input bar at the bottom.\"}}"
+                                f"You are Sasayaku Skydive visually locating and highlighting ONE exact target on the LIVE screen.\n"
+                                f"User question: {goal}\n"
+                                f"OS: {snap.get('os')} | Front App: {snap.get('front_app')} | Window: {snap.get('front_window')}\n"
+                                f"Detected UI elements on LIVE screen (red badges [1..{len(elements)}]):\n{el_table}\n\n"
+                                f"RULES:\n"
+                                f"1. FIRST carefully inspect the live screenshot and choose the SINGLE cleanest, most prominent visible match on screen (prefer the main page/logo/heading over tiny tab text unless the user specifically asked about a tab).\n"
+                                f"2. Use the exact badge `id` whenever the target has a badge so the highlight box tightly hugs the exact text/element.\n"
+                                f"3. Write an ultra-concise, minimal label (3 to 8 words max, crystal clear, e.g. 'ChatGPT heading — top-left sidebar'). No filler.\n"
+                                f"4. If the requested item is NOT visible on the current screen at all, return action='done' with a clear explanation instead of drawing a wrong box.\n"
+                                f"Return ONLY compact JSON: {{\"thought\":\"...\",\"action\":\"annotate\",\"id\":12,\"shape\":\"box\",\"label\":\"ChatGPT — top-left sidebar\",\"summary\":\"ChatGPT is written in the top-left sidebar.\"}}"
                             )
                         else:
                             instruction = (
-                                f"You are Sasayaku Skydive, a real-time computer-use agent with Comet-style tab awareness.\n"
-                                f"Current user request: {goal}\n"
+                                f"You are Sasayaku Skydive, a precision computer-use agent operating in a STRICT SINGLE-ACTION VERIFY LOOP.\n"
+                                f"Step {step} of {max_steps}.\n"
+                                f"Current user goal: {goal}\n"
                                 f"Recent conversation turns:\n{mem_str}\n"
                                 f"OS: {snap.get('os')} (use {mod_key} shortcuts!) | Front App: {snap.get('front_app')} | Window: {snap.get('front_window')}\n"
+                                f"Live OS Focused Element: {focus_str}\n"
                                 f"Open browser tabs:\n{tabs_str}\n"
-                                f"Completed steps this turn:\n{hist_str}\n"
+                                f"Completed steps so far:\n{hist_str}\n"
                                 f"Detected UI elements on LIVE screen (red badges [1..{len(elements)}]):\n{el_table}\n\n"
-                                f"STRICT RULES:\n"
-                                f"1. If the target site/app is in a background browser tab (not currently visible on screen), call `switch_tab` FIRST with `\"done_after\": false` so you see the fresh tab on the next step!\n"
-                                f"2. To type in a web chat/search input (e.g. 'Ask ChatGPT', 'Search'), ALWAYS click the input field badge FIRST (e.g. `click_id` or `click`), THEN `type` with `\"press_enter\": true` in the same actions array!\n"
-                                f"3. In VS Code, use `ctrl+backtick` to focus/open the integrated terminal and `{mod_key}+n` for a new file. To navigate a specific browser (e.g. Safari), call `open_url(url, browser='Safari')`.\n"
-                                f"4. If the user asks to scroll/act AND highlight/point out something, emit BOTH actions in order (e.g. `scroll` then `annotate(id, shape='box', label='...')`).\n"
-                                f"5. NEVER repeat an identical action that already succeeded. Set `\"done_after\": true` ONLY when all requested actions are finished!\n"
-                                f"6. Keep `summary` to one natural human sentence (no step numbers, badges, or prompts).\n"
-                                f"7. Return ONLY compact JSON (no markdown):\n"
-                                f"   {{\"actions\":[{{\"action\":\"click_id\",\"id\":18,\"label\":\"Ask ChatGPT\"}},{{\"action\":\"type\",\"text\":\"What is the temperature in Punjab?\",\"press_enter\":true}}],\"done_after\":true,\"summary\":\"Asked ChatGPT for the temperature in Punjab.\"}}\n"
+                                f"STRICT SINGLE-ACTION & VERIFICATION RULES:\n"
+                                f"1. Emit EXACTLY ONE atomic action per turn! After your single action runs, you will IMMEDIATELY receive a fresh screenshot + updated Focused Element telemetry before deciding the next step.\n"
+                                f"2. NEVER batch click+type together! Click/focus FIRST -> inspect the next fresh screenshot & Focused Element -> ONLY THEN type on the next step!\n"
+                                f"3. NEVER emit 'done' until you have VISUALLY VERIFIED on THIS live screenshot that the entire user goal is visibly completed on screen (e.g. code is visible inside the editor, search results loaded, command ran in terminal).\n"
+                                f"4. BEFORE emitting `type`: verify the cursor is inside the right text box / editor (`editable=True` and NOT `hazard=sidebar_tree` or `file_rename_input`).\n"
+                                f"   - In VS Code / IDEs: clicking a file in the left Explorer sidebar selects the tree item (pressing Enter there RENAMES the file!). NEVER type code while the left sidebar/Explorer is focused! Either press `{mod_key}+n` for a brand-new untitled editor file (which focuses the editor automatically), OR click the file on one step and then click inside the big dark code editor canvas (around x=520, y=360) on the next step BEFORE typing code!\n"
+                                f"   - In VS Code: once the requested code is cleanly visible inside the editor, return `done` immediately — do NOT open Save As (`{mod_key}+s`) unless the user explicitly asked to save the file under a filename! Use `ctrl+backtick` to open/focus the integrated terminal.\n"
+                                f"   - If a file-rename input or unwanted popup is accidentally open, press `shortcut` `escape` first!\n"
+                                f"5. If the target website is in a background browser tab, call `switch_tab(query)` first. For a specific browser (e.g. Safari), call `open_url(url, browser='Safari')`.\n"
+                                f"6. If the user asks to scroll AND highlight/annotate something, `scroll` on Step 1, then on Step 2 inspect the newly scrolled screen and call `annotate` on the exact visible target.\n"
+                                f"7. Return ONLY ONE compact JSON object (no markdown, no actions array):\n"
+                                f"   Example click: {{\"thought\":\"Click the search box first to focus it\",\"action\":\"click_id\",\"id\":18,\"label\":\"Search\"}}\n"
+                                f"   Example type:  {{\"thought\":\"Editor is focused and ready; enter the code\",\"action\":\"type\",\"text\":\"def foo():\\n    return 1\",\"press_enter\":false}}\n"
+                                f"   Example done:  {{\"thought\":\"Verified the binary search function is visible in the editor\",\"action\":\"done\",\"summary\":\"Wrote the binary search function in VS Code.\"}}\n"
                                 f"   Actions: switch_tab(query), open_url(url,browser), open_app(app), window(tile_left|tile_right|maximize|center|minimize), click_id(id), double_click_id(id), right_click_id(id), click(x,y,label), double_click(x,y,label), type(text,press_enter), shortcut(shortcut), scroll(x,y,delta), system(sys_action,value), annotate(id or x,y,shape,label), done(summary)."
                             )
 
-                        ans = _fast_vlm_plan(som_jpg, instruction)
+                        use_deep = bool(stuck_screen or focused.get("hazard") or (history and "BLOCKED " in history[-1]))
+                        ans = _fast_vlm_plan(som_jpg, instruction, deep=use_deep)
                         ans_clean = _re.sub(r"^```(?:json)?\s*|\s*```$", "", (ans or "").strip(), flags=_re.I)
                         plan = None
                         first_obj = ans_clean.find("{")
@@ -1829,7 +1884,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                                 try:
                                     parsed = json.loads(candidate, strict=False)
                                     if isinstance(parsed, list):
-                                        plan = {"actions": [x for x in parsed if isinstance(x, dict)], "done_after": True}
+                                        plan = {"actions": [x for x in parsed if isinstance(x, dict)]}
                                     elif isinstance(parsed, dict):
                                         plan = parsed
                                     if plan:
@@ -1839,13 +1894,9 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                             if plan:
                                 break
                         if not isinstance(plan, dict):
-                            summary = _clean_speech(ans_clean) if "{" not in ans_clean else "Completed the action."
-                            self._line({"type": "done", "step": step, "summary": summary})
-                            _remember_turn(summary, snap.get("front_app", ""), active_tab_hint)
-                            _speak_summary(summary)
-                            return
+                            history.append(f"Notice (Step {step}): model output was not valid JSON; re-observing screen.")
+                            continue
 
-                        done_after = bool(plan.get("done_after", False))
                         plan_summary = _clean_speech(str(plan.get("summary") or ""))
                         raw_actions = (
                             plan.get("actions") if isinstance(plan.get("actions"), list) and plan.get("actions")
@@ -1853,205 +1904,221 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                             else [plan]
                         )
                         top_thought = str(plan.get("thought") or "").strip()
-                        switched_context = False
-                        premature_done = False
 
-                        for sub in raw_actions[:4]:
-                            if not isinstance(sub, dict):
-                                continue
-                            act = str(sub.get("action") or sub.get("type") or "done").strip().lower()
-                            thought = str(sub.get("thought") or top_thought).strip()
-
-                            el_hit = None
-                            bid = sub.get("id") if sub.get("id") is not None else sub.get("element")
-                            if bid is not None:
-                                try:
-                                    el_hit = by_id.get(int(bid))
-                                except Exception:
-                                    el_hit = None
-                            if el_hit:
-                                sub["x"] = el_hit["x"]
-                                sub["y"] = el_hit["y"]
-                                sub["w"] = el_hit.get("w")
-                                sub["h"] = el_hit.get("h")
-                                if not sub.get("label"):
-                                    sub["label"] = el_hit["text"]
-                            if act == "click_id":
-                                act = "click"
-                            elif act == "double_click_id":
-                                act = "double_click"
-                            elif act == "right_click_id":
-                                act = "right_click"
-                            elif act == "keyboard":
-                                act = "shortcut"
-                                sub["shortcut"] = sub.get("shortcut") or sub.get("text") or ""
-
-                            label = str(sub.get("label") or sub.get("query") or sub.get("url") or sub.get("app") or sub.get("text") or sub.get("shortcut") or act).strip()
-
-                            if act == "done":
-                                # Prevent VLM from hallucinating "done" on Step 1 before executing ANY real action!
-                                real_acts = [h for h in history if not h.startswith("Focused ")]
-                                if step == 1 and not real_acts and has_action_verb:
-                                    history.append("Notice: you returned 'done' without executing any action yet. You MUST execute the requested click/type/shortcut action now.")
-                                    premature_done = True
-                                    break
-                                summary = _clean_speech(str(sub.get("summary") or plan_summary or thought)) or "All set."
-                                self._line({"type": "done", "step": step, "summary": summary})
-                                _remember_turn(summary, snap.get("front_app", ""), active_tab_hint)
-                                _speak_summary(summary)
-                                return
-
-                            # Hard duplicate-action loop breaker (allow retry once if previous step had no screen change)
-                            sig = f"{act}:{label.lower()}:{round(float(sub.get('x', -1)), -1)}:{round(float(sub.get('y', -1)), -1)}"
-                            if sig in seen_sigs and act not in ("scroll", "type", "click"):
-                                summary = plan_summary or "All set."
-                                self._line({"type": "done", "step": step, "summary": summary})
-                                _remember_turn(summary, snap.get("front_app", ""), active_tab_hint)
-                                _speak_summary(summary)
-                                return
-                            seen_sigs.add(sig)
-
-                            ann = None
-                            if "x" in sub and "y" in sub:
-                                is_teach_ann = (act == "annotate" or teach_only)
-                                ann_shape = str(sub.get("shape") or ("box" if is_teach_ann else "tap"))
-                                if not is_teach_ann and act in ("click", "double_click", "right_click"):
-                                    ann_shape = "tap"
-                                ann_ttl = 6.5 if is_teach_ann else 0.38
-                                ann = desktop_mcp.add_annotation(
-                                    x=float(sub["x"]), y=float(sub["y"]),
-                                    w=sub.get("w"), h=sub.get("h"),
-                                    label=label[:150] if is_teach_ann else label[:40],
-                                    shape=ann_shape,
-                                    color=overlay_color, bg_color=overlay_bg, text_color=overlay_text,
-                                    ttl=ann_ttl,
-                                )
-                            self._line({"type": "plan", "step": step, "action": act, "plan": sub, "thought": thought, "annotation": ann})
-
-                            if desktop_mcp.is_stopped():
-                                self._line({"type": "stopped", "step": step, "message": "Skydive stopped."})
-                                return
-
-                            desc_for_prism = f"desktop {act}: {label} {sub.get('text', '')} {sub.get('shortcut', '')}"
-                            is_sensitive = desktop_mcp._is_risky(desc_for_prism) or str(sub.get("shortcut", "")).lower() in ("cmd+q", "alt+f4", "cmd+backspace")
-                            if act not in ("annotate", "switch_tab", "window") and not confirmed and is_sensitive and audit_log.policy.get("maker_checker_enabled", True):
-                                threshold = float(audit_log.policy.get("prism_threshold", 0.55))
-                                prism_res = None
-                                if prism is not None:
-                                    try:
-                                        prism_res = prism.assess_action(f"{desc_for_prism} (goal: {goal})")
-                                    except Exception:
-                                        prism_res = None
-                                if prism_res is None:
-                                    prism_res = {"model": "local-guard", "needs_approval": True, "risk_probability": 0.88, "domain": "desktop"}
-                                needs_app = bool(prism_res.get("needs_approval") or float(prism_res.get("risk_probability", 0)) >= threshold)
-                                prism_res["needs_approval"] = needs_app
-                                self._line({"type": "prism", "step": step, "prism": prism_res})
-                                if needs_app:
-                                    audit_log.record(
-                                        event_type="skydive_gate", action=f"{act}: {label}",
-                                        decision="PAUSED_FOR_APPROVAL", domain=str(prism_res.get("domain") or "desktop"),
-                                        risk_probability=prism_res.get("risk_probability"), detail=goal,
-                                        mode="local" if state.offline else "cloud",
-                                    )
-                                    warn_msg = f"Paused before {label}. Please approve to continue."
-                                    self._line({
-                                        "type": "approval_required", "step": step,
-                                        "action": act, "plan": sub, "prism": prism_res,
-                                        "message": warn_msg,
-                                    })
-                                    _speak_summary(warn_msg)
-                                    return
-
-                            if act == "annotate":
-                                res = _clean_speech(str(sub.get("summary") or plan_summary or label)) or "Highlighted it on screen."
-                                if teach_only:
-                                    history.append(f"annotated {label}")
-                                    self._line({"type": "executed", "step": step, "action": act, "result": res, "annotation": ann})
-                                    self._line({"type": "done", "step": step, "summary": res, "annotation": ann})
-                                    _remember_turn(res, snap.get("front_app", ""), active_tab_hint)
-                                    _speak_summary(res)
-                                    return
-                            elif act == "switch_tab":
-                                q_tab = str(sub.get("query") or label)
-                                sw = desktop_mcp.switch_browser_tab(q_tab, open_if_missing=True)
-                                res = sw.get("message") or f"Switched to {q_tab}."
-                                active_tab_hint = q_tab
-                                switched_context = True
-                                cached_tabs = None
-                            elif act == "open_url":
-                                u_str = str(sub.get("url") or label)
-                                br_arg = str(sub.get("browser") or ("Safari" if "safari" in low_goal else ""))
-                                res = desktop_mcp.open_url_in_browser(u_str, new_tab=True, browser=br_arg)
-                                active_tab_hint = u_str
-                                switched_context = True
-                                cached_tabs = None
-                                _time.sleep(0.45)
-                            elif act == "window":
-                                res = desktop_mcp.window_manage(str(sub.get("layout") or sub.get("value") or label))
-                            elif act == "open_app":
-                                res = desktop_mcp.desktop_open_app(str(sub.get("app") or label))
-                                switched_context = True
-                                cached_tabs = None
-                                _time.sleep(0.25)
-                            elif act in ("click", "double_click", "right_click", "move"):
-                                if "x" not in sub or "y" not in sub:
-                                    res = f"Skipped {act}: missing coordinates."
-                                else:
-                                    res = desktop_mcp.native_mouse(act, float(sub["x"]), float(sub["y"]), speed=speed)
-                            elif act == "scroll":
-                                res = desktop_mcp.native_mouse("scroll", float(sub.get("x", 500)), float(sub.get("y", 500)),
-                                                               scroll_delta=int(sub.get("delta", -6)), speed=speed)
-                            elif act == "type":
-                                res = desktop_mcp.desktop_type_and_shortcut(
-                                    text=str(sub.get("text") or ""),
-                                    press_enter=bool(sub.get("press_enter", False)),
-                                    confirmed=True,
-                                )
-                            elif act == "shortcut":
-                                sc_norm = str(sub.get("shortcut") or "")
-                                if desktop_mcp.IS_MAC and sc_norm.lower().startswith("ctrl+") and sc_norm.lower() not in ("ctrl+tab", "ctrl+shift+tab", "ctrl+`", "ctrl+backtick"):
-                                    sc_norm = "cmd+" + sc_norm[5:]
-                                res = desktop_mcp.desktop_type_and_shortcut(shortcut=sc_norm, confirmed=True)
-                                if sc_norm.lower() in ("cmd+t", "ctrl+t", "cmd+n", "ctrl+n", "cmd+l", "ctrl+l", "cmd+j", "ctrl+`", "ctrl+backtick", "cmd+shift+p"):
-                                    _time.sleep(0.38)
-                            elif act == "system":
-                                res = desktop_mcp.run_system_action(str(sub.get("sys_action") or label), str(sub.get("value") or ""))
-                            else:
-                                res = f"Skipped unknown action '{act}'."
-
-                            if str(res).startswith(("USER_TAKEOVER:", "STOPPED:")):
-                                self._line({"type": "takeover", "step": step, "message": res})
-                                return
-
-                            history.append(f"{act}({label}) -> {res}")
-                            audit_log.record(
-                                event_type="skydive_step", action=f"{act}: {label}",
-                                decision="MAKER_CHECKER_APPROVED" if confirmed else "AUTO_APPROVED",
-                                domain="desktop", detail=str(res)[:240],
-                                mode="local" if state.offline else "cloud",
-                            )
-                            self._line({"type": "executed", "step": step, "action": act, "result": res, "annotation": ann})
-                            _time.sleep(0.16)
-
-                        if premature_done:
+                        # HARD ENFORCEMENT: execute STRICTLY ONE atomic action per screenshot cycle!
+                        # Never blind-batch click+type or skip post-action visual verification.
+                        sub = next((x for x in raw_actions if isinstance(x, dict)), None)
+                        if not sub:
                             continue
 
-                        if done_after and not switched_context:
-                            summary = plan_summary or "All set."
+                        act = str(sub.get("action") or sub.get("type") or "done").strip().lower()
+                        thought = str(sub.get("thought") or top_thought).strip()
+
+                        el_hit = None
+                        bid = sub.get("id") if sub.get("id") is not None else sub.get("element")
+                        if bid is not None:
+                            try:
+                                el_hit = by_id.get(int(bid))
+                            except Exception:
+                                el_hit = None
+                        if el_hit:
+                            sub["x"] = el_hit["x"]
+                            sub["y"] = el_hit["y"]
+                            sub["w"] = el_hit.get("w")
+                            sub["h"] = el_hit.get("h")
+                            if not sub.get("label"):
+                                sub["label"] = el_hit["text"]
+                        if act == "click_id":
+                            act = "click"
+                        elif act == "double_click_id":
+                            act = "double_click"
+                        elif act == "right_click_id":
+                            act = "right_click"
+                        elif act == "keyboard":
+                            act = "shortcut"
+                            sub["shortcut"] = sub.get("shortcut") or sub.get("text") or ""
+
+                        label = str(sub.get("label") or sub.get("query") or sub.get("url") or sub.get("app") or sub.get("text") or sub.get("shortcut") or act).strip()
+
+                        if act == "done":
+                            real_acts = [h for h in history if not h.startswith(("Focused ", "Notice ", "BLOCKED "))]
+                            if step == 1 and not real_acts and has_action_verb:
+                                history.append("Notice: you returned 'done' without executing any action yet. Perform the first requested action now.")
+                                continue
+                            summary = _clean_speech(str(sub.get("summary") or plan_summary or thought)) or "All set."
                             self._line({"type": "done", "step": step, "summary": summary})
                             _remember_turn(summary, snap.get("front_app", ""), active_tab_hint)
                             _speak_summary(summary)
                             return
 
-                        # System-1 Sarvam Prism completion check (only if we didn't just switch tabs/apps!)
-                        if not switched_context and prism is not None and not state.offline and history:
-                            if prism.check_skydive_done(goal, history, snap.get("front_app", "")):
-                                summary = plan_summary or "All set."
-                                self._line({"type": "done", "step": step, "summary": summary})
-                                _remember_turn(summary, snap.get("front_app", ""), active_tab_hint)
-                                _speak_summary(summary)
+                        # HARD FOCUS-SAFETY GUARD before typing: prevents typing code into VS Code Explorer / file-rename boxes!
+                        if act == "type":
+                            txt_to_type = str(sub.get("text") or "")
+                            live_focus = desktop_mcp.get_focused_element() if not focused.get("ok") else focused
+                            haz = str(live_focus.get("hazard") or "")
+                            is_code_or_long = ("\n" in txt_to_type) or len(txt_to_type) > 35
+                            wants_rename = "rename" in low_goal or "name the file" in low_goal or "save as" in low_goal
+                            if haz in ("file_rename_input", "sidebar_tree", "sidebar_rename_or_filter") and (is_code_or_long or not wants_rename):
+                                if haz in ("file_rename_input", "sidebar_rename_or_filter"):
+                                    desktop_mcp.desktop_type_and_shortcut(shortcut="escape", confirmed=True)
+                                    _time.sleep(0.18)
+                                warn_blk = (
+                                    f"BLOCKED typing into {haz} (role={live_focus.get('role')}, desc={live_focus.get('desc')!r}, "
+                                    f"pos=({live_focus.get('x')},{live_focus.get('y')})). "
+                                    f"NEVER type code into the left Explorer sidebar or a rename box! "
+                                    f"First press {mod_key}+n for a new editor tab OR click inside the large code editor canvas (e.g. x=520, y=360), "
+                                    f"then verify focus on the next screenshot before typing."
+                                )
+                                history.append(warn_blk)
+                                self._line({"type": "executed", "step": step, "action": "focus_guard", "result": f"Prevented typing into {haz}; refocusing editor."})
+                                continue
+                            if live_focus.get("ok") and not live_focus.get("editable") and haz == "non_editable_control" and is_code_or_long:
+                                warn_blk = (
+                                    f"BLOCKED typing {len(txt_to_type)} chars into non-editable control "
+                                    f"(role={live_focus.get('role')}, desc={live_focus.get('desc')!r}). "
+                                    f"Click the actual text input/editor first and verify on the next screenshot."
+                                )
+                                history.append(warn_blk)
+                                self._line({"type": "executed", "step": step, "action": "focus_guard", "result": "Clicked control is not editable; refocusing."})
+                                continue
+
+                        # Stuck-loop detector: warn on 2nd identical action, abort cleanly on 4th
+                        sig = f"{act}:{label[:60].lower()}:{round(float(sub.get('x', -1)), -1)}:{round(float(sub.get('y', -1)), -1)}"
+                        repeat_counts[sig] = repeat_counts.get(sig, 0) + 1
+                        if repeat_counts[sig] == 2 and act not in ("scroll",):
+                            history.append(f"Notice: you just repeated {act}({label[:40]}). If it did not take effect, try a different target, shortcut, or coordinate.")
+                        elif repeat_counts[sig] >= 4 and act not in ("scroll",):
+                            summary = plan_summary or "Stopped to avoid repeating the same action."
+                            self._line({"type": "done", "step": step, "summary": summary})
+                            _remember_turn(summary, snap.get("front_app", ""), active_tab_hint)
+                            _speak_summary(summary)
+                            return
+
+                        ann = None
+                        if "x" in sub and "y" in sub:
+                            is_teach_ann = (act == "annotate" or teach_only)
+                            ann_shape = str(sub.get("shape") or ("box" if is_teach_ann else "tap"))
+                            if not is_teach_ann and act in ("click", "double_click", "right_click"):
+                                ann_shape = "tap"
+                            ann_ttl = 6.5 if is_teach_ann else 0.38
+                            ann = desktop_mcp.add_annotation(
+                                x=float(sub["x"]), y=float(sub["y"]),
+                                w=sub.get("w"), h=sub.get("h"),
+                                label=label[:150] if is_teach_ann else label[:40],
+                                shape=ann_shape,
+                                color=overlay_color, bg_color=overlay_bg, text_color=overlay_text,
+                                ttl=ann_ttl,
+                            )
+                        self._line({"type": "plan", "step": step, "action": act, "plan": sub, "thought": thought, "annotation": ann})
+
+                        if desktop_mcp.is_stopped():
+                            self._line({"type": "stopped", "step": step, "message": "Skydive stopped."})
+                            return
+
+                        desc_for_prism = f"desktop {act}: {label} {sub.get('text', '')} {sub.get('shortcut', '')}"
+                        is_sensitive = desktop_mcp._is_risky(desc_for_prism) or str(sub.get("shortcut", "")).lower() in ("cmd+q", "alt+f4", "cmd+backspace")
+                        if act not in ("annotate", "switch_tab", "window") and not confirmed and is_sensitive and audit_log.policy.get("maker_checker_enabled", True):
+                            threshold = float(audit_log.policy.get("prism_threshold", 0.55))
+                            prism_res = None
+                            if prism is not None:
+                                try:
+                                    prism_res = prism.assess_action(f"{desc_for_prism} (goal: {goal})")
+                                except Exception:
+                                    prism_res = None
+                            if prism_res is None:
+                                prism_res = {"model": "local-guard", "needs_approval": True, "risk_probability": 0.88, "domain": "desktop"}
+                            needs_app = bool(prism_res.get("needs_approval") or float(prism_res.get("risk_probability", 0)) >= threshold)
+                            prism_res["needs_approval"] = needs_app
+                            self._line({"type": "prism", "step": step, "prism": prism_res})
+                            if needs_app:
+                                audit_log.record(
+                                    event_type="skydive_gate", action=f"{act}: {label}",
+                                    decision="PAUSED_FOR_APPROVAL", domain=str(prism_res.get("domain") or "desktop"),
+                                    risk_probability=prism_res.get("risk_probability"), detail=goal,
+                                    mode="local" if state.offline else "cloud",
+                                )
+                                warn_msg = f"Paused before {label}. Please approve to continue."
+                                self._line({
+                                    "type": "approval_required", "step": step,
+                                    "action": act, "plan": sub, "prism": prism_res,
+                                    "message": warn_msg,
+                                })
+                                _speak_summary(warn_msg)
                                 return
+
+                        settle_s = 0.24
+                        if act == "annotate":
+                            res = _clean_speech(str(sub.get("summary") or plan_summary or label)) or "Highlighted it on screen."
+                            history.append(f"Step {step}: annotated {label}")
+                            self._line({"type": "executed", "step": step, "action": act, "result": res, "annotation": ann})
+                            if teach_only or not has_action_verb or step >= 2:
+                                self._line({"type": "done", "step": step, "summary": res, "annotation": ann})
+                                _remember_turn(res, snap.get("front_app", ""), active_tab_hint)
+                                _speak_summary(res)
+                                return
+                            continue
+                        elif act == "switch_tab":
+                            q_tab = str(sub.get("query") or label)
+                            sw = desktop_mcp.switch_browser_tab(q_tab, open_if_missing=True)
+                            res = sw.get("message") or f"Switched to {q_tab}."
+                            active_tab_hint = q_tab
+                            cached_tabs = None
+                            settle_s = 0.35
+                        elif act == "open_url":
+                            u_str = str(sub.get("url") or label)
+                            br_arg = str(sub.get("browser") or ("Safari" if "safari" in low_goal else ""))
+                            res = desktop_mcp.open_url_in_browser(u_str, new_tab=True, browser=br_arg)
+                            active_tab_hint = u_str
+                            cached_tabs = None
+                            settle_s = 0.55
+                        elif act == "window":
+                            res = desktop_mcp.window_manage(str(sub.get("layout") or sub.get("value") or label))
+                        elif act == "open_app":
+                            res = desktop_mcp.desktop_open_app(str(sub.get("app") or label))
+                            cached_tabs = None
+                            settle_s = 0.38
+                        elif act in ("click", "double_click", "right_click", "move"):
+                            if "x" not in sub or "y" not in sub:
+                                res = f"Skipped {act}: missing coordinates."
+                            else:
+                                res = desktop_mcp.native_mouse(act, float(sub["x"]), float(sub["y"]), speed=speed)
+                        elif act == "scroll":
+                            res = desktop_mcp.native_mouse("scroll", float(sub.get("x", 500)), float(sub.get("y", 500)),
+                                                           scroll_delta=int(sub.get("delta", -6)), speed=speed)
+                            settle_s = 0.28
+                        elif act == "type":
+                            res = desktop_mcp.desktop_type_and_shortcut(
+                                text=str(sub.get("text") or ""),
+                                press_enter=bool(sub.get("press_enter", False)),
+                                confirmed=True,
+                            )
+                            settle_s = 0.32 if bool(sub.get("press_enter", False)) else 0.24
+                        elif act == "shortcut":
+                            sc_norm = str(sub.get("shortcut") or "")
+                            if desktop_mcp.IS_MAC and sc_norm.lower().startswith("ctrl+") and sc_norm.lower() not in ("ctrl+tab", "ctrl+shift+tab", "ctrl+`", "ctrl+backtick"):
+                                sc_norm = "cmd+" + sc_norm[5:]
+                            res = desktop_mcp.desktop_type_and_shortcut(shortcut=sc_norm, confirmed=True)
+                            if sc_norm.lower() in ("cmd+t", "ctrl+t", "cmd+n", "ctrl+n", "cmd+l", "ctrl+l", "cmd+j", "ctrl+`", "ctrl+backtick", "cmd+shift+p"):
+                                settle_s = 0.45
+                        elif act == "system":
+                            res = desktop_mcp.run_system_action(str(sub.get("sys_action") or label), str(sub.get("value") or ""))
+                        else:
+                            res = f"Skipped unknown action '{act}'."
+
+                        if str(res).startswith(("USER_TAKEOVER:", "STOPPED:")):
+                            self._line({"type": "takeover", "step": step, "message": res})
+                            return
+
+                        history.append(f"Step {step}: {act}({label[:70]}) -> {res}")
+                        audit_log.record(
+                            event_type="skydive_step", action=f"{act}: {label[:120]}",
+                            decision="MAKER_CHECKER_APPROVED" if confirmed else "AUTO_APPROVED",
+                            domain="desktop", detail=str(res)[:240],
+                            mode="local" if state.offline else "cloud",
+                        )
+                        self._line({"type": "executed", "step": step, "action": act, "result": res, "annotation": ann})
+                        _time.sleep(settle_s)
+                        # Always loop back to capture a fresh post-action screenshot & verify before finishing!
 
                     final_sum = "All set."
                     self._line({"type": "done", "step": max_steps, "summary": final_sum})

@@ -264,4 +264,224 @@ def test_persistent_user_memory_and_task_priority_crud(tmp_path):
     assert store.memories() == []
 
 
+def test_focus_hazard_detection_for_ide_sidebar_and_rename(monkeypatch):
+    import json
+    def fake_run(payload):
+        return lambda cmd, timeout=1.5: (0, json.dumps(payload), "")
+
+    monkeypatch.setattr(desktop_mcp, "IS_MAC", True)
+    monkeypatch.setattr(desktop_mcp, "_ensure_mac_win_binary", lambda: "/tmp/fake_skydive_win")
+
+    # 1. VS Code Explorer tree -> sidebar_tree hazard
+    monkeypatch.setattr(desktop_mcp, "_run", fake_run({
+        "ok": True, "app": "Code", "role": "AXOutline", "desc": "Files Explorer",
+        "title": "", "placeholder": "", "dom_classes": "monaco-list explorer-folders-view",
+        "editable": False, "x": 90, "y": 210, "w": 180, "h": 500,
+    }))
+    f_tree = desktop_mcp.get_focused_element()
+    assert f_tree["hazard"] == "sidebar_tree"
+
+    # 2. VS Code inline rename box -> file_rename_input hazard
+    monkeypatch.setattr(desktop_mcp, "_run", fake_run({
+        "ok": True, "app": "Code", "role": "AXTextField", "desc": "Type file name",
+        "title": "", "placeholder": "Type file name", "dom_classes": "input",
+        "editable": True, "x": 110, "y": 190, "w": 160, "h": 22,
+    }))
+    f_ren = desktop_mcp.get_focused_element()
+    assert f_ren["hazard"] == "file_rename_input"
+
+    # 3. VS Code main editor textarea -> NO hazard!
+    monkeypatch.setattr(desktop_mcp, "_run", fake_run({
+        "ok": True, "app": "Code", "role": "AXTextArea", "desc": "Editor content",
+        "title": "", "placeholder": "", "dom_classes": "inputarea monaco-mouse-cursor-text",
+        "editable": True, "x": 540, "y": 380, "w": 680, "h": 520,
+    }))
+    f_ed = desktop_mcp.get_focused_element()
+    assert f_ed["hazard"] == "" and f_ed["editable"] is True
+
+
+def test_skydive_enforces_single_action_per_screenshot_and_focus_guard(tmp_path, monkeypatch):
+    import io
+    import json
+    import threading
+    from http.server import ThreadingHTTPServer
+    from PIL import Image
+    from sarvam_voice import server as web
+    from sarvam_voice.local_speech import ModeState
+    from sarvam_voice.tasks import TaskStore
+
+    # Ensure offline/mock vision path is used (no real network calls)
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+    monkeypatch.setattr(desktop_mcp, "_enabled", lambda: True)
+    monkeypatch.setattr(desktop_mcp, "list_browser_tabs", lambda: [])
+    monkeypatch.setattr(desktop_mcp, "get_system_snapshot", lambda fast=True: {"os": "macOS", "front_app": "Code", "front_window": "Untitled-1"})
+    monkeypatch.setattr(desktop_mcp, "extract_screen_elements", lambda jpg: [{"id": 1, "role": "text", "text": "Editor", "x": 520, "y": 360, "w": 400, "h": 300}])
+    monkeypatch.setattr(desktop_mcp, "annotate_som_jpeg", lambda jpg, els, quality=74: jpg)
+    monkeypatch.setattr(desktop_mcp, "add_annotation", lambda **kw: kw)
+    monkeypatch.setattr(desktop_mcp, "desktop_open_app", lambda app: f"Opened {app}.")
+
+    captures = []
+    def fake_capture(**kw):
+        captures.append(len(captures) + 1)
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 64), (20 * len(captures) % 255, 30, 40)).save(buf, format="JPEG")
+        return buf.getvalue()
+    monkeypatch.setattr(desktop_mcp, "capture_screen_jpeg", fake_capture)
+
+    # Step 1: Explorer sidebar is focused (hazard!). Step 2+: Editor is focused!
+    focus_seq = [
+        {"ok": True, "app": "Code", "role": "AXOutline", "desc": "Files Explorer", "title": "", "editable": False, "x": 90, "y": 200, "hazard": "sidebar_tree"},
+        {"ok": True, "app": "Code", "role": "AXTextArea", "desc": "Editor content", "title": "", "editable": True, "x": 520, "y": 360, "hazard": ""},
+        {"ok": True, "app": "Code", "role": "AXTextArea", "desc": "Editor content", "title": "", "editable": True, "x": 520, "y": 360, "hazard": ""},
+        {"ok": True, "app": "Code", "role": "AXTextArea", "desc": "Editor content", "title": "", "editable": True, "x": 520, "y": 360, "hazard": ""},
+    ]
+    focus_idx = [0]
+    def fake_focus():
+        i = min(focus_idx[0], len(focus_seq) - 1)
+        return focus_seq[i]
+    monkeypatch.setattr(desktop_mcp, "get_focused_element", fake_focus)
+
+    executed_ops = []
+    def fake_mouse(action, x, y, **kw):
+        executed_ops.append((action, x, y))
+        focus_idx[0] += 1  # Clicking editor moves focus to AXTextArea!
+        return f"Clicked ({x},{y})"
+    def fake_type(text="", shortcut="", press_enter=False, confirmed=False):
+        executed_ops.append(("type" if text else "shortcut", text or shortcut))
+        return "Done"
+    monkeypatch.setattr(desktop_mcp, "native_mouse", fake_mouse)
+    monkeypatch.setattr(desktop_mcp, "desktop_type_and_shortcut", fake_type)
+
+    # Fake VLM:
+    # Call 1: tries to type multiline code while Explorer sidebar is focused -> MUST BE BLOCKED!
+    # Call 2: returns a multi-action batch [click editor, type code] + done_after=True -> MUST ONLY CLICK (1 action!)
+    # Call 3: after fresh screenshot verifying editor focus, emits type code -> executes paste!
+    # Call 4: after fresh screenshot verifying code is visible, emits done!
+    vlm_calls = [0]
+    class FakeVision:
+        def explain(self, img_jpg, question="", mime="image/jpeg", citation=""):
+            vlm_calls[0] += 1
+            if vlm_calls[0] == 1:
+                return json.dumps({"action": "type", "text": "def binary_search(a, x):\n    return 0"})
+            if vlm_calls[0] == 2:
+                assert "BLOCKED typing into sidebar_tree" in question
+                return json.dumps({
+                    "actions": [
+                        {"action": "click", "x": 520, "y": 360, "label": "Editor canvas"},
+                        {"action": "type", "text": "SHOULD_NOT_BATCH"},
+                    ],
+                    "done_after": True,
+                })
+            if vlm_calls[0] == 3:
+                return json.dumps({"action": "type", "text": "def binary_search(a, x):\n    return 0"})
+            return json.dumps({"action": "done", "summary": "Verified binary search code in editor."})
+
+    class FakeVoice:
+        store = TaskStore(tmp_path / "t.db")
+        ledger = Ledger(tmp_path / "l.jsonl", cap=750)
+        speech = None
+
+    class FakeGate:
+        def models(self):
+            return []
+
+    handler = web.make_handler(FakeVoice(), FakeGate(), mode=ModeState(forced=True), vision=FakeVision())
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    port = srv.server_address[1]
+    monkeypatch.setattr(web, "LOCAL_HOSTS", web.LOCAL_HOSTS | {f"127.0.0.1:{port}"})
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        r = httpx.post(
+            f"http://127.0.0.1:{port}/api/desktop/skydive",
+            headers={"Host": f"127.0.0.1:{port}", "X-Voice-Agent": "1", "X-Mute-TTS": "1"},
+            json={"goal": "write binary search code in vs code", "max_steps": 6},
+            timeout=15.0,
+        )
+        assert r.status_code == 200
+        events = [json.loads(line) for line in r.text.splitlines() if line.strip()]
+    finally:
+        srv.shutdown()
+
+    # Proves: 4 fresh screenshots taken (1 per step), sidebar type was BLOCKED, batch was split to 1 click per screenshot!
+    assert len(captures) == 4
+    assert ("type", "SHOULD_NOT_BATCH") not in executed_ops
+    assert executed_ops == [("click", 520.0, 360.0), ("type", "def binary_search(a, x):\n    return 0")]
+    assert any(e.get("action") == "focus_guard" for e in events)
+    assert events[-1]["type"] == "done" and "binary search" in events[-1]["summary"].lower()
+
+
+def test_locate_question_never_opens_tab_and_replaces_old_boxes(tmp_path, monkeypatch):
+    import io
+    import json
+    import threading
+    from http.server import ThreadingHTTPServer
+    from PIL import Image
+    from sarvam_voice import server as web
+    from sarvam_voice.local_speech import ModeState
+    from sarvam_voice.tasks import TaskStore
+
+    # 1. Verify adding a second box annotation replaces the previous box (no overlapping clutter!)
+    desktop_mcp.clear_annotations()
+    desktop_mcp.add_annotation(120, 80, label="First box", shape="box", w=80, h=30)
+    desktop_mcp.add_annotation(180, 140, label="Second box", shape="box", w=80, h=30)
+    boxes = [a for a in desktop_mcp.get_annotations() if a["shape"] != "tap"]
+    assert len(boxes) == 1 and boxes[0]["label"] == "Second box"
+    desktop_mcp.clear_annotations()
+
+    # 2. Verify "where is gpt written" NEVER calls switch_browser_tab / open_url before seeing screen!
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+    monkeypatch.setattr(desktop_mcp, "_enabled", lambda: True)
+    monkeypatch.setattr(desktop_mcp, "list_browser_tabs", lambda: [])
+    monkeypatch.setattr(desktop_mcp, "get_system_snapshot", lambda fast=True: {"os": "macOS", "front_app": "Google Chrome", "front_window": "ChatGPT"})
+    monkeypatch.setattr(desktop_mcp, "extract_screen_elements", lambda jpg: [{"id": 3, "role": "text", "text": "ChatGPT", "x": 85, "y": 145, "w": 68, "h": 24}])
+    monkeypatch.setattr(desktop_mcp, "annotate_som_jpeg", lambda jpg, els, quality=74: jpg)
+    monkeypatch.setattr(desktop_mcp, "get_focused_element", lambda: {"ok": False})
+    tab_switches = []
+    monkeypatch.setattr(desktop_mcp, "switch_browser_tab", lambda *a, **kw: tab_switches.append((a, kw)) or {"ok": True})
+    monkeypatch.setattr(desktop_mcp, "open_url_in_browser", lambda *a, **kw: tab_switches.append(("open_url", a)) or "Opened")
+    def fake_capture(**kw):
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 64), (240, 240, 240)).save(buf, format="JPEG")
+        return buf.getvalue()
+    monkeypatch.setattr(desktop_mcp, "capture_screen_jpeg", fake_capture)
+
+    class FakeVision:
+        def explain(self, img_jpg, question="", mime="image/jpeg", citation=""):
+            return json.dumps({"thought": "ChatGPT is badge 3", "action": "annotate", "id": 3, "shape": "box", "label": "ChatGPT — top-left sidebar", "summary": "ChatGPT is in the top-left sidebar."})
+
+    class FakeVoice:
+        store = TaskStore(tmp_path / "t2.db")
+        ledger = Ledger(tmp_path / "l2.jsonl", cap=750)
+        speech = None
+
+    class FakeGate:
+        def models(self):
+            return []
+
+    handler = web.make_handler(FakeVoice(), FakeGate(), mode=ModeState(forced=True), vision=FakeVision())
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    port = srv.server_address[1]
+    monkeypatch.setattr(web, "LOCAL_HOSTS", web.LOCAL_HOSTS | {f"127.0.0.1:{port}"})
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        r = httpx.post(
+            f"http://127.0.0.1:{port}/api/desktop/skydive",
+            headers={"Host": f"127.0.0.1:{port}", "X-Voice-Agent": "1", "X-Mute-TTS": "1"},
+            json={"goal": "where is gpt written", "max_steps": 4},
+            timeout=15.0,
+        )
+        assert r.status_code == 200
+        events = [json.loads(line) for line in r.text.splitlines() if line.strip()]
+    finally:
+        srv.shutdown()
+
+    assert tab_switches == [], f"Should NEVER switch or open a tab for 'where is gpt written'! Got: {tab_switches}"
+    assert events[-1]["type"] == "done" and events[-1]["annotation"]["x"] == 85.0
+    desktop_mcp.clear_annotations()
+
+
+
+
 

@@ -18,6 +18,7 @@ Safety:
 """
 from __future__ import annotations
 
+import base64
 import ctypes
 import io
 import json
@@ -109,10 +110,10 @@ func drawProArrow(from p1: NSPoint, to p2: NSPoint, color: NSColor, width: CGFlo
     let dx = p2.x - p1.x
     let dy = p2.y - p1.y
     let dist = max(1.0, hypot(dx, dy))
-    // Subtle organic curve control point (sleek Skydive editorial feel)
+    if dist < 10.0 { return }
     let mid = NSPoint(x: (p1.x + p2.x) * 0.5, y: (p1.y + p2.y) * 0.5)
     let nx = -dy / dist, ny = dx / dist
-    let bend: CGFloat = min(22.0, dist * 0.14)
+    let bend: CGFloat = min(14.0, dist * 0.08)
     let ctrl = NSPoint(x: mid.x + nx * bend, y: mid.y + ny * bend)
 
     let shaft = NSBezierPath()
@@ -121,10 +122,9 @@ func drawProArrow(from p1: NSPoint, to p2: NSPoint, color: NSColor, width: CGFlo
     shaft.move(to: p1)
     shaft.curve(to: p2, controlPoint1: ctrl, controlPoint2: ctrl)
 
-    // Angle tangent at tip
     let angle = atan2(p2.y - ctrl.y, p2.x - ctrl.x)
-    let headLen: CGFloat = 12.5
-    let spread: CGFloat = 0.46
+    let headLen: CGFloat = 9.5
+    let spread: CGFloat = 0.45
     let head = NSBezierPath()
     head.lineCapStyle = .round
     head.lineJoinStyle = .round
@@ -132,18 +132,18 @@ func drawProArrow(from p1: NSPoint, to p2: NSPoint, color: NSColor, width: CGFlo
     head.line(to: p2)
     head.line(to: NSPoint(x: p2.x - headLen * cos(angle + spread), y: p2.y - headLen * sin(angle + spread)))
 
-    // Soft dark casing behind arrow so white arrows stay crisp over light pages too
-    NSColor.black.withAlphaComponent(0.28 * fade).setStroke()
-    shaft.lineWidth = width + 2.4
-    shaft.stroke()
-    head.lineWidth = width + 2.4
-    head.stroke()
-
-    color.setStroke()
+    let sh = NSShadow()
+    sh.shadowColor = NSColor.black.withAlphaComponent(0.32 * fade)
+    sh.shadowOffset = NSSize(width: 0, height: -1.5)
+    sh.shadowBlurRadius = 5.0
+    NSGraphicsContext.saveGraphicsState()
+    sh.set()
+    color.withAlphaComponent(0.95 * fade).setStroke()
     shaft.lineWidth = width
     shaft.stroke()
     head.lineWidth = width
     head.stroke()
+    NSGraphicsContext.restoreGraphicsState()
 }
 
 class OverlayView: NSView {
@@ -169,34 +169,34 @@ class OverlayView: NSView {
             let cx = CGFloat(a.x / 1000.0) * w
             let cy = h - CGFloat(a.y / 1000.0) * h
 
-            // 1. Sleek Monochrome Pro Tap Ripple (0.38s, zero neon red clutter!)
+            // 1. Sleek Monochrome Pro Tap Ripple (0.38s, zero clutter)
             if a.shape == "tap" {
                 let prog = min(1.0, age / CGFloat(baseTtl))
                 let eased = 1.0 - pow(1.0 - prog, 3.0)
                 let fade = max(0.0, 1.0 - prog)
-                let ringR: CGFloat = 6.0 + eased * 22.0
+                let ringR: CGFloat = 5.0 + eased * 18.0
                 let ring = NSBezierPath(ovalIn: NSRect(x: cx - ringR, y: cy - ringR, width: ringR * 2, height: ringR * 2))
-                NSColor.black.withAlphaComponent(0.28 * fade).setStroke()
-                ring.lineWidth = 3.2
+                NSColor.black.withAlphaComponent(0.22 * fade).setStroke()
+                ring.lineWidth = 2.6
                 ring.stroke()
                 NSColor.white.withAlphaComponent(0.92 * fade).setStroke()
-                ring.lineWidth = 1.8
+                ring.lineWidth = 1.5
                 ring.stroke()
-                let dotR: CGFloat = 3.6 * (1.0 - eased * 0.45)
+                let dotR: CGFloat = 3.2 * (1.0 - eased * 0.45)
                 let dot = NSBezierPath(ovalIn: NSRect(x: cx - dotR, y: cy - dotR, width: dotR * 2, height: dotR * 2))
                 NSColor(calibratedRed: 0.07, green: 0.08, blue: 0.11, alpha: 0.85 * fade).setFill()
                 dot.fill()
                 continue
             }
 
-            // 2. Pro OpenAI-Skydive Write-On Card + Highlight Box + Arrow + Hover-to-Pin!
+            // 2. Ultra-Minimal OpenAI-Skydive Editorial Highlight + Smart Non-Overlapping Callout Card
             let targetRect: NSRect
             if let bwNorm = a.w, let bhNorm = a.h, bwNorm > 4, bhNorm > 4 {
-                let rw = max(28.0, CGFloat(bwNorm / 1000.0) * w + 12.0)
-                let rh = max(24.0, CGFloat(bhNorm / 1000.0) * h + 10.0)
+                let rw = max(24.0, CGFloat(bwNorm / 1000.0) * w + 10.0)
+                let rh = max(20.0, CGFloat(bhNorm / 1000.0) * h + 8.0)
                 targetRect = NSRect(x: cx - rw * 0.5, y: cy - rh * 0.5, width: rw, height: rh)
             } else {
-                let r = max(20.0, CGFloat(a.radius) * 0.85)
+                let r = max(18.0, CGFloat(a.radius) * 0.72)
                 targetRect = NSRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
             }
 
@@ -204,27 +204,54 @@ class OverlayView: NSView {
             let bgHex = a.bg_color ?? "#ffffff"
             let txtHex = a.text_color ?? "#0b1220"
 
-            // Precompute card rect so hover-to-keep-alive checks BOTH card & target highlight!
-            var placeRight = true
-            var fullBounds = NSRect.zero
-            let padX: CGFloat = 20.0, padY: CGFloat = 14.0
-            let maxBoxW: CGFloat = 410.0
+            // Smart 4-way collision-free placement (never overlaps target, menu bar, or screen edges!)
+            enum CardSide { case below, right, left, above }
+            var chosenSide: CardSide = .below
+            let padX: CGFloat = 18.0, padY: CGFloat = 11.0
+            let maxBoxW: CGFloat = 340.0
+            let topSafe: CGFloat = 46.0
+            let edgeSafe: CGFloat = 24.0
+            let gap: CGFloat = 34.0
             let para = NSMutableParagraphStyle()
             para.lineBreakMode = .byWordWrapping
-            para.lineSpacing = 3.2
+            para.lineSpacing = 2.6
             if !a.label.isEmpty {
                 let measureAttrs: [NSAttributedString.Key: Any] = [
-                    .font: NSFont.systemFont(ofSize: 16.0, weight: .medium),
+                    .font: NSFont.systemFont(ofSize: 14.5, weight: .medium),
                     .paragraphStyle: para
                 ]
-                fullBounds = NSAttributedString(string: a.label, attributes: measureAttrs)
-                    .boundingRect(with: NSSize(width: maxBoxW, height: 240), options: [.usesLineFragmentOrigin, .usesFontLeading])
-                let boxW = min(maxBoxW + padX * 2, ceil(fullBounds.width) + padX * 2 + 8)
+                let fullBounds = NSAttributedString(string: a.label, attributes: measureAttrs)
+                    .boundingRect(with: NSSize(width: maxBoxW, height: 200), options: [.usesLineFragmentOrigin, .usesFontLeading])
+                let boxW = min(maxBoxW + padX * 2, ceil(fullBounds.width) + padX * 2 + 6)
                 let boxH = ceil(fullBounds.height) + padY * 2
-                placeRight = (targetRect.maxX + 66 + boxW) < (w - 24)
-                let bx = placeRight ? (targetRect.maxX + 58) : max(24, targetRect.minX - 58 - boxW)
-                let by = max(24, min(h - boxH - 24, cy - boxH * 0.5))
-                cardRect = NSRect(x: bx, y: by, width: boxW, height: boxH)
+
+                let clampX = { (x: CGFloat) in max(edgeSafe, min(w - boxW - edgeSafe - 16, x)) }
+                let clampY = { (y: CGFloat) in max(edgeSafe, min(h - topSafe - boxH, y)) }
+
+                let candBelow = NSRect(x: clampX(targetRect.midX - boxW * 0.5), y: targetRect.minY - gap - boxH, width: boxW, height: boxH)
+                let candRight = NSRect(x: targetRect.maxX + gap, y: clampY(targetRect.midY - boxH * 0.5), width: boxW, height: boxH)
+                let candLeft  = NSRect(x: targetRect.minX - gap - boxW, y: clampY(targetRect.midY - boxH * 0.5), width: boxW, height: boxH)
+                let candAbove = NSRect(x: clampX(targetRect.midX - boxW * 0.5), y: targetRect.maxY + gap, width: boxW, height: boxH)
+
+                let fits: (NSRect) -> Bool = { r in
+                    r.minX >= edgeSafe && r.maxX <= (w - edgeSafe - 14) &&
+                    r.minY >= edgeSafe && r.maxY <= (h - topSafe) &&
+                    !r.insetBy(dx: -8, dy: -8).intersects(targetRect)
+                }
+
+                // Prefer below when target is near the top bar (tabs/nav); otherwise right -> below -> left -> above
+                let nearTop = targetRect.maxY > (h - 145.0)
+                let order: [(CardSide, NSRect)] = nearTop
+                    ? [(.below, candBelow), (.right, candRight), (.left, candLeft), (.above, candAbove)]
+                    : [(.right, candRight), (.below, candBelow), (.left, candLeft), (.above, candAbove)]
+
+                if let best = order.first(where: { fits($0.1) }) {
+                    chosenSide = best.0
+                    cardRect = best.1
+                } else {
+                    chosenSide = .below
+                    cardRect = NSRect(x: clampX(targetRect.midX - boxW * 0.5), y: clampY(targetRect.minY - gap - boxH), width: boxW, height: boxH)
+                }
             }
 
             // HOVER-TO-KEEP-ALIVE: while cursor hovers over card OR drawn target shape, keep pinned!
@@ -239,68 +266,87 @@ class OverlayView: NSView {
             let fadeOut: CGFloat = isHovered ? 1.0 : min(1.0, remaining / 0.55)
             let fade = fadeIn * fadeOut
 
-            let bgCol = hexColor(bgHex, alpha: 0.96 * fade)
+            let bgCol = hexColor(bgHex, alpha: 0.97 * fade)
             let txtCol = hexColor(txtHex, alpha: fade)
+            // Use crisp accent border (subtle blue-slate on white card, or matching bg color if colored like green)
+            let isWhiteCard = bgHex.lowercased() == "#ffffff" || bgHex.lowercased() == "#fff"
+            let strokeCol = isWhiteCard
+                ? NSColor(calibratedRed: 0.12, green: 0.45, blue: 0.96, alpha: (isHovered ? 0.96 : 0.86) * fade)
+                : bgCol.withAlphaComponent((isHovered ? 1.0 : 0.92) * fade)
 
-            // Crisp Target Highlight Box / Pill (sleek white + obsidian casing, zero neon red!)
+            // Crisp Minimal Target Highlight Frame (thin 1.8px stroke + soft shadow, zero chunky black border!)
             if a.shape == "box" || a.shape == "circle" || a.shape == "callout" || a.shape == "arrow" {
                 let hp = a.shape == "circle"
                     ? NSBezierPath(ovalIn: targetRect)
-                    : NSBezierPath(roundedRect: targetRect, xRadius: 11, yRadius: 11)
-                NSColor.black.withAlphaComponent((isHovered ? 0.36 : 0.24) * fade).setStroke()
-                hp.lineWidth = 4.6
+                    : NSBezierPath(roundedRect: targetRect, xRadius: 8, yRadius: 8)
+                strokeCol.withAlphaComponent((isHovered ? 0.14 : 0.07) * fade).setFill()
+                hp.fill()
+                let fsh = NSShadow()
+                fsh.shadowColor = NSColor.black.withAlphaComponent(0.24 * fade)
+                fsh.shadowOffset = NSSize(width: 0, height: -1)
+                fsh.shadowBlurRadius = 6
+                NSGraphicsContext.saveGraphicsState()
+                fsh.set()
+                strokeCol.setStroke()
+                hp.lineWidth = isHovered ? 2.2 : 1.8
                 hp.stroke()
-                bgCol.withAlphaComponent((isHovered ? 1.0 : 0.92) * fade).setStroke()
-                hp.lineWidth = 2.4
-                hp.stroke()
-                if isHovered {
-                    bgCol.withAlphaComponent(0.10 * fade).setFill()
-                    hp.fill()
-                }
+                NSGraphicsContext.restoreGraphicsState()
             }
 
             if !a.label.isEmpty {
-                let charsToShow = max(1, min(a.label.count, Int(age * 58.0) + 1))
+                let charsToShow = max(1, min(a.label.count, Int(age * 65.0) + 1))
                 let visibleStr = String(a.label.prefix(charsToShow))
                 let attrs: [NSAttributedString.Key: Any] = [
-                    .font: NSFont.systemFont(ofSize: 16.0, weight: .medium),
+                    .font: NSFont.systemFont(ofSize: 14.5, weight: .medium),
                     .foregroundColor: txtCol,
                     .paragraphStyle: para
                 ]
                 let visAttr = NSAttributedString(string: visibleStr, attributes: attrs)
 
                 let shadow = NSShadow()
-                shadow.shadowColor = NSColor.black.withAlphaComponent(0.24 * fade)
-                shadow.shadowOffset = NSSize(width: 0, height: -6)
-                shadow.shadowBlurRadius = 20
+                shadow.shadowColor = NSColor.black.withAlphaComponent(0.18 * fade)
+                shadow.shadowOffset = NSSize(width: 0, height: -5)
+                shadow.shadowBlurRadius = 18
                 NSGraphicsContext.saveGraphicsState()
                 shadow.set()
-                let card = NSBezierPath(roundedRect: cardRect, xRadius: 18, yRadius: 18)
+                let card = NSBezierPath(roundedRect: cardRect, xRadius: 15, yRadius: 15)
                 bgCol.setFill()
                 card.fill()
                 NSGraphicsContext.restoreGraphicsState()
 
-                // Subtle hairline edge (intensifies slightly when hovered/pinned)
-                NSColor.black.withAlphaComponent((isHovered ? 0.22 : 0.10) * fade).setStroke()
-                let border = NSBezierPath(roundedRect: cardRect, xRadius: 18, yRadius: 18)
-                border.lineWidth = isHovered ? 1.5 : 1.0
+                // Delicate hairline edge
+                NSColor.black.withAlphaComponent((isHovered ? 0.16 : 0.07) * fade).setStroke()
+                let border = NSBezierPath(roundedRect: cardRect, xRadius: 15, yRadius: 15)
+                border.lineWidth = 0.75
                 border.stroke()
 
-                // Crisp vector arrow from card to exact target box edge
+                // Minimal vector pointer arrow from nearest card edge to nearest target edge (8px breathing gap!)
                 if a.shape != "bubble" {
-                    let ax1 = placeRight ? (cardRect.minX - 6) : (cardRect.maxX + 6)
-                    let ay1 = cardRect.midY
-                    let ax2 = placeRight ? (targetRect.maxX + 8) : (targetRect.minX - 8)
-                    let ay2 = targetRect.midY
-                    drawProArrow(from: NSPoint(x: ax1, y: ay1), to: NSPoint(x: ax2, y: ay2), color: bgCol, width: 3.0, fade: fade)
+                    let pFrom: NSPoint
+                    let pTo: NSPoint
+                    switch chosenSide {
+                    case .below:
+                        pFrom = NSPoint(x: max(cardRect.minX + 18, min(cardRect.maxX - 18, targetRect.midX)), y: cardRect.maxY + 5)
+                        pTo = NSPoint(x: targetRect.midX, y: targetRect.minY - 7)
+                    case .above:
+                        pFrom = NSPoint(x: max(cardRect.minX + 18, min(cardRect.maxX - 18, targetRect.midX)), y: cardRect.minY - 5)
+                        pTo = NSPoint(x: targetRect.midX, y: targetRect.maxY + 7)
+                    case .right:
+                        pFrom = NSPoint(x: cardRect.minX - 5, y: max(cardRect.minY + 14, min(cardRect.maxY - 14, targetRect.midY)))
+                        pTo = NSPoint(x: targetRect.maxX + 7, y: targetRect.midY)
+                    case .left:
+                        pFrom = NSPoint(x: cardRect.maxX + 5, y: max(cardRect.minY + 14, min(cardRect.maxY - 14, targetRect.midY)))
+                        pTo = NSPoint(x: targetRect.minX - 7, y: targetRect.midY)
+                    }
+                    drawProArrow(from: pFrom, to: pTo, color: strokeCol, width: 2.0, fade: fade)
                 }
 
                 visAttr.draw(in: NSRect(x: cardRect.minX + padX, y: cardRect.minY + padY - 1, width: cardRect.width - padX * 2, height: cardRect.height - padY * 2 + 4))
 
-                // Sleek OpenAI-Skydive trailing status dot
-                let dotX = cardRect.maxX + 10
-                if dotX + 10 < w {
-                    let sdot = NSBezierPath(ovalIn: NSRect(x: dotX, y: cardRect.midY - 5, width: 10, height: 10))
+                // Minimal Skydive status dot
+                let dotX = cardRect.maxX + 8
+                if dotX + 8 < w - 8 {
+                    let sdot = NSBezierPath(ovalIn: NSRect(x: dotX, y: cardRect.midY - 4, width: 8, height: 8))
                     bgCol.setFill()
                     sdot.fill()
                 }
@@ -475,14 +521,17 @@ def add_annotation(x: float, y: float, label: str = "", shape: str = "tap",
         "at": time.time(),
     }
     with _STATE_LOCK:
-        # Keep only active non-expired annotations so stale rings NEVER pile up!
+        # Keep only active non-expired annotations AND replace prior callout boxes so
+        # overlapping duplicate boxes NEVER pile up on screen!
         now_t = time.time()
         _ANNOTATIONS[:] = [a for a in _ANNOTATIONS if now_t - float(a.get("at", 0)) < float(a.get("ttl", 1.5))]
         if sh == "tap":
             _ANNOTATIONS[:] = [a for a in _ANNOTATIONS if a.get("shape") != "tap"]
+        else:
+            _ANNOTATIONS[:] = [a for a in _ANNOTATIONS if a.get("shape") == "tap"]
         _ANNOTATIONS.append(item)
-        if len(_ANNOTATIONS) > 6:
-            del _ANNOTATIONS[:-6]
+        if len(_ANNOTATIONS) > 3:
+            del _ANNOTATIONS[:-3]
         _LAST_CURSOR.update({"x": item["x"], "y": item["y"], "at": item["at"], "label": item["label"]})
         snapshot = list(_ANNOTATIONS)
     _sync_native_overlay(snapshot)
@@ -647,6 +696,79 @@ func axAttr(_ el: AXUIElement, _ attr: String) -> AnyObject? {
 
 let cmd = CommandLine.arguments.count >= 2 ? CommandLine.arguments[1] : "list"
 let query = CommandLine.arguments.count >= 3 ? CommandLine.arguments[2].lowercased() : ""
+
+if cmd == "focused" {
+    let frontApp = NSWorkspace.shared.frontmostApplication
+    let appName = frontApp?.localizedName ?? ""
+    let pid = frontApp?.processIdentifier ?? 0
+    var out: [String: Any] = [
+        "ok": false, "app": appName, "pid": pid,
+        "role": "", "subrole": "", "title": "", "desc": "",
+        "placeholder": "", "dom_classes": "", "editable": false,
+        "x": -1, "y": -1, "w": 0, "h": 0,
+    ]
+    var focusedObj: AnyObject?
+    let sysWide = AXUIElementCreateSystemWide()
+    var got: AXError = .failure
+    if pid > 0 {
+        let appEl = AXUIElementCreateApplication(pid)
+        got = AXUIElementCopyAttributeValue(appEl, kAXFocusedUIElementAttribute as CFString, &focusedObj)
+        if got != .success {
+            AXUIElementSetAttributeValue(appEl, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+            AXUIElementSetAttributeValue(appEl, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+            usleep(60_000)
+            got = AXUIElementCopyAttributeValue(appEl, kAXFocusedUIElementAttribute as CFString, &focusedObj)
+        }
+    }
+    if got != .success {
+        got = AXUIElementCopyAttributeValue(sysWide, kAXFocusedUIElementAttribute as CFString, &focusedObj)
+    }
+    if got == .success, let elObj = focusedObj {
+        let el = elObj as! AXUIElement
+        let role = (axAttr(el, kAXRoleAttribute) as? String) ?? ""
+        let subrole = (axAttr(el, kAXSubroleAttribute) as? String) ?? ""
+        let title = (axAttr(el, kAXTitleAttribute) as? String) ?? ""
+        let desc = (axAttr(el, kAXDescriptionAttribute) as? String) ?? ""
+        let ph = (axAttr(el, "AXPlaceholderValue") as? String) ?? ""
+        let domArr = (axAttr(el, "AXDOMClassList") as? [String]) ?? []
+        let domStr = domArr.joined(separator: " ")
+        let editableAttr = (axAttr(el, "AXEditable") as? Bool) ?? false
+        let lowDom = domStr.lowercased()
+        let lowMeta = (title + " " + desc + " " + ph + " " + domStr).lowercased()
+        let isTextRole = role == "AXTextArea" || role == "AXTextField" || role == "AXSearchField" || role == "AXComboBox"
+        let isEditable = isTextRole || editableAttr || lowDom.contains("inputarea") || lowDom.contains("xterm-helper-textarea") || lowDom.contains("prosemirror") || lowMeta.contains("editor content")
+        out["ok"] = true
+        out["role"] = role
+        out["subrole"] = subrole
+        out["title"] = String(title.prefix(80))
+        out["desc"] = String(desc.prefix(120))
+        out["placeholder"] = String(ph.prefix(80))
+        out["dom_classes"] = String(domStr.prefix(140))
+        out["editable"] = isEditable
+        var pos = CGPoint.zero
+        var sz = CGSize.zero
+        if let pVal = axAttr(el, kAXPositionAttribute), CFGetTypeID(pVal) == AXValueGetTypeID() {
+            AXValueGetValue(pVal as! AXValue, .cgPoint, &pos)
+        }
+        if let sVal = axAttr(el, kAXSizeAttribute), CFGetTypeID(sVal) == AXValueGetTypeID() {
+            AXValueGetValue(sVal as! AXValue, .cgSize, &sz)
+        }
+        let scr = CGDisplayBounds(CGMainDisplayID())
+        if scr.width > 0 && scr.height > 0 && (sz.width > 0 || sz.height > 0) {
+            out["x"] = Int(round(((pos.x + sz.width / 2.0) / scr.width) * 1000.0))
+            out["y"] = Int(round(((pos.y + sz.height / 2.0) / scr.height) * 1000.0))
+            out["w"] = Int(round((sz.width / scr.width) * 1000.0))
+            out["h"] = Int(round((sz.height / scr.height) * 1000.0))
+        }
+    }
+    if let data = try? JSONSerialization.data(withJSONObject: out), let s = String(data: data, encoding: .utf8) {
+        print(s)
+    } else {
+        print("{\"ok\":false}")
+    }
+    exit(0)
+}
+
 let opts = CGWindowListOption([.optionAll, .excludeDesktopElements])
 let winList = (CGWindowListCopyWindowInfo(opts, kCGNullWindowID) as? [[String: Any]]) ?? []
 
@@ -770,6 +892,107 @@ def _ensure_mac_win_binary() -> Path | None:
             return bin_path if rc == 0 and bin_path.exists() else None
         except Exception:
             return None
+
+
+def get_focused_element() -> dict:
+    """Fast (<20ms) OS accessibility check of the currently focused UI element.
+    Prevents typing code into sidebars, Explorer trees, or file-rename boxes!"""
+    base = {
+        "ok": False, "app": "", "role": "", "subrole": "", "title": "",
+        "desc": "", "placeholder": "", "dom_classes": "", "editable": False,
+        "x": -1, "y": -1, "w": 0, "h": 0, "hazard": "",
+    }
+    if IS_MAC:
+        win_bin = _ensure_mac_win_binary()
+        if win_bin:
+            rc, out, _ = _run([str(win_bin), "focused"], timeout=1.5)
+            if rc == 0 and out:
+                try:
+                    data = json.loads(out)
+                    if isinstance(data, dict):
+                        base.update(data)
+                except Exception:
+                    pass
+    elif IS_WIN:
+        ps = (
+            "Add-Type -AssemblyName UIAutomationClient; "
+            "$el = [System.Windows.Automation.AutomationElement]::FocusedElement; "
+            "if ($el) { $c = $el.Current; $r = $c.BoundingRectangle; "
+            "@{ok=$true; role=$c.ControlType.ProgrammaticName; title=$c.Name; "
+            "desc=$c.ClassName; editable=($c.ControlType.ProgrammaticName -match 'Edit|Document'); "
+            "x=[int]$r.X; y=[int]$r.Y; w=[int]$r.Width; h=[int]$r.Height} | ConvertTo-Json -Compress }"
+        )
+        out = _powershell(ps, timeout=2.0)
+        if out:
+            try:
+                data = json.loads(out)
+                if isinstance(data, dict):
+                    base.update(data)
+            except Exception:
+                pass
+    # Classify common focus hazards (Explorer sidebar, file-rename box, non-editable tree/list)
+    role = str(base.get("role") or "")
+    meta = " ".join(str(base.get(k) or "") for k in ("title", "desc", "placeholder", "dom_classes")).lower()
+    app_low = str(base.get("app") or "").lower()
+    fx = int(base.get("x", -1) or -1)
+    fw = int(base.get("w", 0) or 0)
+    fh = int(base.get("h", 0) or 0)
+    if any(k in meta for k in ("type file name", "file name", "rename", "explorer-item-input")):
+        base["hazard"] = "file_rename_input"
+    elif role in ("AXOutline", "AXRow", "AXTable", "AXList", "AXCell", "ControlType.TreeItem", "ControlType.Tree") or "explorer-folders-view" in meta or "files explorer" in meta:
+        base["hazard"] = "sidebar_tree"
+    elif any(k in app_low for k in ("code", "cursor", "windsurf")) and role == "AXTextField" and fx >= 0 and fx < 260 and fh > 0 and fh < 45:
+        base["hazard"] = "sidebar_rename_or_filter"
+    elif base.get("ok") and not base.get("editable") and role in ("AXButton", "AXTabButton", "AXMenuItem", "AXToolbar", "AXWindow", "AXStaticText", "AXImage"):
+        base["hazard"] = "non_editable_control"
+    return base
+
+
+def _atomic_paste_text(text: str) -> bool:
+    """Paste multiline text atomically via the OS clipboard (preserving and restoring
+    the user's existing clipboard). Avoids IDE auto-indent doubling and auto-bracket
+    duplication when entering multi-line source code!"""
+    if IS_MAC:
+        prev_clip: bytes | None = None
+        try:
+            r_get = subprocess.run(["pbpaste"], capture_output=True, timeout=1.5)
+            if r_get.returncode == 0:
+                prev_clip = r_get.stdout
+        except Exception:
+            prev_clip = None
+        try:
+            r_set = subprocess.run(["pbcopy"], input=text.encode("utf-8"), timeout=1.5)
+            if r_set.returncode != 0:
+                return False
+            time.sleep(0.04)
+            _osascript('tell application "System Events" to keystroke "v" using {command down}', timeout=3.0)
+            time.sleep(0.14)
+            return True
+        except Exception:
+            return False
+        finally:
+            if prev_clip is not None:
+                try:
+                    subprocess.run(["pbcopy"], input=prev_clip, timeout=1.5)
+                except Exception:
+                    pass
+    if IS_WIN:
+        try:
+            b64 = base64.b64encode(text.encode("utf-8")).decode("ascii")
+            ps = (
+                "$prev = Get-Clipboard -Raw -ErrorAction SilentlyContinue; "
+                f"$txt = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String('{b64}')); "
+                "Set-Clipboard -Value $txt; Start-Sleep -Milliseconds 50; "
+                "Add-Type -AssemblyName System.Windows.Forms; "
+                "[System.Windows.Forms.SendKeys]::SendWait('^v'); "
+                "Start-Sleep -Milliseconds 140; "
+                "if ($null -ne $prev) { Set-Clipboard -Value $prev }"
+            )
+            _powershell(ps, timeout=4.0)
+            return True
+        except Exception:
+            return False
+    return False
 
 
 def list_browser_tabs() -> list[dict]:
@@ -2177,9 +2400,14 @@ def desktop_type_and_shortcut(text: str = "", shortcut: str = "",
     if IS_MAC:
         parts = []
         if text:
-            if not native_type_text(text, char_delay=0.005):
+            is_multiline_block = ("\n" in text and len(text) > 25)
+            if is_multiline_block and _atomic_paste_text(text):
+                parts.append(f"pasted {len(text)} chars")
+            elif not native_type_text(text, char_delay=0.005):
                 _osascript(f'tell application "System Events" to keystroke "{_as_escape(text)}"', timeout=4.0)
-            parts.append(f"typed {len(text)} chars")
+                parts.append(f"typed {len(text)} chars")
+            else:
+                parts.append(f"typed {len(text)} chars")
         if sc:
             tokens = [t.strip() for t in sc.split("+") if t.strip()]
             key = tokens[-1]
@@ -2210,10 +2438,15 @@ def desktop_type_and_shortcut(text: str = "", shortcut: str = "",
     if IS_WIN:
         parts = []
         if text:
-            if not native_type_text(text, char_delay=0.005):
+            is_multiline_block = ("\n" in text and len(text) > 25)
+            if is_multiline_block and _atomic_paste_text(text):
+                parts.append(f"pasted {len(text)} chars")
+            elif not native_type_text(text, char_delay=0.005):
                 safe_txt = text.replace("{", "{{").replace("}", "}}").replace("+", "{+}").replace("^", "{^}").replace("%", "{%}").replace("~", "{~}")
                 _powershell(f"Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{safe_txt.replace(chr(39), chr(39)*2)}')", timeout=4.0)
-            parts.append(f"typed {len(text)} chars")
+                parts.append(f"typed {len(text)} chars")
+            else:
+                parts.append(f"typed {len(text)} chars")
         if sc:
             s_map = {"ctrl+c": "^c", "cmd+c": "^c", "ctrl+v": "^v", "cmd+v": "^v",
                      "ctrl+s": "^s", "cmd+s": "^s", "ctrl+t": "^t", "cmd+t": "^t",
