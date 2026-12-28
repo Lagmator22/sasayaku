@@ -35,6 +35,14 @@ FALLBACK_VOICE = ("bulbul:v3", "shubh")
 EARLY = "SARVAM_EARLY_TTS"
 EARLY_LABEL = "latest TTS model"
 EARLY_CHARS = 500
+EARLY_LANG_SPEAKERS = {
+    "pa-IN": "harpreet_pa_narration",
+    "ta-IN": "gokul_ta_narration",
+    "mr-IN": "mrunal_mr_narration",
+    "te-IN": "kavitha_te_narration",
+    "kn-IN": "suchitra_kn_narration",
+    "bn-IN": "bimal_bn_suspense",
+}
 TTS_LANGUAGES = {"bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN",
                  "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
 
@@ -112,7 +120,11 @@ class SarvamSpeech:
         self.ledger = ledger
         self.cache_dir = cache_dir
         self.script = Script()
-        self.client = client or httpx.Client(timeout=60)
+        self.client = client or httpx.Client(timeout=90)
+        # Runtime voice preferences (emotion knob: off | warm | expressive, pace: 0.75..1.35)
+        self.emotion_level: str = "expressive"
+        self.pace: float = 1.0
+        self.language_override: str = "auto"
 
     def _cache_file(self, *parts: bytes | str) -> Path | None:
         if self.cache_dir is None:
@@ -164,16 +176,21 @@ class SarvamSpeech:
 
     def _voice(self, text: str, heard: str | None) -> tuple[str, str, str, str]:
         """(what to say, language, model, speaker)."""
-        marked, text = speakable(self.script.acted(text)), speakable(clean(text))
-        if not text:
+        raw_clean = speakable(clean(text))
+        if not raw_clean:
             raise SpeechError("There is nothing to say.")
-        language = spoken_language(text, heard)
+        marked = speakable(self.script.acted(text)) if self.emotion_level != "off" else raw_clean
+        override = (self.language_override or "auto").strip()
+        language = override if override in TTS_LANGUAGES else spoken_language(raw_clean, heard)
         if language not in TTS_LANGUAGES:
             language = "en-IN"
         early = early_voice()
-        if early and language in VOICES:
-            return marked, language, early[0], early[1 if language == "hi-IN" else 2]
-        return text, language, *VOICES.get(language, FALLBACK_VOICE)
+        if early and self.emotion_level != "off":
+            if language in VOICES:
+                return marked, language, early[0], early[1 if language == "hi-IN" else 2]
+            if language in EARLY_LANG_SPEAKERS:
+                return marked, language, early[0], EARLY_LANG_SPEAKERS[language]
+        return raw_clean, language, *VOICES.get(language, FALLBACK_VOICE)
 
     def stream(self, text: str, heard: str | None = None) -> Iterator[bytes]:
         """Raw sound (STREAM_RATE), each piece as soon as Bulbul has it.
@@ -185,20 +202,25 @@ class SarvamSpeech:
 
     def _stream(self, text: str, language: str, model: str,
                 speaker: str) -> Iterator[bytes]:
-        cache = self._cache_file("stream", model, speaker, language, text)
+        pace = max(0.5, min(2.0, round(float(self.pace), 2)))
+        cache = self._cache_file("stream", model, speaker, language, f"p{pace}", text)
         if cache and cache.exists():
             yield cache.read_bytes()
             return
         cost = tts_cost(model, len(text))
         self.ledger.check(cost)
         sound = bytearray()
+        body: dict = {
+            "text": text, "language_code": language, "model": model,
+            "speaker": speaker, "output_audio_codec": "linear16",
+            "speech_sample_rate": STREAM_RATE,
+        }
+        if pace != 1.0:
+            body["pace"] = pace
         try:
             with self.client.stream(
                     "POST", API + "/text-to-speech/stream",
-                    headers=self._headers, json={
-                        "text": text, "language_code": language, "model": model,
-                        "speaker": speaker, "output_audio_codec": "linear16",
-                        "speech_sample_rate": STREAM_RATE}) as reply:
+                    headers=self._headers, json=body) as reply:
                 if reply.status_code != 200:
                     raise SpeechError("Sarvam /text-to-speech/stream returned "
                                       f"{reply.status_code}")

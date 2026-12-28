@@ -19,6 +19,9 @@ tools:
   - name: swarm
     type: mcp_stdio
     command: [python, -m, sarvam_voice.swarm_mcp]
+  - name: desktop
+    type: mcp_stdio
+    command: [python, -m, sarvam_voice.desktop_mcp]
 agent:
   type: native
   max_iterations: 1000
@@ -60,5 +63,12 @@ agent:
     4) Tasks (`add_todos`, `list_tasks`, `complete_todo`, `set_reminder`,
     `draft_message`, `read_bill`): save to-dos, set reminders, translate and
     draft WhatsApp messages (never send), and read bill photos.
+    5) Skydive Desktop Control (`desktop_see_screen`, `desktop_read_ui`,
+    `desktop_open_app`, `desktop_click_element`, `desktop_type_and_shortcut`,
+    `desktop_system_control`, `desktop_files_notes`): inspect the live screen,
+    read active app UI elements in <0.2s, open native apps (Notes, Spotify,
+    Chrome, VS Code, Calculator, Settings), adjust volume/dark mode/media,
+    search local files, and create notes by voice. ALWAYS ask for voice
+    confirmation before any destructive/send/pay/submit/quit action.
     Keep spoken replies clear, warm, concise, and free of markdown, lists, or
     emoji. Reply in the language and script of the user's latest message.

@@ -168,21 +168,37 @@ class VoiceAgent:
                 or "connect" in text or "name or service not known" in text
                 or "getaddrinfo" in text or "network" in text)
 
-    def turn(self, audio: bytes, *, custom_instructions: str = "",
+    def turn(self, audio: bytes | None = None, *, text: str | None = None,
+             custom_instructions: str = "",
              stream_steps: bool = False,
+             speak_reply: bool = True,
+             language_hint: str | None = None,
              image_bytes: bytes | None = None,
              image_mime: str = "image/png",
              images: list[tuple[bytes, str, str]] | None = None,
              vision=None) -> Iterator[dict]:
         """Events for the page, each sent as soon as it is ready."""
         started = time.monotonic()
-        heard = self.speech.transcribe(audio)
-        stt_s = time.monotonic() - started
         mode_name = "offline" if (self.mode and self.mode.offline) else "online"
-        yield {"type": "heard", "text": heard["text"],
-               "language": heard["language"], "seconds": round(stt_s, 2),
-               "cached": heard["cached"],
-               "engine": heard.get("engine", "saaras"), "mode": mode_name}
+        if text is not None:
+            clean_txt = text.strip()
+            heard = {
+                "text": clean_txt,
+                "language": language_hint or spoken_language(clean_txt, None),
+                "cached": False,
+                "engine": "text",
+            }
+            yield {"type": "heard", "text": clean_txt,
+                   "language": heard["language"], "seconds": 0.0,
+                   "cached": False, "engine": "text", "mode": mode_name}
+        else:
+            heard = self.speech.transcribe(audio or b"")
+            stt_s = time.monotonic() - started
+            mode_name = "offline" if (self.mode and self.mode.offline) else "online"
+            yield {"type": "heard", "text": heard["text"],
+                   "language": heard["language"], "seconds": round(stt_s, 2),
+                   "cached": heard["cached"],
+                   "engine": heard.get("engine", "saaras"), "mode": mode_name}
         if not heard["text"]:
             if stream_steps:
                 yield {"type": "silence"}
@@ -245,19 +261,20 @@ class VoiceAgent:
                "seconds": round(time.monotonic() - mark, 2),
                "mode": mode_name}
 
-        mark = time.monotonic()
-        chunks = _split_speech_chunks(answer) if stream_steps else [answer]
-        try:
-            for idx, piece in enumerate(chunks):
-                spoken = self.speech.speak(piece, heard["language"])
-                yield {"type": "audio", "wav": base64.b64encode(spoken["audio"]).decode(),
-                       "language": spoken["language"],
-                       "chunk": idx,
+        if speak_reply:
+            mark = time.monotonic()
+            chunks = _split_speech_chunks(answer) if stream_steps else [answer]
+            try:
+                for idx, piece in enumerate(chunks):
+                    spoken = self.speech.speak(piece, heard["language"])
+                    yield {"type": "audio", "wav": base64.b64encode(spoken["audio"]).decode(),
+                           "language": spoken["language"],
+                           "chunk": idx,
+                           "seconds": round(time.monotonic() - mark, 2)}
+            except OfflineTTSRequired as local_tts:
+                yield {"type": "audio_local", "text": answer,
+                       "language": local_tts.language,
                        "seconds": round(time.monotonic() - mark, 2)}
-        except OfflineTTSRequired as local_tts:
-            yield {"type": "audio_local", "text": answer,
-                   "language": local_tts.language,
-                   "seconds": round(time.monotonic() - mark, 2)}
         mode_name = "offline" if (self.mode and self.mode.offline) else "online"
         yield {"type": "done", "seconds": round(time.monotonic() - started, 2),
                "spent": round(self.ledger.spent(), 2), "cap": self.ledger.cap,

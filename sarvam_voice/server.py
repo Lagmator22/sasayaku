@@ -19,11 +19,13 @@ from urllib.parse import unquote
 from dotenv import load_dotenv
 
 from sarvam_voice.books import BookLibrary, VisionExplainer
+from sarvam_voice import desktop_mcp
 from sarvam_voice.doc_ai import (BillExtractor, DocAIError,
                                  format_bill_confirmation)
 from sarvam_voice.ledger import ROOT, BudgetExceeded, Ledger
 from sarvam_voice.local_speech import (ModeState, OfflineAwareSpeech,
                                        OfflineTTSRequired, is_offline_forced)
+from sarvam_voice.prism import PrismClient, PrismError
 from sarvam_voice.speech import SarvamSpeech, SpeechError, early_voice
 from sarvam_voice.swarm_voice import (ReminderWatcher, SubagentSwarm,
                                       VoiceEventBus)
@@ -42,7 +44,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                  books: BookLibrary | None = None,
                  vision: VisionExplainer | None = None,
                  bus: VoiceEventBus | None = None,
-                 swarm: SubagentSwarm | None = None):
+                 swarm: SubagentSwarm | None = None,
+                 prism: PrismClient | None = None):
     one_turn = threading.Lock()     # one conversation, one turn at a time
     state = mode or getattr(gateway, "mode", None) or ModeState()
     book_lib = books or BookLibrary()
@@ -107,6 +110,30 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             elif self.path == "/api/swarm/jobs" and self._allowed():
                 jobs = swarm.jobs() if swarm is not None else []
                 self._json(200, {"jobs": jobs, "recent_events": event_bus.recent(15)})
+            elif self.path == "/api/prefs" and self._allowed():
+                sp = getattr(voice.speech, "online", voice.speech)
+                self._json(200, {
+                    "emotion_level": getattr(sp, "emotion_level", "expressive"),
+                    "pace": getattr(sp, "pace", 1.0),
+                    "language": getattr(sp, "language_override", "auto"),
+                    "expressive_available": bool(early_voice()),
+                })
+            elif self.path == "/api/desktop/status" and self._allowed():
+                snap = desktop_mcp.get_system_snapshot()
+                snap["open_apps"] = desktop_mcp.list_running_apps()[:12]
+                snap["prism_available"] = prism is not None
+                self._json(200, snap)
+            elif self.path == "/api/desktop/screen" and self._allowed():
+                try:
+                    jpg = desktop_mcp.capture_screen_jpeg(max_side=960, quality=72)
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Content-Length", str(len(jpg)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(jpg)
+                except Exception as exc:
+                    self._json(503, {"message": str(exc)})
             elif self.path == "/api/events":
                 if self.headers.get("Host") not in LOCAL_HOSTS:
                     return self._json(403, {"message": "Not allowed"})
@@ -215,6 +242,81 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 body = json.loads(self.rfile.read(size) or b"{}")
                 state.set_forced(bool(body.get("offline")))
                 return self._json(200, state.status())
+            if self.path == "/api/prefs":
+                body = json.loads(self.rfile.read(size) or b"{}")
+                sp = getattr(voice.speech, "online", voice.speech)
+                if sp is not None:
+                    emo = str(body.get("emotion_level", getattr(sp, "emotion_level", "expressive"))).strip().lower()
+                    if emo in ("off", "warm", "expressive"):
+                        sp.emotion_level = emo
+                    if "pace" in body:
+                        try:
+                            sp.pace = max(0.75, min(1.35, float(body["pace"])))
+                        except (TypeError, ValueError):
+                            pass
+                    if "language" in body:
+                        sp.language_override = str(body["language"]).strip() or "auto"
+                return self._json(200, {
+                    "emotion_level": getattr(sp, "emotion_level", "expressive"),
+                    "pace": getattr(sp, "pace", 1.0),
+                    "language": getattr(sp, "language_override", "auto"),
+                    "expressive_available": bool(early_voice()),
+                })
+            if self.path == "/api/prism/check":
+                body = json.loads(self.rfile.read(size) or b"{}")
+                action_text = (body.get("text") or "").strip()[:1000]
+                if not action_text:
+                    return self._json(400, {"message": "Provide text to assess."})
+                if state.offline or prism is None:
+                    risky = desktop_mcp._is_risky(action_text)
+                    return self._json(200, {
+                        "model": "local-heuristic",
+                        "needs_approval": risky,
+                        "risk_probability": 0.9 if risky else 0.05,
+                        "domain": "desktop",
+                        "domain_confidence": 1.0,
+                        "urgency_level": "1",
+                    })
+                try:
+                    return self._json(200, prism.assess_action(action_text))
+                except (PrismError, BudgetExceeded) as exc:
+                    return self._json(400, {"message": str(exc)})
+            if self.path == "/api/desktop/action":
+                body = json.loads(self.rfile.read(size) or b"{}")
+                kind = (body.get("kind") or "system").strip().lower()
+                action = (body.get("action") or "").strip()
+                value = str(body.get("value") or "")
+                confirmed = bool(body.get("confirmed", False))
+                if not action:
+                    return self._json(400, {"message": "Action is required."})
+                prism_res = None
+                if not confirmed and not state.offline and prism is not None and kind in ("click", "type"):
+                    try:
+                        prism_res = prism.assess_action(f"{kind}: {action} {value}")
+                        if prism_res.get("needs_approval"):
+                            return self._json(200, {
+                                "ok": False,
+                                "approval_required": True,
+                                "message": "Sarvam Prism flagged this action as sensitive. Confirm to proceed.",
+                                "prism": prism_res,
+                            })
+                    except Exception:
+                        pass
+                if kind == "open_app":
+                    out = desktop_mcp.desktop_open_app(action)
+                elif kind == "read_ui":
+                    out = desktop_mcp.desktop_read_ui()
+                elif kind == "see_screen":
+                    out = desktop_mcp.desktop_see_screen(value or action)
+                elif kind == "click":
+                    out = desktop_mcp.desktop_click_element(action, value, confirmed=confirmed)
+                elif kind == "note":
+                    out = desktop_mcp.desktop_files_notes("create_note", title=action, body=value)
+                elif kind == "find_files":
+                    out = desktop_mcp.desktop_files_notes("find_files", query=value or action)
+                else:
+                    out = desktop_mcp.run_system_action(action, value)
+                return self._json(200, {"ok": True, "result": out, "prism": prism_res})
             if self.path == "/api/bill":
                 return self._bill(size)
             if self.path == "/api/bill/confirm":
@@ -247,6 +349,14 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 body = json.loads(self.rfile.read(size) or b"{}")
                 if not tid or not voice.store.edit_todo(tid, body.get("text", "")):
                     return self._json(400, {"message": "Could not update to-do."})
+                return self._json(200, {"ok": True})
+            if self.path.startswith("/api/todos/") and self.path.endswith("/move"):
+                parts = self.path.split("/")
+                tid = int(parts[3]) if len(parts) == 5 and parts[3].isdecimal() else None
+                body = json.loads(self.rfile.read(size) or b"{}")
+                direction = str(body.get("direction", "up")).lower()
+                if not tid or direction not in ("up", "down") or not voice.store.move_todo(tid, direction):
+                    return self._json(400, {"message": "Could not reorder to-do."})
                 return self._json(200, {"ok": True})
             if self.path.startswith("/api/todos/") and self.path.endswith("/delete"):
                 parts = self.path.split("/")
@@ -302,7 +412,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 return self._json(413, {"message": "That recording is too long."})
             if self.path in ("/api/listen", "/api/speak"):
                 return self._speech(size)
-            audio = self.rfile.read(size)
+            raw_body = self.rfile.read(size)
+            ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
             custom = _decode_custom(self.headers)
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson")
@@ -314,15 +425,24 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 img = imgs[0]["bytes"] if len(imgs) == 1 else None
                 mime = imgs[0]["mime"] if len(imgs) == 1 else "image/png"
                 try:
-                    for event in voice.turn(
-                        audio,
-                        custom_instructions=custom,
-                        stream_steps=True,
-                        image_bytes=img,
-                        image_mime=mime,
-                        images=[(x["bytes"], x["mime"], x["name"]) for x in imgs] if imgs else None,
-                        vision=vision,
-                    ):
+                    turn_kwargs: dict = {
+                        "custom_instructions": custom,
+                        "stream_steps": True,
+                        "image_bytes": img,
+                        "image_mime": mime,
+                        "images": [(x["bytes"], x["mime"], x["name"]) for x in imgs] if imgs else None,
+                        "vision": vision,
+                    }
+                    if ctype == "application/json":
+                        payload = json.loads(raw_body or b"{}")
+                        turn_kwargs["text"] = str(payload.get("text") or "")
+                        turn_kwargs["speak_reply"] = bool(payload.get("speak", True))
+                        if payload.get("language") and payload.get("language") != "auto":
+                            turn_kwargs["language_hint"] = str(payload["language"])
+                        gen = voice.turn(**turn_kwargs)
+                    else:
+                        gen = voice.turn(raw_body, **turn_kwargs)
+                    for event in gen:
                         self._line(event)
                 except (SpeechError, BudgetExceeded) as exc:
                     self._line({"type": "error", "message": str(exc)})
@@ -681,6 +801,7 @@ def main() -> None:
     translator = Translator(key, ledger) if key else None
     books = BookLibrary()
     vision = VisionExplainer(key, ledger) if key else None
+    prism = PrismClient(key, ledger) if key else None
     wf_env = os.environ.get("VOICE_WORKFLOW", "").strip()
     workflow_path = (ROOT / "workflow-pro.yml" if "--pro" in sys.argv
                      else Path(wf_env) if wf_env else ROOT / "workflow.yml")
@@ -695,7 +816,8 @@ def main() -> None:
                                               bill_extractor=bill_extractor,
                                               translator=translator,
                                               books=books, vision=vision,
-                                              bus=bus, swarm=swarm))
+                                              bus=bus, swarm=swarm,
+                                              prism=prism))
     if "--until-eof" in sys.argv:       # stop when the SSH session goes away
         threading.Thread(target=lambda: (sys.stdin.read(), server.shutdown()),
                          daemon=True).start()

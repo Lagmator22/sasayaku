@@ -31,12 +31,16 @@ class TaskStore:
         with closing(self._open()) as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS todos (id INTEGER PRIMARY KEY,
-                    text TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
+                    text TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0,
+                    priority INTEGER NOT NULL DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY,
                     text TEXT NOT NULL, due TEXT NOT NULL,
                     fired INTEGER NOT NULL DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS drafts (id INTEGER PRIMARY KEY,
                     recipient TEXT NOT NULL, text TEXT NOT NULL);""")
+            cols = {r["name"] for r in db.execute("PRAGMA table_info(todos)").fetchall()}
+            if "priority" not in cols:
+                db.execute("ALTER TABLE todos ADD COLUMN priority INTEGER NOT NULL DEFAULT 0")
 
     def _open(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=10)
@@ -68,6 +72,25 @@ class TaskStore:
     def delete_todo(self, todo_id: int) -> bool:
         return self._write("DELETE FROM todos WHERE id = ?", todo_id).rowcount == 1
 
+    def move_todo(self, todo_id: int, direction: str) -> bool:
+        """Reorder an open/done to-do up or down by swapping normalized priority ranks."""
+        rows = self.todos()
+        idx = next((i for i, r in enumerate(rows) if r["id"] == todo_id), None)
+        if idx is None:
+            return False
+        step = -1 if direction == "up" else 1
+        target = idx + step
+        if not (0 <= target < len(rows)):
+            return True
+        if rows[idx]["done"] != rows[target]["done"]:
+            return True
+        rows[idx], rows[target] = rows[target], rows[idx]
+        total = len(rows)
+        with closing(self._open()) as db, db:
+            for rank, row in enumerate(rows):
+                db.execute("UPDATE todos SET priority = ? WHERE id = ?", (total - rank, row["id"]))
+        return True
+
     def delete_reminder(self, reminder_id: int) -> bool:
         return self._write("DELETE FROM reminders WHERE id = ?", reminder_id).rowcount == 1
 
@@ -75,7 +98,7 @@ class TaskStore:
         return self._write("DELETE FROM drafts WHERE id = ?", draft_id).rowcount == 1
 
     def todos(self) -> list[dict]:
-        return self._all("SELECT * FROM todos ORDER BY done, id")
+        return self._all("SELECT * FROM todos ORDER BY done, priority DESC, id")
 
     def add_reminder(self, text: str, due: datetime) -> int:
         """Its id. The model sometimes asks twice; that is one reminder."""

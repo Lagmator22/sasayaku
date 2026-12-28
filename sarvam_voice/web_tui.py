@@ -56,12 +56,14 @@ from sarvam_voice.books import BookLibrary, VisionExplainer
 from sarvam_voice.doc_ai import BillExtractor
 from sarvam_voice.ledger import IST, ROOT, Ledger
 from sarvam_voice.local_speech import ModeState, OfflineAwareSpeech, is_offline_forced
+from sarvam_voice.prism import PrismClient
 from sarvam_voice.speech import SarvamSpeech, early_voice
 from sarvam_voice.swarm_voice import ReminderWatcher, VoiceEventBus
 from sarvam_voice.translate import Translator
 
 STATIC_DIR = Path(__file__).parent / "static"
 VENDOR_DIR = STATIC_DIR / "vendor"
+APP_PAGE = STATIC_DIR / "app.html"
 TERMINAL_PAGE = STATIC_DIR / "terminal.html"
 CLASSIC_PAGE = STATIC_DIR / "index.html"
 
@@ -105,7 +107,7 @@ def _build_runtime_workflow(base_workflow: Path, voice_server: str,
         k: os.environ[k]
         for k in ("VOICE_TASKS_DB", "VOICE_BOOKS_DB", "VOICE_BOOKS_DIR",
                   "CHROME_HEADLESS", "CHROME_NO_SANDBOX", "CHROME_PROFILE_DIR",
-                  "CHROME_CDP_URL")
+                  "CHROME_CDP_URL", "DESKTOP_CONTROL")
         if os.environ.get(k)
     }
     for tool in cfg.get("tools") or []:
@@ -495,6 +497,7 @@ def _start_embedded_voice_server(port: int, forced_offline: bool = False) -> tup
     translator = Translator(key, ledger) if key else None
     books = BookLibrary()
     vision = VisionExplainer(key, ledger) if key else None
+    prism = PrismClient(key, ledger) if key else None
 
     # Allow internal requests targeting this embedded port
     server_mod.LOCAL_HOSTS.add(f"127.0.0.1:{port}")
@@ -519,7 +522,7 @@ def _start_embedded_voice_server(port: int, forced_offline: bool = False) -> tup
     handler = server_mod.make_handler(
         voice, gate, mode=mode,
         bill_extractor=bill_extractor, translator=translator,
-        books=books, vision=vision, bus=bus, swarm=swarm,
+        books=books, vision=vision, bus=bus, swarm=swarm, prism=prism,
     )
     httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -593,6 +596,10 @@ def create_app(voice_server: str, bridge_base_url: str,
         return resp
 
     async def index_page(req: Request) -> Response:
+        page = APP_PAGE if APP_PAGE.is_file() else TERMINAL_PAGE
+        return _sec_headers(FileResponse(page, media_type="text/html; charset=utf-8"))
+
+    async def terminal_page(req: Request) -> Response:
         return _sec_headers(FileResponse(TERMINAL_PAGE, media_type="text/html; charset=utf-8"))
 
     async def classic_page(req: Request) -> Response:
@@ -905,6 +912,7 @@ def create_app(voice_server: str, bridge_base_url: str,
 
     routes = [
         Route("/", index_page),
+        Route("/tui", terminal_page),
         Route("/classic", classic_page),
         Route("/static/duplex.js", duplex_asset),
         Route("/static/vendor/{name:str}", vendor_asset),
@@ -920,6 +928,11 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/api/status", api_status, methods=["GET"]),
         Route("/api/events", api_events, methods=["GET"]),
         Route("/api/mode", api_proxy, methods=["POST"]),
+        Route("/api/prefs", api_proxy, methods=["GET", "POST"]),
+        Route("/api/prism/check", api_proxy, methods=["POST"]),
+        Route("/api/desktop/status", api_proxy, methods=["GET"]),
+        Route("/api/desktop/screen", api_proxy, methods=["GET"]),
+        Route("/api/desktop/action", api_proxy, methods=["POST"]),
         Route("/api/bill", api_proxy, methods=["POST"]),
         Route("/api/bill/confirm", api_proxy, methods=["POST"]),
         Route("/api/tasks", api_proxy, methods=["GET"]),
@@ -930,6 +943,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/api/vision/multi", api_proxy, methods=["POST"]),
         Route("/api/todos", api_proxy, methods=["POST"]),
         Route("/api/todos/{tid:int}/edit", api_proxy, methods=["POST"]),
+        Route("/api/todos/{tid:int}/move", api_proxy, methods=["POST"]),
         Route("/api/todos/{tid:int}/delete", api_proxy, methods=["POST"]),
         Route("/api/reminders/{rid:int}/delete", api_proxy, methods=["POST"]),
         Route("/api/drafts/{did:int}/delete", api_proxy, methods=["POST"]),

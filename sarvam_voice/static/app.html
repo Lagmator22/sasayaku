@@ -1,0 +1,1562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>
+try {
+  const saved = localStorage.getItem("color-scheme");
+  document.querySelector('meta[name="color-scheme"]').content = saved || "dark";
+} catch {}
+</script>
+<title>Sasayaku — Voice &amp; Skydive Agent</title>
+<link rel="stylesheet" href="/static/vendor/xterm.css">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f4f6fb, #10131c);
+    --sidebar: light-dark(#ffffff, #151925);
+    --card: light-dark(#ffffff, #1b2030);
+    --card-2: light-dark(#eef1f7, #22283a);
+    --ink: light-dark(#0f172a, #f1f5f9);
+    --soft: light-dark(#52607a, #94a3b8);
+    --line: light-dark(rgba(15, 23, 42, 0.1), rgba(255, 255, 255, 0.08));
+    --line-hi: light-dark(rgba(15, 23, 42, 0.2), rgba(255, 255, 255, 0.16));
+    --accent: #facc15;
+    --accent-ink: #111827;
+    --cyan: light-dark(#0284c7, #38bdf8);
+    --violet: light-dark(#6d28d9, #a78bfa);
+    --green: light-dark(#059669, #34d399);
+    --rose: #f43f5e;
+    --user-bubble: light-dark(#fef08a, #f5e68b);
+    --user-ink: #111827;
+    --shadow: light-dark(0 10px 30px rgba(15, 23, 42, 0.08), 0 14px 36px rgba(0, 0, 0, 0.4));
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --target: 36px;
+  }
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+  :root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+  @media (pointer: coarse) { :root { --target: 44px; } }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; width: 100%;
+    background: var(--bg); color: var(--ink);
+    font: 14.5px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "Kohinoor Devanagari", "Noto Sans Devanagari", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-wrap: break-word;
+  }
+  body { display: flex; overflow: hidden; }
+  h1, h2, h3 { text-wrap: balance; }
+  p, li { text-wrap: pretty; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  button, a, select { touch-action: manipulation; }
+
+  /* --- Left Sidebar (DOIT-AI / Linear clean navigation) --- */
+  #sidebar {
+    width: 248px; flex-shrink: 0;
+    background: var(--sidebar); border-right: 1px solid var(--line);
+    display: flex; flex-direction: column; padding: 16px 12px;
+    gap: 6px; z-index: 40;
+    transition: transform 0.24s var(--ease);
+  }
+  .brand-row {
+    display: flex; align-items: center; gap: 11px; padding: 6px 10px 14px;
+    border-bottom: 1px solid var(--line); margin-bottom: 6px;
+  }
+  .brand-mark {
+    width: 36px; height: 36px; border-radius: 12px; flex-shrink: 0;
+    background: linear-gradient(135deg, #facc15, #f59e0b);
+    color: #111827; font-weight: 800; font-size: 16px;
+    display: grid; place-items: center;
+    box-shadow: 0 4px 14px rgba(250, 204, 21, 0.3);
+  }
+  .brand-title { font-weight: 700; font-size: 15px; letter-spacing: -0.02em; line-height: 1.1; }
+  .brand-sub { font-size: 11px; color: var(--soft); margin-top: 2px; }
+
+  .nav-btn {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%; min-height: var(--target); padding: 9px 12px;
+    border: 0; border-radius: 11px; background: transparent;
+    color: var(--soft); font-weight: 500; font-size: 13.5px;
+    cursor: pointer; text-align: left;
+    transition: background 0.15s, color 0.15s, transform 0.1s;
+  }
+  .nav-btn:hover { background: var(--card-2); color: var(--ink); }
+  .nav-btn.active {
+    background: light-dark(#0f172a, #ffffff);
+    color: light-dark(#ffffff, #0f172a);
+    font-weight: 600;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+  }
+  .nav-btn svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+  .nav-badge {
+    margin-left: auto; font: 600 11px/1 ui-monospace, Menlo, monospace;
+    padding: 3px 7px; border-radius: 999px;
+    background: var(--card-2); color: var(--soft);
+  }
+  .nav-btn.active .nav-badge { background: rgba(128, 128, 128, 0.25); color: inherit; }
+
+  .sidebar-card {
+    margin-top: auto; padding: 13px; border-radius: 14px;
+    background: var(--card-2); border: 1px solid var(--line);
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .sidebar-card-title { font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .sidebar-card-sub { font-size: 11.5px; color: var(--soft); line-height: 1.4; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
+  .dot.priv { background: var(--violet); }
+  .dot.rec { background: var(--rose); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(1.25); } }
+
+  .mode-switch {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+    padding: 3px; border-radius: 10px; background: var(--card); border: 1px solid var(--line);
+  }
+  .mode-switch button {
+    border: 0; background: transparent; color: var(--soft);
+    border-radius: 7px; padding: 6px 4px; font-size: 11.5px; font-weight: 600;
+    cursor: pointer; min-height: 30px; transition: background 0.15s, color 0.15s;
+  }
+  .mode-switch button.on { background: var(--cyan); color: #06101c; }
+  .mode-switch button.on.priv { background: var(--violet); color: #ffffff; }
+
+  #scrim {
+    display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.52);
+    z-index: 35;
+  }
+  #scrim.show { display: block; }
+
+  /* --- Main Column --- */
+  #main { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+
+  #topbar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 10px 18px; background: var(--sidebar); border-bottom: 1px solid var(--line);
+    flex-shrink: 0;
+  }
+  #menu-btn {
+    display: none; width: var(--target); height: var(--target);
+    border: 1px solid var(--line); border-radius: 10px; background: var(--card-2);
+    align-items: center; justify-content: center; cursor: pointer;
+  }
+  #menu-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
+  .top-title-wrap { min-width: 0; margin-right: auto; }
+  .top-title { font-weight: 700; font-size: 15.5px; letter-spacing: -0.02em; }
+  .top-sub { font-size: 11.5px; color: var(--soft); }
+
+  .pill-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: var(--target); padding: 0 13px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--card-2); color: var(--ink);
+    font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  }
+  .pill-btn:hover { border-color: var(--line-hi); }
+  .pill-btn:active { transform: scale(0.97); }
+  .pill-btn.stop { background: rgba(244, 63, 94, 0.14); color: var(--rose); border-color: rgba(244, 63, 94, 0.35); }
+  .pill-btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  .pill-btn.icon { width: var(--target); padding: 0; }
+  .pill-btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+  #lang-select {
+    min-height: var(--target); padding: 0 12px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--card-2); color: var(--ink);
+    font-size: 12.5px; font-weight: 600; cursor: pointer;
+  }
+
+  /* --- Tab Views --- */
+  .view { display: none; flex: 1; min-height: 0; overflow: hidden; flex-direction: column; }
+  .view.active { display: flex; }
+
+  /* --- View 1: Voice & Text Agent --- */
+  #chat-feed {
+    flex: 1; overflow-y: auto; padding: 20px 20px 14px;
+    display: flex; flex-direction: column; gap: 14px;
+    max-width: 920px; width: 100%; margin: 0 auto;
+    scroll-padding-bottom: 110px;
+  }
+  .msg {
+    max-width: 82%; padding: 13px 16px; border-radius: 16px;
+    line-height: 1.55; font-size: 14.5px; position: relative;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+  }
+  .msg.agent {
+    align-self: flex-start; background: var(--card); border: 1px solid var(--line);
+    border-bottom-left-radius: 5px;
+  }
+  .msg.user {
+    align-self: flex-end; background: var(--user-bubble); color: var(--user-ink);
+    border-bottom-right-radius: 5px; font-weight: 500;
+  }
+  .msg.error {
+    align-self: center; background: rgba(244, 63, 94, 0.12);
+    border: 1px solid rgba(244, 63, 94, 0.35); color: var(--rose);
+    font-size: 13px; max-width: 92%;
+  }
+  .msg-foot {
+    display: flex; align-items: center; gap: 8px; margin-top: 6px;
+    font-size: 11px; opacity: 0.7;
+  }
+  .msg-replay {
+    border: 0; background: transparent; color: inherit; cursor: pointer;
+    padding: 2px 6px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;
+    font-size: 11px; min-height: 24px;
+  }
+  .msg-replay:hover { background: rgba(128, 128, 128, 0.16); }
+
+  .trace-card {
+    align-self: flex-start; max-width: 82%;
+    background: var(--card-2); border: 1px solid var(--line); border-radius: 12px;
+    font-size: 12.5px; overflow: hidden;
+  }
+  .trace-card summary {
+    padding: 7px 12px; cursor: pointer; list-style: none;
+    display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--soft);
+  }
+  .trace-card summary::-webkit-details-marker { display: none; }
+  .trace-ok { color: var(--green); }
+  .trace-spin {
+    width: 11px; height: 11px; border-radius: 50%;
+    border: 2px solid var(--line-hi); border-top-color: var(--cyan);
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .trace-body {
+    padding: 6px 12px 10px; border-top: 1px solid var(--line);
+    font: 11.5px/1.5 ui-monospace, Menlo, monospace; color: var(--soft);
+    display: flex; flex-direction: column; gap: 3px;
+  }
+
+  #starter-row {
+    display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
+    padding: 4px 20px 8px; max-width: 920px; width: 100%; margin: 0 auto; flex-shrink: 0;
+  }
+  #starter-row::-webkit-scrollbar { display: none; }
+  .starter-pill {
+    flex-shrink: 0; border: 1px solid var(--line); background: var(--card);
+    color: var(--soft); border-radius: 999px; padding: 7px 13px;
+    font-size: 12.5px; font-weight: 500; cursor: pointer; min-height: 34px;
+    transition: border-color 0.15s, color 0.15s, background 0.15s;
+  }
+  .starter-pill:hover { border-color: var(--cyan); color: var(--ink); background: var(--card-2); }
+
+  #attach-strip {
+    display: none; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 0 20px 6px; max-width: 920px; width: 100%; margin: 0 auto; flex-shrink: 0;
+  }
+  #attach-strip.show { display: flex; }
+  .attach-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: rgba(56, 189, 248, 0.14); color: var(--cyan);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+  }
+  .attach-chip button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 15px; padding: 0 2px; }
+
+  #composer-wrap {
+    padding: 8px 16px max(12px, env(safe-area-inset-bottom));
+    max-width: 920px; width: 100%; margin: 0 auto; flex-shrink: 0;
+  }
+  #composer {
+    display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+    border-radius: 18px; background: var(--card); border: 1px solid var(--line-hi);
+    box-shadow: var(--shadow);
+  }
+  #chat-input {
+    flex: 1; min-width: 0; border: 0; background: transparent;
+    padding: 8px 6px; outline: none; font-size: 14.5px; min-height: 38px;
+  }
+  .cbtn {
+    width: var(--target); height: var(--target); border-radius: 12px; border: 0;
+    background: var(--card-2); color: var(--ink);
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; flex-shrink: 0; transition: background 0.15s, transform 0.1s;
+  }
+  .cbtn:hover { background: var(--line-hi); }
+  .cbtn:active { transform: scale(0.95); }
+  .cbtn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  #mic-btn {
+    min-width: 112px; width: auto; padding: 0 14px; gap: 7px; border-radius: 12px;
+    background: linear-gradient(135deg, #38bdf8, #818cf8); color: #06101c;
+    font-weight: 700; font-size: 13px;
+  }
+  #mic-btn.live {
+    background: linear-gradient(135deg, #f43f5e, #e11d48); color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.24);
+  }
+  #mic-btn.speaking {
+    background: rgba(56, 189, 248, 0.2); color: var(--cyan);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+  }
+  #send-btn {
+    width: auto; padding: 0 16px; gap: 6px; border-radius: 12px;
+    background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 13px;
+  }
+  #vu { display: inline-flex; align-items: center; gap: 2px; height: 14px; }
+  #vu i {
+    display: block; width: 2.5px; height: 14px; border-radius: 99px;
+    background: currentColor; transform: scaleY(0.3); transform-origin: center;
+    will-change: transform; transition: transform 0.09s ease;
+  }
+  #mic-btn.speaking #vu i { animation: eqWave 0.65s ease-in-out infinite alternate; }
+  #mic-btn.speaking #vu i:nth-child(2) { animation-delay: 0.1s; }
+  #mic-btn.speaking #vu i:nth-child(3) { animation-delay: 0.2s; }
+  #mic-btn.speaking #vu i:nth-child(4) { animation-delay: 0.14s; }
+  @keyframes eqWave { from { transform: scaleY(0.28); } to { transform: scaleY(1.0); } }
+
+  /* --- Scrollable Panel Views (Skydive, Books, Tasks, Settings) --- */
+  .panel-scroll {
+    flex: 1; overflow-y: auto; padding: 20px;
+    max-width: 1040px; width: 100%; margin: 0 auto;
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 16px 18px; display: flex; flex-direction: column; gap: 12px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+  }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .card h2 { margin: 0; font-size: 15px; font-weight: 700; }
+  .card p.muted { margin: 0; font-size: 13px; color: var(--soft); }
+
+  .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+  .stat-box {
+    background: var(--card-2); border: 1px solid var(--line); border-radius: 12px;
+    padding: 10px 12px;
+  }
+  .stat-lbl { font-size: 11px; color: var(--soft); text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat-val { font-size: 16px; font-weight: 700; margin-top: 3px; }
+
+  .btn-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+  .act-btn {
+    border: 1px solid var(--line); background: var(--card-2); color: var(--ink);
+    border-radius: 10px; padding: 8px 13px; font-size: 12.5px; font-weight: 600;
+    cursor: pointer; min-height: var(--target);
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .act-btn:hover { border-color: var(--cyan); }
+  .act-btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+
+  #screen-preview {
+    width: 100%; aspect-ratio: 16/10; border-radius: 12px; object-fit: cover;
+    background: var(--card-2); border: 1px solid var(--line);
+  }
+  .mono-out {
+    background: var(--card-2); border: 1px solid var(--line); border-radius: 11px;
+    padding: 10px 12px; font: 12px/1.5 ui-monospace, Menlo, monospace;
+    white-space: pre-wrap; max-height: 200px; overflow-y: auto;
+  }
+  .prism-badge {
+    display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 8px 12px; border-radius: 11px; font-size: 12.5px; font-weight: 600;
+    background: var(--card-2); border: 1px solid var(--line);
+  }
+  .prism-badge.risky { background: rgba(244, 63, 94, 0.14); border-color: rgba(244, 63, 94, 0.4); color: var(--rose); }
+  .prism-badge.safe { background: rgba(52, 211, 153, 0.14); border-color: rgba(52, 211, 153, 0.4); color: var(--green); }
+
+  /* --- Tasks, Books & Settings Lists --- */
+  .item-list { display: flex; flex-direction: column; gap: 8px; }
+  .item-row {
+    display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+    border-radius: 12px; background: var(--card-2); border: 1px solid var(--line);
+  }
+  .item-row.done .item-text { text-decoration: line-through; opacity: 0.55; }
+  .item-text { flex: 1; min-width: 0; font-size: 13.5px; }
+  .item-meta { font-size: 11.5px; color: var(--cyan); font-weight: 600; white-space: nowrap; }
+  .mini-btn {
+    border: 1px solid var(--line); background: var(--card); color: var(--soft);
+    border-radius: 8px; min-width: 30px; min-height: 30px; padding: 0 7px;
+    cursor: pointer; font-weight: 700; font-size: 12.5px;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .mini-btn:hover { color: var(--ink); border-color: var(--line-hi); }
+  .mini-btn.danger:hover { color: var(--rose); border-color: rgba(244, 63, 94, 0.45); }
+  .inline-form { display: flex; gap: 8px; }
+  .inline-form input, .field-input {
+    flex: 1; min-width: 0; border: 1px solid var(--line-hi); background: var(--card-2);
+    border-radius: 10px; padding: 9px 12px; min-height: var(--target); outline: none;
+  }
+  .inline-form input:focus, .field-input:focus { border-color: var(--cyan); }
+  textarea.field-input { min-height: 86px; resize: vertical; }
+
+  .drop-zone {
+    border: 1.5px dashed var(--line-hi); border-radius: 14px; padding: 24px 16px;
+    text-align: center; cursor: pointer; background: var(--card-2);
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .drop-zone:hover, .drop-zone.drag { border-color: var(--cyan); background: rgba(56, 189, 248, 0.08); }
+
+  /* --- Embedded Live OVAT Terminal Tab --- */
+  #tui-bar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 8px 14px; background: #0c1018; border-bottom: 1px solid rgba(255,255,255,0.08);
+    color: #e2e8f0;
+  }
+  #tui-stage {
+    flex: 1; min-height: 0; background: #07090e; padding: 6px 10px; position: relative;
+  }
+  #terminal { width: 100%; height: 100%; }
+  .xterm-viewport::-webkit-scrollbar { width: 0; height: 0; }
+  .xterm-viewport { scrollbar-width: none; }
+
+  #toast {
+    position: fixed; top: 64px; left: 50%; transform: translateX(-50%) translateY(-8px);
+    background: light-dark(#0f172a, #1e2538); color: #f8fafc;
+    border: 1px solid rgba(255, 255, 255, 0.14); padding: 9px 16px; border-radius: 999px;
+    font-size: 13px; font-weight: 600; box-shadow: 0 12px 30px rgba(0,0,0,0.4);
+    opacity: 0; pointer-events: none; z-index: 80;
+    transition: opacity 0.2s, transform 0.2s; max-width: 92vw;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 860px) {
+    #sidebar {
+      position: fixed; top: 0; bottom: 0; left: 0; width: min(272px, 84vw);
+      transform: translateX(-104%); box-shadow: 16px 0 40px rgba(0, 0, 0, 0.45);
+    }
+    #sidebar.open { transform: translateX(0); }
+    #menu-btn { display: inline-flex; }
+    #topbar { padding: 8px 12px; }
+    .top-sub { display: none; }
+    #chat-feed { padding: 14px 12px 10px; }
+    .msg { max-width: 92%; }
+    #composer-wrap { padding: 6px 10px max(10px, env(safe-area-inset-bottom)); }
+    #mic-btn { min-width: 44px; padding: 0 10px; }
+    #mic-label { display: none; }
+    #send-btn { padding: 0 13px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="scrim"></div>
+
+<aside id="sidebar" aria-label="Main navigation">
+  <div class="brand-row">
+    <div class="brand-mark">S</div>
+    <div>
+      <div class="brand-title">Sasayaku</div>
+      <div class="brand-sub">Sarvam Voice &amp; Skydive</div>
+    </div>
+  </div>
+
+  <button class="nav-btn active" data-tab="agent" type="button">
+    <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+    <span>Voice Agent</span>
+  </button>
+
+  <button class="nav-btn" data-tab="skydive" type="button">
+    <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+    <span>Skydive Desktop</span>
+    <span class="nav-badge">LIVE</span>
+  </button>
+
+  <button class="nav-btn" data-tab="tui" type="button">
+    <svg viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+    <span>OVAT Terminal</span>
+  </button>
+
+  <button class="nav-btn" data-tab="books" type="button">
+    <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+    <span>Books &amp; Files</span>
+    <span class="nav-badge" id="nav-books-count">0</span>
+  </button>
+
+  <button class="nav-btn" data-tab="tasks" type="button">
+    <svg viewBox="0 0 24 24"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+    <span>Tasks &amp; Drafts</span>
+    <span class="nav-badge" id="nav-tasks-count">0</span>
+  </button>
+
+  <button class="nav-btn" data-tab="settings" type="button">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <span>Settings</span>
+  </button>
+
+  <div class="sidebar-card">
+    <div class="sidebar-card-title">
+      <span id="status-dot" class="dot"></span>
+      <span id="status-label">Online · Sarvam 105B</span>
+    </div>
+    <div class="mode-switch" role="group" aria-label="AI compute mode">
+      <button id="mode-cloud" class="on" type="button">105B Cloud</button>
+      <button id="mode-priv" type="button">Private Local</button>
+    </div>
+    <div class="sidebar-card-sub" id="budget-line">Checking status…</div>
+  </div>
+</aside>
+
+<main id="main">
+  <header id="topbar">
+    <button id="menu-btn" type="button" aria-label="Open menu">
+      <svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    </button>
+    <div class="top-title-wrap">
+      <div class="top-title" id="page-title">Sasayaku Voice Agent</div>
+      <div class="top-sub" id="page-sub">Sarvam 105B · Saaras v4 · Bulbul · Prism · Gemma 4 Vision · OVAT</div>
+    </div>
+
+    <button id="stop-audio-btn" class="pill-btn stop" type="button" title="Stop speaking">
+      <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+      <span>Stop Audio</span>
+    </button>
+
+    <select id="lang-select" aria-label="Preferred spoken language">
+      <option value="auto">Auto (11 Languages)</option>
+      <option value="hi-IN">Hindi (हिन्दी)</option>
+      <option value="en-IN">English (India)</option>
+      <option value="pa-IN">Punjabi (ਪੰਜਾਬੀ)</option>
+      <option value="ta-IN">Tamil (தமிழ்)</option>
+      <option value="mr-IN">Marathi (मराठी)</option>
+      <option value="te-IN">Telugu (తెలుగు)</option>
+      <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
+      <option value="bn-IN">Bengali (বাংলা)</option>
+      <option value="gu-IN">Gujarati (ગુજરાતી)</option>
+      <option value="ml-IN">Malayalam (മലയാളം)</option>
+    </select>
+
+    <button id="theme-btn" class="pill-btn icon" type="button" title="Toggle light/dark theme" aria-label="Toggle theme">
+      <svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </button>
+    <button id="new-chat-btn" class="pill-btn icon" type="button" title="New conversation" aria-label="New conversation">
+      <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </button>
+  </header>
+
+  <!-- VIEW 1: VOICE & TEXT AGENT -->
+  <section id="view-agent" class="view active">
+    <div id="chat-feed" aria-live="polite">
+      <div class="msg agent">
+        <div><strong>बोलिए, मैं सुन रही हूँ — Speak or type in Hindi, Punjabi, Tamil, Hinglish, or English.</strong><br>
+        I can split to-dos, fire spoken reminders, answer from 1,000+ page PDFs with page numbers, scan bills with Document AI, automate Chrome tabs, and control your desktop in Skydive mode.</div>
+        <div class="msg-foot"><span>Sasayaku · Ready</span></div>
+      </div>
+    </div>
+
+    <div id="starter-row">
+      <button class="starter-pill" type="button" data-prompt="Add a to-do to revise brachial plexus and set a reminder for tomorrow at 8 AM. Reply in Hinglish.">Add to-do &amp; reminder (Hinglish)</button>
+      <button class="starter-pill" type="button" data-prompt="What is on my screen right now? Give a short summary.">See my screen (Skydive)</button>
+      <button class="starter-pill" type="button" data-prompt="Draft a WhatsApp message to Priya in Tamil saying I will be 10 minutes late.">Draft message in Tamil</button>
+      <button class="starter-pill" type="button" data-prompt="Check my laptop battery, CPU, RAM, and open apps.">Laptop status (Skydive)</button>
+      <button class="starter-pill" type="button" data-prompt="List my uploaded books and summarize the latest one.">Summarize uploaded PDF</button>
+    </div>
+
+    <div id="attach-strip"></div>
+
+    <div id="composer-wrap">
+      <form id="composer">
+        <button id="attach-btn" class="cbtn" type="button" title="Upload PDFs, notes, photos, or bills" aria-label="Upload files">
+          <svg viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+        </button>
+        <input id="file-input" type="file" multiple style="position:fixed;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none">
+
+        <label for="chat-input" style="position:absolute;width:1px;height:1px;overflow:hidden">Message</label>
+        <input id="chat-input" type="text" autocomplete="off"
+               placeholder="Type or tap Speak in Hindi, Hinglish, Punjabi, Tamil, or English…">
+
+        <button id="mic-btn" class="cbtn" type="button" aria-label="Toggle full-duplex voice">
+          <span id="vu" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span id="mic-label">Speak</span>
+        </button>
+
+        <button id="send-btn" class="cbtn" type="submit">Send</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- VIEW 2: SKYDIVE DESKTOP CONTROL -->
+  <section id="view-skydive" class="view">
+    <div class="panel-scroll">
+      <div class="stat-row" id="desktop-stats">
+        <div class="stat-box"><div class="stat-lbl">Host OS</div><div class="stat-val" id="st-os">—</div></div>
+        <div class="stat-box"><div class="stat-lbl">Active App</div><div class="stat-val" id="st-app">—</div></div>
+        <div class="stat-box"><div class="stat-lbl">CPU / RAM</div><div class="stat-val" id="st-hw">—</div></div>
+        <div class="stat-box"><div class="stat-lbl">Battery</div><div class="stat-val" id="st-bat">—</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Live Screen Vision (Gemma 4)</h2>
+            <button id="refresh-screen-btn" class="act-btn" type="button">Refresh Screen</button>
+          </div>
+          <img id="screen-preview" alt="Live desktop preview" src="">
+          <div class="inline-form">
+            <input id="screen-q" type="text" placeholder="Ask about what is on screen (e.g. explain this error)…">
+            <button id="screen-ask-btn" class="act-btn primary" type="button">Explain</button>
+          </div>
+          <div id="screen-ans" class="mono-out" style="display:none"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Instant Skydive Controls</h2>
+            <button id="read-ui-btn" class="act-btn" type="button">Read Active UI</button>
+          </div>
+          <p class="muted">Zero-lag OS controls on macOS &amp; Windows — also controllable by voice.</p>
+          <div class="btn-grid">
+            <button class="act-btn" type="button" data-desk="volume_down">Vol −</button>
+            <button class="act-btn" type="button" data-desk="volume_up">Vol +</button>
+            <button class="act-btn" type="button" data-desk="mute">Mute</button>
+            <button class="act-btn" type="button" data-desk="dark_mode_on">Dark Mode</button>
+            <button class="act-btn" type="button" data-desk="dark_mode_off">Light Mode</button>
+            <button class="act-btn" type="button" data-desk="play_pause">Play / Pause</button>
+            <button class="act-btn" type="button" data-desk="screenshot">Screenshot</button>
+            <button class="act-btn" type="button" data-desk="clipboard_read">Read Clipboard</button>
+          </div>
+          <div class="inline-form">
+            <input id="open-app-input" type="text" placeholder="Open app (Chrome, Notes, Spotify, Calculator)…">
+            <button id="open-app-btn" class="act-btn primary" type="button">Open</button>
+          </div>
+          <div id="desktop-out" class="mono-out">Ready. Tap any control or speak "What's on my screen?"</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Sarvam Prism Safety &amp; Intent Gate</h2>
+          <span class="item-meta">POST /v2/systemone · sarvam-prism</span>
+        </div>
+        <p class="muted">Calibrated probability gate before irreversible desktop/Chrome actions (delete, pay, send, quit).</p>
+        <div class="inline-form">
+          <input id="prism-input" type="text" value="Delete all files in Downloads folder" placeholder="Test any voice command against Sarvam Prism…">
+          <button id="prism-test-btn" class="act-btn primary" type="button">Score with Prism</button>
+        </div>
+        <div id="prism-result" class="prism-badge">Tap "Score with Prism" to see calibrated risk probability &amp; intent routing.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 3: LIVE OVAT TERMINAL (embedded xterm.js) -->
+  <section id="view-tui" class="view">
+    <div id="tui-bar">
+      <strong style="font-size:13px">OVAT Live Terminal (xterm.js + PTY)</strong>
+      <span id="tui-status" style="font-size:12px;color:#94a3b8;margin-right:auto">Not started yet</span>
+      <button class="act-btn" id="tui-help-btn" type="button">/help</button>
+      <button class="act-btn" id="tui-restart-btn" type="button">Restart PTY</button>
+      <a class="act-btn" href="/tui" style="text-decoration:none;display:inline-flex;align-items:center">Fullscreen TUI</a>
+    </div>
+    <div id="tui-stage"><div id="terminal"></div></div>
+  </section>
+
+  <!-- VIEW 4: BOOKS & FILES -->
+  <section id="view-books" class="view">
+    <div class="panel-scroll">
+      <div class="card">
+        <div class="card-head">
+          <h2>Upload PDF Textbooks, Notes, Photos &amp; Bills</h2>
+          <span class="item-meta">Unlimited pages · SQLite FTS5 + Gemma 4 Vision + Document AI</span>
+        </div>
+        <div id="books-drop" class="drop-zone">
+          <strong>Click or drop PDF books, notes, photos, or bills here</strong>
+          <div style="font-size:12.5px;color:var(--soft);margin-top:4px">
+            Works on Android, iPhone, iPad, Mac &amp; Windows — select multiple files at once.
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h2>Indexed PDF Books (RAG)</h2><button class="mini-btn" id="refresh-books-btn" type="button">↻</button></div>
+          <div id="books-list" class="item-list"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Uploaded Photos &amp; Bills</h2></div>
+          <div id="uploads-list" class="item-list"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 5: TASKS, PRIORITIES & DRAFTS -->
+  <section id="view-tasks" class="view">
+    <div class="panel-scroll">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h2>Priority To-Dos</h2><span class="item-meta">Use ↑ ↓ to reprioritize</span></div>
+          <form class="inline-form" id="todo-add-form">
+            <input id="todo-add-input" type="text" maxlength="200" placeholder="Add a to-do (Hindi, English, Hinglish)…">
+            <button class="act-btn primary" type="submit">Add</button>
+          </form>
+          <div id="todos-list" class="item-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Spoken Reminders</h2><span class="item-meta">Auto-speaks when due</span></div>
+          <div id="reminders-list" class="item-list"></div>
+          <div class="card-head" style="margin-top:8px"><h2>WhatsApp Message Drafts</h2></div>
+          <div id="drafts-list" class="item-list"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 6: SETTINGS & VOICE KNOB -->
+  <section id="view-settings" class="view">
+    <div class="panel-scroll">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Voice &amp; Emotion Control</h2>
+          <p class="muted">Tune voice expressiveness and speed (uses Sarvam's latest expressive TTS model when configured on the AI PC).</p>
+          <label style="font-size:12.5px;font-weight:600" for="emo-select">Emotion Level</label>
+          <select id="emo-select" class="field-input">
+            <option value="expressive">Expressive (Full acting tags &amp; native voices)</option>
+            <option value="warm">Warm (Balanced tone)</option>
+            <option value="off">Neutral / Fast Flash (Lowest latency)</option>
+          </select>
+
+          <label style="font-size:12.5px;font-weight:600" for="pace-range">Speech Pace: <span id="pace-val">1.00×</span></label>
+          <input id="pace-range" type="range" min="0.75" max="1.35" step="0.05" value="1.00">
+
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
+            <input id="speak-typed" type="checkbox" checked> Speak replies aloud for typed messages too
+          </label>
+          <button id="save-prefs-btn" class="act-btn primary" type="button">Save Voice Settings</button>
+        </div>
+
+        <div class="card">
+          <h2>Custom System Instructions</h2>
+          <p class="muted">Steer tone, persona, and formatting for every voice and text reply.</p>
+          <textarea id="custom-inst" class="field-input" maxlength="500"
+                    placeholder="e.g. Reply like a concise MBBS tutor in Hinglish, cite exact page numbers from my books."></textarea>
+          <button id="save-inst-btn" class="act-btn primary" type="button">Save Instructions</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Integrated Sarvam AI &amp; OpenVINO Stack</h2>
+        <div class="btn-grid">
+          <span class="prism-badge safe">Sarvam 105B (Cloud LLM)</span>
+          <span class="prism-badge safe">Sarvam-30B INT4 OpenVINO (Private Local iGPU)</span>
+          <span class="prism-badge safe">Saaras v4 (11-lang Codemix STT)</span>
+          <span class="prism-badge safe">Bulbul + Expressive TTS</span>
+          <span class="prism-badge safe">Sarvam Prism (Decisions Safety Gate)</span>
+          <span class="prism-badge safe">Token Factory Gemma 4 Vision</span>
+          <span class="prism-badge safe">Document AI (Bill Extraction)</span>
+          <span class="prism-badge safe">Mayura / Sarvam Translate</span>
+          <span class="prism-badge safe">Whisper INT8 OpenVINO (Offline STT)</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<audio id="voice-player" playsinline preload="auto"></audio>
+
+<script src="/static/vendor/xterm.js"></script>
+<script src="/static/vendor/addon-fit.js"></script>
+<script src="/static/vendor/addon-unicode11.js"></script>
+<script src="/static/duplex.js?v=20261228a"></script>
+<script>
+const $ = id => document.getElementById(id);
+const HEADERS = { "X-Voice-Agent": "1" };
+const CUSTOM_KEY = "sasayaku_custom_instructions";
+const SPEAK_TYPED_KEY = "sasayaku_speak_typed";
+
+// --- Toast ---
+let toastTimer = null;
+function toast(msg) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 3400);
+}
+
+// --- Modern Web Guidance Theme Toggle ---
+function currentTheme() {
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  const v = meta?.content || "dark";
+  if (v === "light" || v === "dark") return v;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+$("theme-btn").onclick = () => {
+  const next = currentTheme() === "dark" ? "light" : "dark";
+  document.querySelector('meta[name="color-scheme"]').content = next;
+  try { localStorage.setItem("color-scheme", next); } catch {}
+};
+
+// --- Mobile Sidebar Drawer ---
+function closeDrawer() { $("sidebar").classList.remove("open"); $("scrim").classList.remove("show"); }
+$("menu-btn").onclick = () => { $("sidebar").classList.toggle("open"); $("scrim").classList.toggle("show"); };
+$("scrim").onclick = closeDrawer;
+
+// --- Tab Router ---
+let activeTab = "agent";
+const TAB_TITLES = {
+  agent: ["Sasayaku Voice Agent", "Sarvam 105B · Saaras v4 · Bulbul · Prism · Gemma 4 Vision · OVAT"],
+  skydive: ["Skydive Desktop Control", "Live Screen Vision · Native Accessibility UI · Sarvam Prism Safety Gate"],
+  tui: ["OVAT Live Terminal", "Real PTY Terminal · 11-indic Unicode · 90s Session Re-attach"],
+  books: ["Books & Files (PDF RAG)", "Unlimited PDF Pages · Local SQLite FTS5 · Multi-Image Vision"],
+  tasks: ["Tasks, Reminders & Drafts", "Priority-Ordered To-Dos · Spoken Reminders · WhatsApp Drafts"],
+  settings: ["Voice & System Settings", "Emotion Knob · Speech Pace · Custom Instructions · Compute Mode"],
+};
+function switchTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + tab));
+  const [title, sub] = TAB_TITLES[tab] || TAB_TITLES.agent;
+  $("page-title").textContent = title;
+  $("page-sub").textContent = sub;
+  closeDrawer();
+  if (tab === "skydive") loadDesktopStatus();
+  if (tab === "books") loadBooks();
+  if (tab === "tasks") loadTasks();
+  if (tab === "settings") loadPrefs();
+  if (tab === "tui") ensureTerminalStarted();
+}
+document.querySelectorAll(".nav-btn").forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
+
+// --- Audio Playback (Blob URLs + Loudspeaker Routing + iPad/Android Auto-Unlock) ---
+const audioEl = $("voice-player");
+let audioUnlocked = false;
+let audioQueue = [];
+let playingQueue = false;
+let currentAudioUrl = null;
+let lastAudioEndMs = 0;
+const SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+
+function routeToLoudspeaker() {
+  if (!navigator.mediaDevices?.enumerateDevices || typeof audioEl.setSinkId !== "function") return;
+  navigator.mediaDevices.enumerateDevices().then(devs => {
+    const spk = devs.find(d => d.kind === "audiooutput" && /speaker|loudspeaker/i.test(d.label || ""));
+    if (spk?.deviceId) audioEl.setSinkId(spk.deviceId).catch(() => {});
+  }).catch(() => {});
+}
+function revokeAudioUrl() {
+  if (currentAudioUrl) { try { URL.revokeObjectURL(currentAudioUrl); } catch {} currentAudioUrl = null; }
+}
+function b64ToBlobUrl(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+}
+function unlockAudio() {
+  if (audioUnlocked) {
+    if (audioQueue.length && !playingQueue) drainAudioQueue();
+    return;
+  }
+  audioEl.src = SILENT_WAV;
+  audioEl.play().then(() => {
+    audioUnlocked = true;
+    audioEl.pause(); audioEl.currentTime = 0;
+    if (audioQueue.length && !playingQueue) drainAudioQueue();
+  }).catch(() => {});
+}
+window.addEventListener("pointerdown", () => { if (!audioUnlocked) unlockAudio(); routeToLoudspeaker(); }, { passive: true });
+
+function stopAllAudio() {
+  audioQueue.length = 0;
+  playingQueue = false;
+  lastAudioEndMs = performance.now();
+  $("mic-btn").classList.remove("speaking");
+  try { audioEl.pause(); audioEl.currentTime = 0; } catch {}
+  revokeAudioUrl();
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  if (duplexOn) $("mic-label").textContent = "Listening";
+}
+$("stop-audio-btn").onclick = stopAllAudio;
+
+function drainAudioQueue() {
+  if (playingQueue) return;
+  if (!audioQueue.length) {
+    lastAudioEndMs = performance.now();
+    $("mic-btn").classList.remove("speaking");
+    if (duplexOn) { $("mic-label").textContent = "Listening"; duplex.ensureRunning?.(); }
+    return;
+  }
+  playingQueue = true;
+  const b64 = audioQueue.shift();
+  $("mic-btn").classList.add("speaking");
+  if (duplexOn) $("mic-label").textContent = "Speaking…";
+  routeToLoudspeaker();
+  revokeAudioUrl();
+  try {
+    currentAudioUrl = b64ToBlobUrl(b64);
+    audioEl.src = currentAudioUrl;
+  } catch {
+    audioEl.src = "data:audio/wav;base64," + b64;
+  }
+  audioEl.onended = audioEl.onerror = () => {
+    lastAudioEndMs = performance.now();
+    playingQueue = false;
+    drainAudioQueue();
+  };
+  audioEl.play().then(() => { audioUnlocked = true; }).catch(err => {
+    playingQueue = false;
+    $("mic-btn").classList.remove("speaking");
+    if (err?.name === "NotAllowedError") {
+      audioQueue.unshift(b64);
+      toast("Tap anywhere to hear Sasayaku");
+    } else drainAudioQueue();
+  });
+}
+function playWav(b64) { audioQueue.push(b64); drainAudioQueue(); }
+function speakLocal(text, lang) {
+  stopAllAudio();
+  if (!("speechSynthesis" in window) || !text) return;
+  const u = new SpeechSynthesisUtterance(text);
+  if (lang) u.lang = lang;
+  speechSynthesis.speak(u);
+}
+
+// --- Chat Rendering + Replay ---
+function nowTime() { return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+function appendMessage(role, text, meta = "", wavClips = null) {
+  const feed = $("chat-feed");
+  const div = document.createElement("div");
+  div.className = "msg " + role;
+  const body = document.createElement("div");
+  body.textContent = text;
+  div.append(body);
+  const foot = document.createElement("div");
+  foot.className = "msg-foot";
+  const lbl = document.createElement("span");
+  lbl.textContent = meta ? `${meta} · ${nowTime()}` : nowTime();
+  foot.append(lbl);
+  if (role === "agent" && wavClips) {
+    const rbtn = document.createElement("button");
+    rbtn.type = "button"; rbtn.className = "msg-replay";
+    rbtn.textContent = "🔊 Replay";
+    rbtn.onclick = () => {
+      if (!wavClips.length) return;
+      stopAllAudio();
+      wavClips.forEach(b => playWav(b));
+    };
+    foot.append(rbtn);
+  }
+  div.append(foot);
+  feed.append(div);
+  feed.scrollTop = feed.scrollHeight;
+  return div;
+}
+
+let activeTrace = null;
+function ensureTrace() {
+  if (activeTrace) return activeTrace;
+  const det = document.createElement("details");
+  det.className = "trace-card"; det.open = true;
+  const sum = document.createElement("summary");
+  const spin = document.createElement("span"); spin.className = "trace-spin";
+  const lbl = document.createElement("span"); lbl.textContent = "Working…";
+  sum.append(spin, lbl);
+  const body = document.createElement("div"); body.className = "trace-body";
+  det.append(sum, body);
+  $("chat-feed").append(det);
+  $("chat-feed").scrollTop = $("chat-feed").scrollHeight;
+  activeTrace = { det, spin, lbl, body, count: 0, totalS: 0 };
+  return activeTrace;
+}
+function finishTrace() {
+  if (!activeTrace) return;
+  activeTrace.spin.className = "trace-ok";
+  activeTrace.spin.textContent = "✓";
+  activeTrace.lbl.textContent = `Used ${activeTrace.count} tool${activeTrace.count === 1 ? "" : "s"} · ${activeTrace.totalS.toFixed(1)}s`;
+  activeTrace.det.open = false;
+  activeTrace = null;
+}
+
+function encodeB64Utf8(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = ""; bytes.forEach(b => { bin += String.fromCharCode(b); });
+  return btoa(bin);
+}
+
+// --- Send Voice OR Typed Text Turn ---
+let busy = false;
+let currentModel = "sarvam-105b";
+let queuedAttachments = [];
+
+function renderAttachments() {
+  const el = $("attach-strip");
+  el.replaceChildren();
+  if (!queuedAttachments.length) { el.classList.remove("show"); return; }
+  queuedAttachments.forEach(name => {
+    const chip = document.createElement("span");
+    chip.className = "attach-chip";
+    chip.textContent = name;
+    el.append(chip);
+  });
+  const clearBtn = document.createElement("button");
+  clearBtn.type = "button"; clearBtn.className = "mini-btn"; clearBtn.textContent = "Clear";
+  clearBtn.onclick = async () => {
+    queuedAttachments = [];
+    renderAttachments();
+    await fetch("/api/upload/clear", { method: "POST", headers: HEADERS }).catch(() => {});
+  };
+  el.append(clearBtn);
+  el.classList.add("show");
+}
+
+async function runTurn({ audioBlob = null, text = null } = {}) {
+  if (busy) return;
+  busy = true;
+  activeTrace = null;
+  const turnWavs = [];
+  const custom = (localStorage.getItem(CUSTOM_KEY) || "").trim();
+  const headers = { ...HEADERS };
+  if (custom) headers["X-Custom-Instructions-B64"] = encodeB64Utf8(custom);
+
+  let reqBody;
+  if (text !== null) {
+    headers["Content-Type"] = "application/json";
+    const speakTyped = localStorage.getItem(SPEAK_TYPED_KEY) !== "0";
+    reqBody = JSON.stringify({ text, speak: speakTyped, language: $("lang-select").value });
+    appendMessage("user", text, "Typed");
+  } else {
+    headers["Content-Type"] = "audio/wav";
+    reqBody = audioBlob;
+    if (duplexOn) $("mic-label").textContent = "Listening…";
+  }
+
+  const ac = new AbortController();
+  const abortTimer = setTimeout(() => ac.abort(), 180000);
+  try {
+    const res = await fetch("/api/turn", { method: "POST", headers, body: reqBody, signal: ac.signal });
+    if (!res.ok) {
+      let msg = `Request failed (${res.status})`;
+      try { msg = (await res.json()).message || msg; } catch {}
+      throw new Error(msg);
+    }
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let rest = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const lines = (rest + value).split("\n");
+      rest = lines.pop();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const ev = JSON.parse(line);
+        if (ev.type === "heard" && text === null && ev.text) {
+          const eng = ev.engine === "whisper" ? "Whisper" : "Saaras";
+          appendMessage("user", ev.text, `${eng} · ${ev.language || "?"} · ${ev.seconds}s`);
+        } else if (ev.type === "tool_start") {
+          const tr = ensureTrace();
+          tr.count += 1;
+          tr.lbl.textContent = `Running ${ev.name.replaceAll("_", " ")}…`;
+          const row = document.createElement("div");
+          row.textContent = `▶ ${ev.name}(${JSON.stringify(ev.args || {}).slice(0, 120)})`;
+          tr.body.append(row);
+        } else if (ev.type === "tool_end" && activeTrace) {
+          activeTrace.totalS += Number(ev.duration_s || 0);
+          const last = activeTrace.body.lastElementChild;
+          if (last) last.textContent = `✓ ${ev.name} · ${ev.duration_s ?? 0}s`;
+        } else if (ev.type === "answer") {
+          finishTrace();
+          const tools = ev.tools?.length ? ` · ${ev.tools.join(", ")}` : "";
+          appendMessage("agent", ev.text, `${currentModel} · ${ev.seconds}s${tools}`, turnWavs);
+          queuedAttachments = [];
+          renderAttachments();
+        } else if (ev.type === "audio" && ev.wav) {
+          turnWavs.push(ev.wav);
+          playWav(ev.wav);
+        } else if (ev.type === "audio_local") {
+          speakLocal(ev.text, ev.language);
+        } else if (ev.type === "error") {
+          finishTrace();
+          appendMessage("error", ev.message || "Error");
+        } else if (ev.type === "done") {
+          refreshStatus();
+          loadTasks();
+          loadBooks();
+        }
+      }
+    }
+  } catch (err) {
+    finishTrace();
+    appendMessage("error", err?.name === "AbortError" ? "Request timed out — please try again." : (err.message || "Agent unreachable."));
+  } finally {
+    clearTimeout(abortTimer);
+    busy = false;
+    if (duplexOn && !playingQueue) $("mic-label").textContent = "Listening";
+  }
+}
+
+// IME-safe Enter-to-submit (Modern Web Guidance)
+$("chat-input").addEventListener("keydown", ev => {
+  if (ev.key === "Enter" && !ev.shiftKey) {
+    ev.preventDefault();
+    if (ev.isComposing || ev.keyCode === 229) return;
+    $("composer").requestSubmit();
+  }
+});
+$("composer").addEventListener("submit", ev => {
+  ev.preventDefault();
+  unlockAudio();
+  const txt = $("chat-input").value.trim();
+  if (!txt || busy) return;
+  $("chat-input").value = "";
+  if (activeTab === "tui" && tuiSid) {
+    fetch("/api/tui/inject", {
+      method: "POST",
+      headers: { ...HEADERS, "X-Session-Id": tuiSid, "Content-Type": "application/json" },
+      body: JSON.stringify({ text: txt }),
+    }).catch(() => {});
+  } else {
+    runTurn({ text: txt });
+  }
+});
+
+document.querySelectorAll(".starter-pill").forEach(btn => {
+  btn.onclick = () => {
+    unlockAudio();
+    if (busy) return;
+    runTurn({ text: btn.dataset.prompt });
+  };
+});
+
+$("new-chat-btn").onclick = async () => {
+  stopAllAudio();
+  queuedAttachments = [];
+  renderAttachments();
+  await fetch("/api/reset", { method: "POST", headers: HEADERS }).catch(() => {});
+  $("chat-feed").replaceChildren();
+  appendMessage("agent", "Fresh conversation ready. Speak or type in any Indian language!", "Sasayaku");
+  toast("New conversation started");
+};
+
+// --- Full-Duplex AudioWorklet Voice Engine ---
+let duplexOn = false;
+const duplex = window.createDuplexEngine({
+  unlockAudio,
+  isBusy: () => busy,
+  isAgentSpeaking: () =>
+    playingQueue || audioQueue.length > 0 || (!audioEl.paused && !audioEl.ended)
+    || (performance.now() - lastAudioEndMs < 550),
+  onBargeIn: () => stopAllAudio(),
+  onUtterance: wav => {
+    if (activeTab === "tui" && tuiSid) sendAudioToTui(wav);
+    else runTurn({ audioBlob: wav });
+  },
+  onError: msg => toast(msg),
+  onLevel: (rms, activeVoice) => {
+    const bars = $("vu").children;
+    const weights = [0.6, 1.1, 0.9, 0.65];
+    for (let i = 0; i < bars.length; i++) {
+      const s = activeVoice ? Math.min(1.1, 0.35 + rms * 14 * weights[i]) : (i === 1 ? 0.42 : 0.28);
+      bars[i].style.transform = `scaleY(${s.toFixed(2)})`;
+    }
+  },
+  onState: st => {
+    duplexOn = st !== "idle";
+    $("mic-btn").classList.toggle("live", duplexOn);
+    $("status-dot").classList.toggle("rec", duplexOn);
+    if (st === "listening") $("mic-label").textContent = "Listening";
+    else if (st === "hearing") $("mic-label").textContent = "Hearing…";
+    else { $("mic-btn").classList.remove("speaking"); $("mic-label").textContent = "Speak"; }
+  },
+});
+
+$("mic-btn").onclick = () => {
+  if (!duplex.isActive()) duplex.start();
+  else {
+    if (duplex.isSpeaking()) duplex.flush();
+    stopAllAudio();
+    duplex.stop();
+  }
+};
+
+// --- Multi-file Upload (Android/iPad/Desktop safe: no accept="image/*" trap, Unicode-encoded) ---
+async function uploadFiles(files) {
+  if (!files || !files.length) return;
+  toast(`Uploading ${files.length} file${files.length > 1 ? "s" : ""}…`);
+  let okBooks = 0, okImgs = 0;
+  for (const file of files) {
+    try {
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        headers: {
+          ...HEADERS,
+          "X-Upload-Filename": encodeURIComponent(file.name || "upload"),
+          "Content-Type": file.type || "application/octet-stream",
+        },
+        body: file,
+      });
+      const raw = await res.text();
+      let data = {};
+      try { data = raw ? JSON.parse(raw) : {}; } catch {}
+      if (!res.ok) {
+        throw new Error(res.status === 413 ? "File exceeds ~100 MB tunnel limit." : (data.message || `Upload failed (${res.status})`));
+      }
+      if (data.kind === "book") {
+        okBooks++;
+        appendMessage("agent", `Indexed "${data.title}" (${data.pages_total} pages). Ask me anything from this book — I'll cite exact page numbers!`, "PDF RAG");
+      } else {
+        okImgs++;
+        queuedAttachments.push(data.filename || file.name);
+        renderAttachments();
+      }
+    } catch (err) {
+      toast(`${file.name}: ${err.message}`);
+    }
+  }
+  if (okBooks || okImgs) {
+    toast(`Uploaded ${[okBooks ? `${okBooks} book(s)` : "", okImgs ? `${okImgs} image(s)` : ""].filter(Boolean).join(" & ")}`);
+    loadBooks();
+  }
+}
+$("attach-btn").onclick = () => $("file-input").click();
+$("books-drop").onclick = () => $("file-input").click();
+$("file-input").onchange = ev => { const f = Array.from(ev.target.files || []); ev.target.value = ""; uploadFiles(f); };
+$("books-drop").addEventListener("dragover", ev => { ev.preventDefault(); $("books-drop").classList.add("drag"); });
+$("books-drop").addEventListener("dragleave", () => $("books-drop").classList.remove("drag"));
+$("books-drop").addEventListener("drop", ev => {
+  ev.preventDefault(); $("books-drop").classList.remove("drag");
+  uploadFiles(Array.from(ev.dataTransfer?.files || []));
+});
+
+// --- Status & 105B | Private Local Mode ---
+let localAvailable = false;
+async function refreshStatus() {
+  try {
+    const s = await (await fetch("/api/status", { headers: HEADERS })).json();
+    localAvailable = Boolean(s.local_available);
+    const off = s.mode === "offline";
+    currentModel = off ? "sarvam-30b" : (s.llm || "sarvam-105b");
+    $("mode-cloud").classList.toggle("on", !off);
+    $("mode-priv").classList.toggle("on", off);
+    $("mode-priv").classList.toggle("priv", off);
+    $("status-dot").className = "dot" + (duplexOn ? " rec" : off ? " priv" : "");
+    $("status-label").textContent = off ? "Private · Sarvam-30B GPU" : "Online · Sarvam 105B";
+    $("budget-line").textContent = off
+      ? "100% local on Intel AI PC (Rs 0)"
+      : `Est. spend: Rs ${Number(s.spent || 0).toFixed(2)} / Rs ${Number(s.cap || 600).toFixed(0)}`;
+  } catch {}
+}
+$("mode-cloud").onclick = async () => {
+  await fetch("/api/mode", { method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" }, body: JSON.stringify({ offline: false }) });
+  await refreshStatus();
+  toast("Switched to Sarvam 105B Cloud");
+};
+$("mode-priv").onclick = async () => {
+  if (!localAvailable) { toast("Private Local (Sarvam-30B + Whisper) runs on the Intel AI PC link"); return; }
+  await fetch("/api/mode", { method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" }, body: JSON.stringify({ offline: true }) });
+  await refreshStatus();
+  toast("Private Local · Sarvam-30B OpenVINO + Whisper active");
+};
+
+// --- Skydive Desktop Panel + Sarvam Prism ---
+async function loadDesktopStatus() {
+  try {
+    const d = await (await fetch("/api/desktop/status", { headers: HEADERS })).json();
+    $("st-os").textContent = d.os || "—";
+    $("st-app").textContent = d.front_app || "Desktop";
+    $("st-hw").textContent = `${d.cpu_percent}% · ${d.ram_used_gb}/${d.ram_total_gb} GB`;
+    $("st-bat").textContent = d.battery ? `${d.battery.percent}%${d.battery.plugged ? " ⚡" : ""}` : "AC Power";
+  } catch {}
+  refreshScreenPreview();
+}
+function refreshScreenPreview() {
+  $("screen-preview").src = `/api/desktop/screen?t=${Date.now()}`;
+}
+$("refresh-screen-btn").onclick = refreshScreenPreview;
+
+async function runDesktop(kind, action, value = "") {
+  $("desktop-out").textContent = `Running ${action}…`;
+  try {
+    const res = await fetch("/api/desktop/action", {
+      method: "POST",
+      headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, action, value }),
+    });
+    const d = await res.json();
+    $("desktop-out").textContent = d.result || d.message || JSON.stringify(d);
+    if (kind === "system" || kind === "open_app") setTimeout(loadDesktopStatus, 500);
+  } catch (e) {
+    $("desktop-out").textContent = `Error: ${e.message}`;
+  }
+}
+document.querySelectorAll("[data-desk]").forEach(b => { b.onclick = () => runDesktop("system", b.dataset.desk); });
+$("read-ui-btn").onclick = () => runDesktop("read_ui", "read_ui");
+$("open-app-btn").onclick = () => {
+  const name = $("open-app-input").value.trim();
+  if (name) runDesktop("open_app", name);
+};
+$("screen-ask-btn").onclick = async () => {
+  const q = $("screen-q").value.trim() || "Describe what is on my screen right now.";
+  $("screen-ans").style.display = "block";
+  $("screen-ans").textContent = "Capturing screen & asking Gemma 4 Vision…";
+  const res = await fetch("/api/desktop/action", {
+    method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" },
+    body: JSON.stringify({ kind: "see_screen", action: q, value: q }),
+  });
+  const d = await res.json();
+  $("screen-ans").textContent = d.result || d.message || "Done.";
+  refreshScreenPreview();
+};
+$("prism-test-btn").onclick = async () => {
+  const text = $("prism-input").value.trim();
+  if (!text) return;
+  $("prism-result").className = "prism-badge";
+  $("prism-result").textContent = "Scoring with Sarvam Prism…";
+  try {
+    const r = await fetch("/api/prism/check", {
+      method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.message || "Prism error");
+    const pct = Math.round((d.risk_probability || 0) * 100);
+    const dPct = Math.round((d.domain_confidence || 0) * 100);
+    $("prism-result").className = "prism-badge " + (d.needs_approval ? "risky" : "safe");
+    $("prism-result").textContent =
+      `${d.needs_approval ? "⚠ APPROVAL REQUIRED" : "✓ SAFE TO RUN"} (${pct}% risk) · Domain: ${d.domain} (${dPct}%) · Urgency: ${d.urgency_level}/2 · Model: ${d.model}`;
+  } catch (e) {
+    $("prism-result").className = "prism-badge risky";
+    $("prism-result").textContent = e.message;
+  }
+};
+
+// --- Books & Uploads View ---
+async function loadBooks() {
+  try {
+    const [bRes, uRes] = await Promise.all([
+      fetch("/api/books", { headers: HEADERS }),
+      fetch("/api/uploads", { headers: HEADERS }),
+    ]);
+    const books = bRes.ok ? ((await bRes.json()).books || []) : [];
+    const uploads = uRes.ok ? ((await uRes.json()).uploads || []).filter(u => u.kind === "image") : [];
+    $("nav-books-count").textContent = String(books.length + uploads.length);
+
+    const bEl = $("books-list");
+    bEl.replaceChildren();
+    if (!books.length) bEl.innerHTML = '<p class="muted">No PDF books uploaded yet.</p>';
+    books.forEach(b => {
+      const row = document.createElement("div"); row.className = "item-row";
+      const txt = document.createElement("div"); txt.className = "item-text"; txt.textContent = b.title;
+      const meta = document.createElement("span"); meta.className = "item-meta"; meta.textContent = `${b.pages_total} pp`;
+      const ask = document.createElement("button"); ask.type = "button"; ask.className = "mini-btn"; ask.textContent = "Ask";
+      ask.onclick = () => { switchTab("agent"); runTurn({ text: `Give me an overview of the book "${b.title}" and its main chapters.` }); };
+      const rm = document.createElement("button"); rm.type = "button"; rm.className = "mini-btn danger"; rm.textContent = "×";
+      rm.onclick = async () => { await fetch(`/api/books/${b.id}/delete`, { method: "POST", headers: HEADERS }); loadBooks(); };
+      row.append(txt, meta, ask, rm);
+      bEl.append(row);
+    });
+
+    const uEl = $("uploads-list");
+    uEl.replaceChildren();
+    if (!uploads.length) uEl.innerHTML = '<p class="muted">No photos or bills uploaded yet.</p>';
+    uploads.forEach(u => {
+      const row = document.createElement("div"); row.className = "item-row";
+      const txt = document.createElement("div"); txt.className = "item-text"; txt.textContent = u.filename;
+      const rm = document.createElement("button"); rm.type = "button"; rm.className = "mini-btn danger"; rm.textContent = "×";
+      rm.onclick = async () => { await fetch(`/api/uploads/${u.id}/delete`, { method: "POST", headers: HEADERS }); loadBooks(); };
+      row.append(txt, rm);
+      uEl.append(row);
+    });
+  } catch {}
+}
+$("refresh-books-btn").onclick = loadBooks;
+
+// --- Tasks, Priorities (↑ / ↓) & WhatsApp Drafts ---
+async function loadTasks() {
+  try {
+    const d = await (await fetch("/api/tasks", { headers: HEADERS })).json();
+    const todos = d.todos || [], rems = d.reminders || [], drafts = d.drafts || [];
+    $("nav-tasks-count").textContent = String(todos.filter(t => !t.done).length + rems.length);
+
+    const tEl = $("todos-list");
+    tEl.replaceChildren();
+    if (!todos.length) tEl.innerHTML = '<p class="muted">No to-dos yet. Speak or add one above!</p>';
+    todos.forEach(t => {
+      const row = document.createElement("div"); row.className = "item-row" + (t.done ? " done" : "");
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = Boolean(t.done);
+      cb.onchange = async () => {
+        await fetch(`/api/done/${t.id}`, {
+          method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" },
+          body: JSON.stringify({ done: cb.checked }),
+        });
+        loadTasks();
+      };
+      const txt = document.createElement("div"); txt.className = "item-text"; txt.textContent = t.text;
+      const up = document.createElement("button"); up.type = "button"; up.className = "mini-btn"; up.textContent = "↑"; up.title = "Raise priority";
+      up.onclick = async () => {
+        await fetch(`/api/todos/${t.id}/move`, { method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" }, body: JSON.stringify({ direction: "up" }) });
+        loadTasks();
+      };
+      const dn = document.createElement("button"); dn.type = "button"; dn.className = "mini-btn"; dn.textContent = "↓"; dn.title = "Lower priority";
+      dn.onclick = async () => {
+        await fetch(`/api/todos/${t.id}/move`, { method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" }, body: JSON.stringify({ direction: "down" }) });
+        loadTasks();
+      };
+      const rm = document.createElement("button"); rm.type = "button"; rm.className = "mini-btn danger"; rm.textContent = "×";
+      rm.onclick = async () => { await fetch(`/api/todos/${t.id}/delete`, { method: "POST", headers: HEADERS }); loadTasks(); };
+      row.append(cb, txt, up, dn, rm);
+      tEl.append(row);
+    });
+
+    const rEl = $("reminders-list");
+    rEl.replaceChildren();
+    if (!rems.length) rEl.innerHTML = '<p class="muted">No upcoming reminders.</p>';
+    rems.forEach(r => {
+      const row = document.createElement("div"); row.className = "item-row";
+      const txt = document.createElement("div"); txt.className = "item-text"; txt.textContent = r.text;
+      const due = document.createElement("span"); due.className = "item-meta"; due.textContent = r.due;
+      const rm = document.createElement("button"); rm.type = "button"; rm.className = "mini-btn danger"; rm.textContent = "×";
+      rm.onclick = async () => { await fetch(`/api/reminders/${r.id}/delete`, { method: "POST", headers: HEADERS }); loadTasks(); };
+      row.append(txt, due, rm);
+      rEl.append(row);
+    });
+
+    const dEl = $("drafts-list");
+    dEl.replaceChildren();
+    if (!drafts.length) dEl.innerHTML = '<p class="muted">No message drafts yet.</p>';
+    drafts.forEach(dr => {
+      const row = document.createElement("div"); row.className = "item-row";
+      const txt = document.createElement("div"); txt.className = "item-text";
+      txt.innerHTML = `<strong>To ${dr.recipient.replace(/</g,"&lt;")}:</strong> ${dr.text.replace(/</g,"&lt;")}`;
+      const wa = document.createElement("a"); wa.className = "mini-btn"; wa.target = "_blank"; wa.rel = "noopener";
+      wa.href = `https://wa.me/?text=${encodeURIComponent(dr.text)}`; wa.textContent = "WA"; wa.style.textDecoration = "none";
+      const rm = document.createElement("button"); rm.type = "button"; rm.className = "mini-btn danger"; rm.textContent = "×";
+      rm.onclick = async () => { await fetch(`/api/drafts/${dr.id}/delete`, { method: "POST", headers: HEADERS }); loadTasks(); };
+      row.append(txt, wa, rm);
+      dEl.append(row);
+    });
+  } catch {}
+}
+
+$("todo-add-form").onsubmit = async ev => {
+  ev.preventDefault();
+  const txt = $("todo-add-input").value.trim();
+  if (!txt) return;
+  $("todo-add-input").value = "";
+  await fetch("/api/todos", { method: "POST", headers: { ...HEADERS, "Content-Type": "application/json" }, body: JSON.stringify({ text: txt }) });
+  loadTasks();
+};
+
+// --- Voice & Emotion Knob + Custom Instructions ---
+$("pace-range").oninput = () => { $("pace-val").textContent = `${Number($("pace-range").value).toFixed(2)}×`; };
+async function loadPrefs() {
+  $("custom-inst").value = localStorage.getItem(CUSTOM_KEY) || "";
+  $("speak-typed").checked = localStorage.getItem(SPEAK_TYPED_KEY) !== "0";
+  try {
+    const p = await (await fetch("/api/prefs", { headers: HEADERS })).json();
+    $("emo-select").value = p.emotion_level || "expressive";
+    $("pace-range").value = String(p.pace || 1.0);
+    $("pace-val").textContent = `${Number(p.pace || 1.0).toFixed(2)}×`;
+    $("lang-select").value = p.language || "auto";
+  } catch {}
+}
+async function savePrefs() {
+  localStorage.setItem(SPEAK_TYPED_KEY, $("speak-typed").checked ? "1" : "0");
+  await fetch("/api/prefs", {
+    method: "POST",
+    headers: { ...HEADERS, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      emotion_level: $("emo-select").value,
+      pace: Number($("pace-range").value),
+      language: $("lang-select").value,
+    }),
+  });
+  toast("Voice preferences saved");
+}
+$("save-prefs-btn").onclick = savePrefs;
+$("lang-select").onchange = savePrefs;
+$("save-inst-btn").onclick = () => {
+  localStorage.setItem(CUSTOM_KEY, $("custom-inst").value.trim());
+  toast("Custom instructions saved");
+};
+
+// --- Embedded Live OVAT Terminal (lazy-started on tab open, with 11-indic + 90s re-attach) ---
+let term = null, fitAddon = null, tuiWs = null, tuiSid = null;
+function ensureTerminalStarted() {
+  if (!term) {
+    term = new Terminal({
+      cursorBlink: true, allowProposedApi: true, scrollback: 1000, overviewRulerWidth: 0,
+      fontSize: window.innerWidth < 760 ? 12 : 14,
+      fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "Kohinoor Devanagari", "Noto Sans Devanagari", monospace',
+      theme: { background: "#07090e", foreground: "#f1f5f9", cursor: "#38bdf8", cyan: "#38bdf8", magenta: "#818cf8" },
+    });
+    fitAddon = new FitAddon.FitAddon();
+    term.loadAddon(fitAddon);
+    if (window.Unicode11Addon?.Unicode11Addon) {
+      let base = null;
+      new Unicode11Addon.Unicode11Addon().activate({ unicode: { register(p) { base = p; } } });
+      const isMc = /^\p{Mc}$/u;
+      if (base) {
+        term.unicode.register(base);
+        term.unicode.register({
+          version: "11-indic",
+          wcwidth: cp => (cp >= 0x0900 && cp <= 0x0DFF && isMc.test(String.fromCodePoint(cp))) ? 0 : base.wcwidth(cp),
+          charProperties: (cp, p) => (cp >= 0x0900 && cp <= 0x0DFF && isMc.test(String.fromCodePoint(cp)))
+            ? base.charProperties(0x0941, p) : base.charProperties(cp, p),
+        });
+        term.unicode.activeVersion = "11-indic";
+      }
+    }
+    term.open($("terminal"));
+    term.onData(data => { if (tuiWs?.readyState === WebSocket.OPEN) tuiWs.send(JSON.stringify({ type: "in", data })); });
+    new ResizeObserver(() => {
+      if (activeTab !== "tui" || !fitAddon) return;
+      try {
+        fitAddon.fit();
+        if (tuiWs?.readyState === WebSocket.OPEN) tuiWs.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
+      } catch {}
+    }).observe($("tui-stage"));
+  }
+  setTimeout(() => { try { fitAddon.fit(); } catch {} }, 50);
+  if (!tuiWs || tuiWs.readyState > 1) connectTui();
+}
+function connectTui(reattach = null) {
+  if (tuiWs) { try { tuiWs.close(); } catch {} }
+  $("tui-status").textContent = "Connecting…";
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const p = { cols: String(term?.cols || 100), rows: String(term?.rows || 30), custom: localStorage.getItem(CUSTOM_KEY) || "" };
+  if (reattach) p.sid = reattach;
+  tuiWs = new WebSocket(`${proto}//${location.host}/ws/term?${new URLSearchParams(p)}`);
+  tuiWs.onopen = () => { $("tui-status").textContent = "Connected · Live OVAT PTY"; };
+  tuiWs.onmessage = ev => {
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.type === "session") { if (m.reattached) term.reset(); tuiSid = m.sid; }
+    else if (m.type === "out") term.write(m.data);
+    else if (m.type === "audio_wav") playWav(m.wav);
+    else if (m.type === "audio_local") speakLocal(m.text, m.language);
+    else if (m.type === "audio_stop") stopAllAudio();
+    else if (m.type === "exit") { $("tui-status").textContent = "Exited"; tuiSid = null; }
+  };
+  tuiWs.onclose = () => { $("tui-status").textContent = "Disconnected"; };
+}
+$("tui-help-btn").onclick = () => { if (tuiWs?.readyState === WebSocket.OPEN) tuiWs.send(JSON.stringify({ type: "in", data: "/help\r" })); };
+$("tui-restart-btn").onclick = () => { tuiSid = null; term?.reset(); connectTui(); };
+
+async function sendAudioToTui(wav) {
+  if (!tuiSid || busy) return;
+  busy = true;
+  try {
+    await fetch("/api/tui/listen", {
+      method: "POST", headers: { ...HEADERS, "X-Session-Id": tuiSid, "Content-Type": "audio/wav" }, body: wav,
+    });
+  } finally { busy = false; }
+}
+
+// --- Live SSE Proactive Spoken Reminders ---
+function connectEvents() {
+  const es = new EventSource("/api/events");
+  es.onmessage = ev => {
+    let d; try { d = JSON.parse(ev.data); } catch { return; }
+    if (d.text) {
+      toast(`🔔 ${d.text}`);
+      appendMessage("agent", `🔔 Reminder: ${d.text}`, "Proactive");
+    }
+    if (d.wav) playWav(d.wav);
+    loadTasks();
+  };
+  es.onerror = () => { es.close(); setTimeout(connectEvents, 5000); };
+}
+
+// --- Boot ---
+refreshStatus();
+loadPrefs();
+loadBooks();
+loadTasks();
+connectEvents();
+setInterval(refreshStatus, 25000);
+</script>
+</body>
+</html>
