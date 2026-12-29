@@ -103,6 +103,14 @@ def test_another_site_cannot_open_the_terminal(site):
             pass
 
 
+def test_only_our_own_pages_may_ask():
+    from sarvam_voice.web_tui import _ours
+    host = {"Host": "app.example"}
+    assert _ours(host) and _ours({**host, "Origin": "https://app.example"})
+    for origin in ("null", "", "file://", "https://evil.example"):
+        assert not _ours({**host, "Origin": origin})
+
+
 def test_role_and_language_reach_the_model(tmp_path):
     sent = {}
 

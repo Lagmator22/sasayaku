@@ -592,6 +592,18 @@ def _start_embedded_voice_server(port: int, forced_offline: bool = False,
     return httpd, ledger, mode, watcher
 
 
+def _ours(headers) -> bool:
+    """Whether a page of this site asks. A sandboxed page or a local file says
+    its origin is "null", which has no host and is nobody's."""
+    origin = headers.get("Origin")
+    if origin is None:
+        return True                     # not a browser
+    hosts = {headers.get("Host") or "",
+             headers.get("X-Forwarded-Host", "").split(",")[0].strip()} - {""}
+    asking = urlparse(origin)
+    return asking.scheme in ("http", "https") and asking.netloc in hosts
+
+
 class NoWorkspace(Exception):
     """The request has no visitor cookie."""
 
@@ -832,13 +844,7 @@ def create_app(voice_server: str, bridge_base_url: str,
     def _same_origin(req: Request) -> bool:
         if req.headers.get("X-Voice-Agent") != "1":
             return False
-        origin = req.headers.get("Origin")
-        host = req.headers.get("Host")
-        xfh = req.headers.get("X-Forwarded-Host", "").split(",")[0].strip()
-        if origin and host:
-            if urlparse(origin).netloc not in {host, xfh}:
-                return False
-        return True
+        return _ours(req.headers)
 
     def _sec_headers(resp: Response) -> Response:
         resp.headers["X-Content-Type-Options"] = "nosniff"
@@ -891,10 +897,7 @@ def create_app(voice_server: str, bridge_base_url: str,
 
     async def ws_terminal(ws: WebSocket) -> None:
         # Browsers let any site open a WebSocket here, with this site's cookies.
-        origin = ws.headers.get("Origin")
-        ours = {ws.headers.get("Host"),
-                ws.headers.get("X-Forwarded-Host", "").split(",")[0].strip()}
-        if origin and urlparse(origin).netloc not in ours:
+        if not _ours(ws.headers):
             return await ws.close(code=4403)
         await ws.accept()
         try:
