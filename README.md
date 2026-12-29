@@ -24,9 +24,36 @@ Hackathon ("Stop Procrastinating" track).
 | **Dictate** | Direct speech-to-formatted-text (`POST /v2/dictate`, `/api/dictate`, and `"dictate ..."` in Skydive) piped straight into native OS typing |
 | **Mayura / Sarvam Translate** | Instant cross-lingual message drafting & translation across Indian scripts (`sarvam_voice/translate.py`) |
 | **Document AI** | Invoice, bill & receipt extraction (`/doc-ai/v1/job/extract`, `doc_ai.py`) paired with a 250 MB / 5,000-page PDF Knowledge Vault (`books.py`) |
-| **Voice Agents** | Hands-free full-duplex voice stage with parallel Voice Swarm subagents (`scholar`, `chrome`, `planner` in `swarm_voice.py`) & proactive SSE spoken reminders |
-| **Content Studio** | Expressive narration presets, voice-directed script sanitization, and 1-click `.md` session transcript copy/download |
-| **Cowork** | Cross-device FastMCP automation: **Skydive** for macOS, Windows & Android (`desktop_mcp.py`, `android_mcp.py`, `chrome_mcp.py`, `tasks.py`), live OVAT Terminal with `!` direct OS shell mode, and SHA-256 tamper-evident audit logging (`audit.py`) |
+| **Content Studio** | Instant voice cloning (`/voices/clone`, `own_voice.py`): a draft becomes a voice note in the sender's own voice, in any of 11 languages. Live microphone only, with consent, and the sample is never stored |
+
+Built on top, in this repo: parallel voice subagents (`swarm_voice.py`), Skydive
+computer use for macOS, Windows and Android (`desktop_mcp.py`, `android_mcp.py`,
+`chrome_mcp.py`), a browser-hosted OVAT terminal (`web_tui.py`) and a
+tamper-evident audit log (`audit.py`).
+
+## One link, many people
+
+Everyone who opens the public link gets a private workspace
+(`sarvam_voice/workspaces.py`): an own agent, chat, memory, tasks, Vault and
+audit log, reached by a cookie of which only a hash is kept. The agent's tools
+can open only that person's files and the public internet
+(`sarvam_voice/sandbox.py`). The one shared desktop is driven by one person at a
+time.
+
+## Speed
+
+Time from the request to the first sound, measured on 2026-12-29:
+
+| Build | "Who are you?" | Four sentences on why the sky is blue |
+|---|---:|---:|
+| Before, on the public link | 4.99 s | 2.24 s |
+| After, on the AI PC through an SSH tunnel | 3.75 s | 1.75 s |
+
+The first reply of a fresh workspace is the slowest. Later typed questions that
+needed no tool started after 1.3 to 2.3 s. Two changes did most of it: ordinary spoken turns no
+longer wait for the model to reason (first word after 1.0 to 1.4 s, against 1.7
+to 5.3 s), and speech starts with the first finished sentence. Single runs, and
+speech to text adds 0.4 to 2.2 s to a spoken question.
 
 ## What works
 
@@ -34,7 +61,7 @@ Hackathon ("Stop Procrastinating" track).
 |---|---|
 | **Skydive Voice Control (macOS, Windows, Android)** | Sees your screen in real time, runs `<50ms` OS/browser shortcuts, native Set-of-Mark clicks (Apple Vision/AXUIElement/UIAutomation/Android UIAutomator), 200 WPM Unicode write-on typing, click-through screen write-on guidance bubbles (voice-customizable colors), and optional **Mute** silent action mode |
 | **Phone ↔ Laptop & Android Control** | Pair your iPhone/iPad with your Mac/Windows laptop (automatically connecting both Skydive & OVAT Terminal), or connect an Android phone over USB/Wireless ADB for direct hands-free Android control |
-| **OVAT Terminal + `!` Native Shell Mode** | Full browser-hosted OVAT TUI with `/` slash commands AND `!` direct OS shell (`!ls -la`, `!git status`) with 1-click "Ask OVAT" context sharing |
+| **OVAT Terminal + `!` Native Shell Mode** | Full browser-hosted OVAT TUI with `/` slash commands AND `!` direct OS shell (`!ls -la`, `!git status`; on the public link only a few safe commands) with 1-click "Ask OVAT" context sharing |
 | **"Dictate ..."** (`Sarvam Dictate`) | Transcribes clean punctuated text via `/v2/dictate` and types it directly into the focused app |
 | "मुझे आज दूध और सब्ज़ी लानी है, और बिजली का बिल भरना है।" | Splits the note into separate to-dos with priority reordering |
 | "मुझे कल शाम छह बजे माँ को फ़ोन करने की याद दिलाना।" | Sets a reminder and speaks it automatically when due |

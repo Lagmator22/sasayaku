@@ -1735,6 +1735,11 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   #settingsDialog .set-row{flex-wrap:wrap}
   #settingsDialog .set-row-lbl{flex:1 1 150px;min-width:0}
 }
+/* On a phone the words get the whole width and the buttons their own line */
+@media (max-width:620px){
+  #todosList .list-row,#remindersList .list-row,#draftsList .list-row,#booksList .list-row{flex-wrap:wrap}
+  #todosList .row-acts,#remindersList .row-acts,#draftsList .row-acts{flex:1 0 100%;justify-content:flex-end;flex-wrap:wrap}
+}
 /* Small phones (iPhone SE, 320 to 374 px) */
 @media (max-width:374px){
   .topbar:not(.has-stop) .island-pill{display:none}
