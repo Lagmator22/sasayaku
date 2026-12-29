@@ -33,7 +33,8 @@ from sarvam_voice.local_speech import (ModeState, OfflineAwareSpeech,
                                        OfflineTTSRequired, is_offline_forced)
 from sarvam_voice.agent import TurnCancelled
 from sarvam_voice.prism import PrismClient, PrismError
-from sarvam_voice.speech import SarvamSpeech, SpeechError, early_voice
+from sarvam_voice.speech import (SarvamSpeech, SpeechError, early_voice,
+                                 spoken_language)
 from sarvam_voice.swarm_voice import (ReminderWatcher, SubagentSwarm,
                                       VoiceEventBus)
 from sarvam_voice.tasks import IST, WHEN
@@ -96,7 +97,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                  swarm: SubagentSwarm | None = None,
                  prism: PrismClient | None = None,
                  audit: EnterpriseAuditLog | None = None,
-                 data_dir: Path | None = None, shared: bool = False):
+                 data_dir: Path | None = None, shared: bool = False,
+                 own_voice=None):
     """`data_dir`: where this person's own files are. `shared`: other people
     have a server like this one on the same machine."""
     me = object()                   # who holds the desktop or the phone
@@ -136,6 +138,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             return ""
 
     class Handler(BaseHTTPRequestHandler):
+        drives = False                  # this request moves the shared desktop
+
         def log_message(self, *args):
             pass
 
@@ -646,6 +650,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 return self._bill(size)
             if self.path == "/api/bill/confirm":
                 return self._bill_confirm(size)
+            if self.path == "/api/voice-note":
+                return self._voice_note(size)
             if self.path == "/api/translate":
                 return self._translate(size)
             if self.path == "/api/books":
@@ -1748,6 +1754,30 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             except (TranslateError, BudgetExceeded, ValueError) as exc:
                 return self._json(400, {"message": str(exc)})
 
+        def _voice_note(self, size: int) -> None:
+            """A draft in the person's own voice, in the language they chose."""
+            if own_voice is None or state.offline:
+                return self._json(503, {"message": "Voice notes need online mode."})
+            if not 0 < size <= MAX_BODY:
+                return self._json(413, {"message": "That recording is too long."})
+            try:
+                body = json.loads(self.rfile.read(size))
+                if body.get("consent") is not True:
+                    return self._json(400, {"message": "Please confirm that this is your own voice."})
+                text, language = str(body.get("text") or "").strip(), str(body.get("language") or "")
+                sample = base64.b64decode(body.get("sample") or "")
+                if translator is not None and spoken_language(text, language) != language:
+                    text = translator.translate(text[:1000], language)["translated_text"]
+                note = own_voice.say(text, sample, language)
+            except (SpeechError, TranslateError, BudgetExceeded) as exc:
+                return self._json(400, {"message": str(exc)})
+            except (ValueError, KeyError):
+                return self._json(400, {"message": "That recording could not be read."})
+            audit_log.record(event_type="voice_note", action=f"Own-voice note, {len(text)} chars ({language})",
+                             decision="USER_CONSENTED", domain="voice")
+            return self._json(200, {"ok": True, "text": text, "seconds": note["seconds"],
+                                    "mp3": base64.b64encode(note["audio"]).decode()})
+
         def _unified_upload(self, size: int) -> None:
             """Single upload endpoint for huge PDF/text books (up to 250 MB) AND any image/photo/bill."""
             if not 0 < size <= 250_000_000:
@@ -2301,6 +2331,12 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             if target == "desktop" or not shared:   # a phone run ends nobody else's
                 desktop_mcp.request_stop()
             with skydive_lock:
+                if target == "desktop" and shared:
+                    # The wait may have been long: is it still this person's?
+                    if not DESKTOP.take(me, 90):
+                        self._line({"type": "error", "message": "Someone else is using the shared demo computer now."})
+                        return
+                    self.drives = True
                 desktop_mcp.clear_stop()
                 last_skydive["goal"] = low_goal
                 last_skydive["at"] = _time.monotonic()
@@ -3219,7 +3255,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     self._line({"type": "error", "message": str(exc)})
 
         def _line(self, event: dict) -> None:
-            if shared and self.path == "/api/desktop/skydive" and not DESKTOP.held_by_other(me):
+            if self.drives:
                 DESKTOP.renew(me, 90)       # as long as the run says something
             self.wfile.write(json.dumps(event, ensure_ascii=False).encode()
                              + b"\n")

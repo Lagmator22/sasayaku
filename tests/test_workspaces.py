@@ -228,3 +228,40 @@ def test_one_person_drives_the_desktop():
     assert not desk.take(b)
     desk.drop(a)
     assert desk.take(b)
+
+
+def test_a_voice_note_needs_consent_and_a_fitting_sample(tmp_path):
+    import base64
+    import io
+    import wave
+
+    from sarvam_voice.own_voice import OwnVoice
+    from sarvam_voice.speech import SpeechError
+
+    def sample(seconds):
+        out = io.BytesIO()
+        with wave.open(out, "wb") as w:
+            w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000)
+            w.writeframes(b"\1\0" * 8000 * seconds)
+        return out.getvalue()
+
+    asked = []
+
+    def answer(request):
+        asked.append(request.content)
+        return httpx.Response(200, json={"audio_b64": base64.b64encode(b"mp3").decode(), "audio_duration": 1.5})
+
+    mine = OwnVoice("k", Ledger(tmp_path / "l.jsonl", cap=9),
+                    client=httpx.Client(transport=httpx.MockTransport(answer)))
+    assert mine.say("Hello", sample(6), "hi-IN")["audio"] == b"mp3"
+    assert b"hi-IN" in asked[0]
+    for bad in (sample(2), sample(20)):
+        with pytest.raises(SpeechError):
+            mine.say("Hello", bad, "hi-IN")
+    assert len(asked) == 1
+
+
+def test_no_voice_note_without_consent(site):
+    app, _ = site
+    r = visitor(app).post("/api/voice-note", json={"text": "hi", "language": "hi-IN", "sample": ""})
+    assert r.status_code == 400 and "own voice" in r.json()["message"]

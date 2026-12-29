@@ -2616,6 +2616,29 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   </div>
 </dialog>
 
+<!-- A draft, spoken in the sender's own voice -->
+<dialog id="ownVoiceDialog" aria-labelledby="ownVoiceTitle">
+  <div class="dlg-body">
+    <div class="dlg-head">
+      <h1 id="ownVoiceTitle" data-i18n="my_voice">My voice</h1>
+      <span class="sub-text">Sarvam Content Studio</span>
+    </div>
+    <div class="sub-text" id="ovText" style="max-height:84px;overflow:auto"></div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <button type="button" class="pill" id="ovRecBtn"><svg class="ic ic-sm"><use href="#ic-mic"/></svg><span id="ovRecLbl">Record</span></button>
+      <select class="field" id="ovLang" aria-label="Language" style="flex:1;min-width:130px;height:40px"></select>
+    </div>
+    <div class="sub-text" id="ovHint" data-i18n="mv_hint">Tap Record and talk naturally for about 8 seconds.</div>
+    <label style="display:flex;gap:9px;align-items:flex-start;font-size:13px;cursor:pointer"><input type="checkbox" id="ovOk" style="margin-top:2px;width:17px;height:17px;flex-shrink:0;accent-color:var(--accent)"/><span data-i18n="mv_ok">This is my own voice, and I agree to make this AI voice note.</span></label>
+    <audio id="ovPlayer" controls style="width:100%;display:none"></audio>
+    <div class="dlg-actions">
+      <button type="button" class="pill" id="ovCloseBtn" data-i18n="cancel">Cancel</button>
+      <button type="button" class="pill" id="ovShareBtn" data-i18n="share" style="display:none">Share</button>
+      <button type="button" class="pill pill-pri" id="ovMakeBtn" data-i18n="mv_make" disabled>Create voice note</button>
+    </div>
+  </div>
+</dialog>
+
 <!-- Vault Persistent Memory Manager Modal -->
 <dialog id="vaultMemDialog" closedby="any" aria-labelledby="vaultMemTitle">
   <div class="set-top">
@@ -2664,7 +2687,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 
 <script src="/static/duplex.js?v=20261229i"></script>
 <script src="/static/neural-orb.js?v=20261229a"></script>
-<script src="/static/i18n.js?v=20261229d"></script>
+<script src="/static/i18n.js?v=20261229e"></script>
 <script>
 (()=>{
 'use strict';
@@ -6734,7 +6757,10 @@ async function loadTasks() {
 
       const del = document.createElement('button'); del.type='button'; del.className='pill pill-ghost pill-icon pill-sm'; del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
       del.onclick = async () => { await fetch(`/api/drafts/${dr.id}/delete`, {method:'POST', headers:H}); loadTasks(); };
-      acts.append(ed, dd, del); el.appendChild(acts); dl.appendChild(el);
+      const mine = document.createElement('button'); mine.type='button'; mine.className='pill pill-ghost pill-sm';
+      mine.innerHTML = `<svg class="ic ic-sm"><use href="#ic-mic"/></svg><span>${esc(t('my_voice'))}</span>`;
+      mine.onclick = () => openOwnVoice(dr.recipient, draftBody);
+      acts.append(mine, ed, dd, del); el.appendChild(acts); dl.appendChild(el);
     });
 
     const mems = d.memories || [];
@@ -7356,8 +7382,99 @@ async function stopVaultDictation() {
     toast(err.message || 'Voice transcription failed');
   }
 }
+/* ---------- A draft in the person's own voice. The sample stays in this page and goes out once. ---------- */
+const ovDlg = $('#ownVoiceDialog');
+const ov = {text: '', to: '', rec: null, sample: null, blob: null, run: 0};
+$('#ovLang').innerHTML = [['hi-IN','हिन्दी'],['en-IN','English'],['bn-IN','বাংলা'],['ta-IN','தமிழ்'],['te-IN','తెలుగు'],['mr-IN','मराठी'],['gu-IN','ગુજરાતી'],['kn-IN','ಕನ್ನಡ'],['ml-IN','മലയാളം'],['pa-IN','ਪੰਜਾਬੀ'],['od-IN','ଓଡ଼ିଆ']]
+  .map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+const ovReady = () => { $('#ovMakeBtn').disabled = !(ov.sample && $('#ovOk').checked) || Boolean(ov.rec); };
+function ovDropResult() {
+  ov.blob = null;
+  const a = $('#ovPlayer');
+  a.pause(); a.style.display = 'none';
+  if (a.src) { URL.revokeObjectURL(a.src); a.removeAttribute('src'); }
+  $('#ovShareBtn').style.display = 'none';
+}
+function openOwnVoice(to, text) {
+  ov.to = to || ''; ov.text = String(text || '').trim().slice(0, 1000); ov.sample = null;
+  ovDropResult();
+  $('#ovOk').checked = false;
+  $('#ovText').textContent = ov.text;
+  $('#ovRecLbl').textContent = 'Record';
+  $('#ovHint').textContent = t('mv_hint');
+  $('#ovLang').value = state.lang !== 'auto' ? state.lang : (/[\u0900-\u0d7f]/.test(ov.text) ? 'hi-IN' : 'en-IN');
+  ovReady();
+  openDialogSmooth(ovDlg);
+}
+async function ovStop(keep = true) {
+  const r = ov.rec; if (!r) return;
+  ov.rec = null;
+  clearInterval(r.timer);
+  try { r.proc.disconnect(); r.src.disconnect(); } catch {}
+  r.stream.getTracks().forEach(x => x.stop());
+  try { await r.ctx.close(); } catch {}
+  const secs = r.count / r.rate;
+  ov.sample = keep && secs >= 4 ? encodePcm16Wav(downsampleTo16k(r.chunks, r.rate), 16000) : null;
+  $('#ovRecLbl').textContent = 'Record';
+  $('#ovHint').textContent = ov.sample ? `✓ ${secs.toFixed(0)} s` : t('mv_hint');
+  ovReady();
+}
+$('#ovRecBtn').onclick = async () => {
+  if (ov.rec) return ovStop();
+  claimVoice(); silenceThisPage(); ovDropResult();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: false, noiseSuppression: true}});
+    if (!ovDlg.open) { stream.getTracks().forEach(x => x.stop()); return; }
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1);
+    const r = ov.rec = {stream, ctx, src, proc, chunks: [], count: 0, rate: ctx.sampleRate};
+    proc.onaudioprocess = (ev) => { const c = new Float32Array(ev.inputBuffer.getChannelData(0)); r.chunks.push(c); r.count += c.length; };
+    src.connect(proc); proc.connect(ctx.destination);
+    r.timer = setInterval(() => {
+      const s = r.count / r.rate;
+      $('#ovRecLbl').textContent = `Stop · ${s.toFixed(0)} s`;
+      if (s >= 12) ovStop();
+    }, 200);
+    ovReady();
+  } catch { toast('Microphone permission needed'); }
+};
+$('#ovOk').onchange = ovReady;
+$('#ovLang').onchange = ovDropResult;
+$('#ovMakeBtn').onclick = async () => {
+  const btn = $('#ovMakeBtn'), run = ++ov.run;
+  btn.disabled = true; btn.classList.add('is-busy');
+  $('#ovHint').innerHTML = '<span class="sk-loader"><span class="sk-dots"><i></i><i></i><i></i></span></span>';
+  try {
+    const sample = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(',')[1]); f.onerror = no; f.readAsDataURL(ov.sample); });
+    const res = await fetchJsonTunnelSafe('/api/voice-note', {method: 'POST', headers: {...H, 'Content-Type': 'application/json'},
+      body: JSON.stringify({text: ov.text, language: $('#ovLang').value, sample, consent: $('#ovOk').checked})});
+    if (run !== ov.run || !ovDlg.open) return;
+    if (!res.ok) throw new Error(res.data?.message || 'Could not make the voice note');
+    ov.blob = new Blob([Uint8Array.from(atob(res.data.mp3), c => c.charCodeAt(0))], {type: 'audio/mpeg'});
+    $('#ovText').textContent = res.data.text;
+    $('#ovHint').textContent = 'AI-generated in your voice';
+    const a = $('#ovPlayer'); a.src = URL.createObjectURL(ov.blob); a.style.display = 'block';
+    $('#ovShareBtn').style.display = '';
+    a.play().catch(() => {});
+  } catch (err) { $('#ovHint').textContent = err.message || 'Could not make the voice note'; }
+  finally { btn.classList.remove('is-busy'); ovReady(); }
+};
+$('#ovShareBtn').onclick = async () => {
+  if (!ov.blob) return;
+  const name = `voice-note-ai-${(ov.to || 'draft').replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 30)}.mp3`;
+  const file = new File([ov.blob], name, {type: 'audio/mpeg'});
+  if (navigator.canShare?.({files: [file]})) {
+    try { await navigator.share({files: [file]}); return; } catch (e) { if (e?.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(ov.blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+$('#ovCloseBtn').onclick = () => closeDialogSmooth(ovDlg);
+ovDlg.addEventListener('close', () => { ov.run++; ovStop(false); ov.sample = null; ovDropResult(); });
+
 $('#vaultMicBtn').onclick = async () => {
   if (vaultRecState) { await stopVaultDictation(); return; }
+  claimVoice(); silenceThisPage();        // one microphone, one listener
   try {
     const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}});
     const AC = window.AudioContext || window.webkitAudioContext;

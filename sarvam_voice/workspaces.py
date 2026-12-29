@@ -222,6 +222,7 @@ def start_workspace(wid: str, folder: Path, key: str, ledger, shared: Shared,
     from sarvam_voice.doc_ai import BillExtractor
     from sarvam_voice.gateway import Gateway
     from sarvam_voice.local_speech import ModeState, OfflineAwareSpeech
+    from sarvam_voice.own_voice import OwnVoice
     from sarvam_voice.prism import PrismClient
     from sarvam_voice.speech import SarvamSpeech, early_voice
     from sarvam_voice.swarm_voice import ReminderWatcher, VoiceEventBus
@@ -274,6 +275,7 @@ def start_workspace(wid: str, folder: Path, key: str, ledger, shared: Shared,
         bill_extractor=BillExtractor(key, ledger), translator=Translator(key, ledger),
         vision=VisionExplainer(key, ledger), prism=PrismClient(key, ledger),
         audit=EnterpriseAuditLog(folder / "enterprise_audit.jsonl"),
+        own_voice=OwnVoice(key, ledger, client=shared.http),
         data_dir=folder, shared=True)
     threading.Thread(target=http.serve_forever, daemon=True, name=wid).start()
     watcher.start()
