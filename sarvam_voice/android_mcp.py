@@ -237,7 +237,7 @@ def android_status() -> dict:
         "screen_size": size,
         "setup_hint": (
             "" if active else
-            "Install Android Platform Tools (`brew install android-platform-tools` or `winget install Google.PlatformTools`)."
+            "Install Android Platform Tools (brew install android-platform-tools on macOS, or winget install Google.PlatformTools on Windows)."
             if not adb_bin else
             "Enable Developer Options → Wireless Debugging on Android, then enter IP:port to pair — or plug in via USB."
         ),
