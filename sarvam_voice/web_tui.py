@@ -1212,8 +1212,10 @@ def create_app(voice_server: str, bridge_base_url: str,
         path = req.url.path
         if req.method != "GET" and not _same_origin(req):
             return JSONResponse({"message": "Not allowed"}, status_code=403)
-        if path in ("/api/bill", "/api/turn", "/api/vision", "/api/vault/chat", "/api/vault/chat/stream", "/api/tasks/ai"):
-            err = _check_daily_cap(1.0 if path == "/api/bill" else 0.5, req=req)
+        if path in ("/api/bill", "/api/turn", "/api/vision", "/api/vault/chat", "/api/vault/chat/stream", "/api/tasks/ai",
+                    "/api/voice-note"):
+            # A voice note: up to 1,000 characters, translated and then spoken.
+            err = _check_daily_cap({"/api/bill": 1.0, "/api/voice-note": 4.0}.get(path, 0.5), req=req)
             if err:
                 return JSONResponse({"message": err}, status_code=429)
         fwd_headers = {"X-Voice-Agent": "1"}
