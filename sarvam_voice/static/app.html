@@ -1761,7 +1761,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="/static/duplex.js?v=20261229a"></script>
+<script src="/static/duplex.js?v=20261229b"></script>
 <script src="/static/neural-orb.js?v=20261229a"></script>
 <script>
 (()=>{
@@ -3232,7 +3232,8 @@ async function playNextAudio() {
     return;
   }
   if (state.playing || !state.audioQueue.length) {
-    if (!state.playing && state.orbState === 'speak') {
+    // Do NOT flash back to "Listening" mid-reply while more TTS chunks are still arriving!
+    if (!state.playing && !state.busyTurn && state.orbState === 'speak') {
       state.duplex?.notifyPlaybackEnd?.();
       setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
     }
@@ -3336,17 +3337,13 @@ function ensureDuplex() {
   if (typeof window.createDuplexEngine !== 'function') { toast('Voice engine unavailable'); return null; }
   state.duplex = window.createDuplexEngine({
     unlockAudio,
-    isAgentSpeaking: () => Boolean(state.playing || state.audioQueue.length > 0),
+    isAgentSpeaking: () => Boolean(state.playing || state.audioQueue.length > 0 || (state.busyTurn && state.orbState === 'speak')),
     // Allow hands-free headphone & iOS Safari barge-in EVEN while a long chapter is streaming & playing!
-    isBusy: () => Boolean(state.busyTurn && !state.playing && state.audioQueue.length === 0),
+    isBusy: () => Boolean(state.busyTurn && !state.playing && state.audioQueue.length === 0 && state.orbState !== 'speak'),
     onLevel: (rms) => { state.micLevel = rms; },
     onState: (s) => {
       if (s === 'hearing') {
         setOrbState('hearing', 'Hearing you');
-        if (!state.busyTurn) {
-          $('#capUser').classList.add('interim');
-          $('#capUser').textContent = 'Listening…';
-        }
       } else if (s === 'listening' && !state.busyTurn && !state.playing) {
         setOrbState('listen', 'Listening');
       } else if (s === 'idle' && !state.busyTurn && !state.playing) {
@@ -3517,15 +3514,15 @@ async function streamTurn(fetchOpts, userPreview=null) {
   const ac = new AbortController();
   state.turnAbort = ac;
   state.busyTurn = true;
-  setOrbState('normal', userPreview ? 'Thinking' : 'Transcribing');
+  setOrbState('normal', userPreview ? 'Thinking' : 'Just a sec');
   if (userPreview) {
     $('#capUser').classList.remove('interim');
     morphText($('#capUser'), userPreview);
     morphText($('#capAi'), '');
     pushTranscript('user', userPreview);
   } else {
-    $('#capUser').classList.add('interim');
-    $('#capUser').textContent = 'Transcribing…';
+    $('#capUser').classList.remove('interim');
+    $('#capUser').textContent = '';
     morphText($('#capAi'), '');
   }
   let heardText = userPreview || '', finalAnswer = '', gotAudio = false;
@@ -3616,6 +3613,11 @@ async function streamTurn(fetchOpts, userPreview=null) {
     if (state.turnAbort === ac) {
       state.turnAbort = null;
       state.busyTurn = false;
+      // Now that the stream is done, if all audio chunks already finished playing, return cleanly to Listening/Idle!
+      if (!state.playing && !state.audioQueue.length && state.orbState === 'speak') {
+        state.duplex?.notifyPlaybackEnd?.();
+        setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
+      }
     }
   }
 }

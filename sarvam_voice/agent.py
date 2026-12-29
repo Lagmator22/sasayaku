@@ -1,6 +1,7 @@
 """One spoken turn: Saaras hears it, OVAT's agent acts, Bulbul answers."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import base64
 import os
 import queue
@@ -113,20 +114,19 @@ def with_clock(prompt: str, custom_instructions: str = "",
 
 
 def _split_speech_chunks(text: str) -> list[str]:
-    """Split a multi-sentence reply into short chunks so sentence 1 plays
-    immediately while the rest synthesize, keeping short 1-sentence replies intact."""
+    """Split a multi-sentence reply into a fast first sentence (low TTFA)
+    followed by larger ~440-char chunks so playback is gapless and consistent."""
     import re
     clean_text = text.strip()
-    if len(clean_text) <= 130:
+    if len(clean_text) <= 160:
         return [clean_text] if clean_text else []
     parts = [p.strip() for p in re.split(r"(?<=[.!?।])\s+", clean_text) if p.strip()]
     if len(parts) <= 1:
         return [clean_text]
-    # First chunk = first sentence (fast TTFA!); group remaining short sentences
     chunks: list[str] = [parts[0]]
     buf = ""
     for p in parts[1:]:
-        if buf and len(buf) + len(p) + 1 > 260:
+        if buf and len(buf) + len(p) + 1 > 440:
             chunks.append(buf)
             buf = p
         else:
@@ -377,28 +377,42 @@ class VoiceAgent:
 
         if speak_reply:
             mark = time.monotonic()
-            chunks = _split_speech_chunks(answer) if stream_steps else [answer]
-            try:
-                for idx, piece in enumerate(chunks):
-                    if not piece.strip():
-                        continue
+            chunks = [c for c in (_split_speech_chunks(answer) if stream_steps else [answer]) if c.strip()]
+            def _synth(piece: str) -> dict | None:
+                try:
+                    return self.speech.speak(piece, target_lang)
+                except OfflineTTSRequired:
+                    raise
+                except SpeechError:
                     try:
-                        spoken = self.speech.speak(piece, target_lang)
+                        return self.speech.speak(piece, target_lang)
                     except OfflineTTSRequired:
                         raise
                     except SpeechError:
-                        # Retry once on transient chunk failure so long book/paragraph
-                        # reading never cuts off mid-caption.
-                        try:
-                            spoken = self.speech.speak(piece, target_lang)
-                        except OfflineTTSRequired:
-                            raise
-                        except SpeechError:
+                        return None
+            try:
+                if len(chunks) <= 1:
+                    for idx, piece in enumerate(chunks):
+                        spoken = _synth(piece)
+                        if not spoken:
                             continue
-                    yield {"type": "audio", "wav": base64.b64encode(spoken["audio"]).decode(),
-                           "language": spoken["language"],
-                           "chunk": idx,
-                           "seconds": round(time.monotonic() - mark, 2)}
+                        yield {"type": "audio", "wav": base64.b64encode(spoken["audio"]).decode(),
+                               "language": spoken["language"],
+                               "chunk": idx,
+                               "seconds": round(time.monotonic() - mark, 2)}
+                else:
+                    # Prefetch chunks 2+ in parallel while chunk 1 starts playing immediately
+                    # so multi-sentence / multi-paragraph replies play seamlessly with ~0 gap!
+                    with ThreadPoolExecutor(max_workers=min(3, len(chunks))) as pool:
+                        futs = [pool.submit(_synth, p) for p in chunks]
+                        for idx, fut in enumerate(futs):
+                            spoken = fut.result()
+                            if not spoken:
+                                continue
+                            yield {"type": "audio", "wav": base64.b64encode(spoken["audio"]).decode(),
+                                   "language": spoken["language"],
+                                   "chunk": idx,
+                                   "seconds": round(time.monotonic() - mark, 2)}
             except OfflineTTSRequired as local_tts:
                 yield {"type": "audio_local", "text": answer,
                        "language": local_tts.language,

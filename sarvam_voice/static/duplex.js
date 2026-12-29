@@ -15,7 +15,7 @@
 window.createDuplexEngine = function createDuplexEngine(opts) {
   const TARGET_RATE = 16000;
   const PRE_ROLL_MS = 450;
-  const SILENCE_MS = 1100;
+  const SILENCE_MS = 780;
   const MIN_SPEECH_MS = 160;
   const MAX_UTT_MS = 35000;
 
@@ -255,9 +255,9 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
       // Adaptive pause tolerance: give speakers room for natural pauses between
       // two sentences (e.g., "Who are you... and what is your purpose?"),
       // without feeling sluggish after a long multi-sentence turn.
-      const adaptiveSilenceMs = voicedMs < 1400
-        ? SILENCE_MS + 100
-        : (voicedMs > 3200 ? SILENCE_MS - 180 : SILENCE_MS);
+      const adaptiveSilenceMs = voicedMs < 1100
+        ? SILENCE_MS + 80
+        : (voicedMs > 2800 ? SILENCE_MS - 100 : SILENCE_MS);
       if (silenceMs >= adaptiveSilenceMs || uttMs >= MAX_UTT_MS) {
         flushUtterance(false);
       }
