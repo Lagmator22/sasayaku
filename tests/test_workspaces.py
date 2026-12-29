@@ -273,3 +273,17 @@ def test_no_voice_note_without_consent(site):
     app, _ = site
     r = visitor(app).post("/api/voice-note", json={"text": "hi", "language": "hi-IN", "sample": ""})
     assert r.status_code == 400 and "own voice" in r.json()["message"]
+
+
+def test_unknown_tags_are_never_spoken():
+    from sarvam_voice.expression import clean, sanitize_for_tts
+    assert clean("<neutral>Hello</neutral>") == "Hello"
+    assert sanitize_for_tts("<weird>Hello <happy>there</happy>") == "Hello <happy>there</happy>"
+
+
+def test_live_questions_are_looked_up():
+    from sarvam_voice.agent import LIVE
+    for q in ("What are today's top headlines?", "Gold price in India", "आज का मौसम कैसा है", "Who won the match?"):
+        assert LIVE.search(q), q
+    for q in ("Remind me to call mom", "Who are you?", "Explain why the sky is blue"):
+        assert not LIVE.search(q), q

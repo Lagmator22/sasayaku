@@ -10,13 +10,14 @@ import re
 MARKS = re.compile(r"</?(?:tag|happy|sad|angry|fear|confused|lust|whisper|shout)>"
                    r"|\[(?:LAUGH|CRY|SIGH|COUGH)\] ?")
 # What the model sometimes writes instead: never shown and never spoken.
-_NOT_MARKS = re.compile(r"</?tag>|\[/?(?:happy|sad|angry|fear|confused|lust|whisper|shout|tag)\] ?")
+_NOT_MARKS = re.compile(r"</?(?:tag|neutral|calm|excited|warm|surprised|curious|serious|friendly|cheerful|normal|"
+                        r"gentle|soft|smile|smiling|proud|concerned|confident|playful|thoughtful|pause|laugh|sigh)>|\[/?(?:happy|sad|angry|fear|confused|lust|whisper|shout|tag)\] ?")
 _BAD_SOUND_CLOSE = re.compile(r"\[/(?:LAUGH|CRY|SIGH|COUGH)\]", re.I)
 _BAD_STAGE_DIR = re.compile(
     r"\((?:whispering|laughing|sighing|crying|shouting|smiling|chuckling|giggles|pauses?)\)",
     re.I,
 )
-LONGEST = len("</confused>")
+LONGEST = len("</thoughtful>")
 
 HOW_TO_ACT = """
 
@@ -207,6 +208,8 @@ def sanitize_for_tts(text: str) -> str:
     Markdown, and calibrate years/dates/numbers into natural spoken words while
     preserving the 12 official expression tags verbatim."""
     text = _NOT_MARKS.sub("", _BAD_SOUND_CLOSE.sub("", text))
+    # Whatever else looks like a tag would be read out: "less than neutral".
+    text = re.sub(r"</?[A-Za-z][\w-]{0,20}>", lambda m: m.group() if MARKS.fullmatch(m.group()) else "", text)
     text = _BAD_STAGE_DIR.sub("", text)
     # Split on valid MARKS so tags like <happy> and [LAUGH] stay 100% untouched
     out: list[str] = []

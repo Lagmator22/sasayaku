@@ -273,6 +273,18 @@ class SpokenReply:
             self._pool = None
 
 
+# Things that change by the day. Answered from memory they come out made up:
+# a spoken "today's headlines" once got three invented ones (2026-12-29).
+LIVE = re.compile(
+    r"\b(news|headlines?|weather|temperature|forecast|scores?|who won|latest|"
+    r"(?:gold|silver|petrol|diesel|share|stock|bitcoin) (?:price|rate)s?|price of|"
+    r"exchange rate|search (?:the )?(?:web|internet|online)|google)\b"
+    r"|समाचार|ख़?बर|हेडलाइन|मौसम|तापमान|स्कोर|भाव|செய்தி|வானிலை|వార్తలు|వాతావరణ|"
+    r"খবর|আবহাওয়া|बातम्या|हवामान|સમાચાર|હવામાન|ಸುದ್ದಿ|ಹವಾಮಾನ|വാർത്ത|കാലാവസ്ഥ|ਖ਼?ਬਰ|ਮੌਸਮ|ଖବର|ପାଣିପାଗ", re.I)
+LOOK_IT_UP = ("[This needs live information. Call web_search first and answer only from "
+              "what it finds. If it finds nothing, say so.]")
+
+
 class TurnCancelled(RuntimeError):
     """The person interrupted, or closed the page."""
 
@@ -417,6 +429,8 @@ class VoiceAgent:
                 now_be = ("From now on follow ACTIVE ROLE." if role
                           else "Drop it and speak in your own usual way again.")
                 llm_input = f"[Your role has changed. {now_be}]\n{llm_input}"
+        if LIVE.search(text) and not offline:
+            llm_input = f"{LOOK_IT_UP}\n{llm_input}"
         used_offline = offline
         try:
             answer = self._run_llm(llm_input, offline)
