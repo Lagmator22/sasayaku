@@ -257,7 +257,15 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 }
 .shell.nav-collapsed .sidebar .nav-btn{transform:translateX(-10px);opacity:0}
 .side-top{display:flex;align-items:center;justify-content:space-between;padding:2px 6px}
-.brand{display:flex;align-items:center;gap:10px;font-family:var(--font-display);font-size:18px;font-weight:600;letter-spacing:-0.02em}
+.brand{
+  display:inline-flex;align-items:center;gap:10px;padding:4px 8px 4px 4px;margin-left:-4px;
+  border-radius:var(--r-pill);border:1px solid transparent;background:transparent;
+  font-family:var(--font-display);font-size:18px;font-weight:600;letter-spacing:-0.02em;color:var(--ink);
+  cursor:pointer;transition:background-color 200ms var(--ease),transform 220ms var(--spring),opacity 180ms var(--ease);
+}
+.brand:hover{background:var(--surface-hover)}
+.brand:active{transform:scale(0.96)}
+.brand:focus-visible{outline:none;box-shadow:0 0 0 2px var(--border-strong)}
 .brand-logo{width:32px;height:32px;object-fit:contain;display:block;flex-shrink:0;background:transparent;border-radius:0;box-shadow:none}
 :root[data-theme="alpine"] .brand-logo,:root[data-theme="sage"] .brand-logo{filter:drop-shadow(0 1px 1.5px rgba(11,18,32,0.48))}
 
@@ -268,8 +276,17 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   border:1px solid transparent;white-space:nowrap;
 }
 .nav-btn:hover{background:var(--surface-hover);color:var(--ink)}
-.nav-btn.active{background:var(--surface);color:var(--ink);border-color:var(--border-strong)}
+.nav-btn.active{background:var(--surface);color:var(--ink);border-color:var(--border-strong);font-weight:600}
 .nav-btn.active .ic{color:var(--accent)}
+.nav-ic{position:relative;display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;flex-shrink:0}
+.nav-ic .ic{
+  position:absolute;inset:0;width:17px;height:17px;
+  transition:opacity 220ms var(--ease),transform 300ms var(--spring),color 220ms var(--ease);
+}
+.nav-ic .ic-out{opacity:1;transform:scale(1)}
+.nav-ic .ic-fill{opacity:0;transform:scale(0.74)}
+.nav-btn.active .nav-ic .ic-out{opacity:0;transform:scale(0.74)}
+.nav-btn.active .nav-ic .ic-fill{opacity:1;transform:scale(1);color:var(--accent)}
 .nav-cnt{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--muted)}
 
 .sec-lbl{
@@ -701,7 +718,12 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   pointer-events:none;z-index:2;
   will-change:clip-path,transform;
   transform-origin:center center;
-  transition:clip-path 340ms cubic-bezier(0.22,1.22,0.36,1),transform 200ms var(--spring),filter 180ms var(--ease);
+  transition:transform 200ms var(--spring),filter 180ms var(--ease);
+}
+.seg.is-gliding .seg-mask{
+  background-image:linear-gradient(180deg,rgba(255,255,255,0.22) 0%,rgba(255,255,255,0) 48%,rgba(0,0,0,0.10) 100%);
+  transform:translate3d(0,-1.5px,0) scale(1.028);
+  filter:drop-shadow(0 6px 12px rgba(0,0,0,0.34));
 }
 .seg.is-pressing .seg-mask{
   background-image:linear-gradient(180deg,rgba(255,255,255,0.20) 0%,rgba(255,255,255,0) 50%,rgba(0,0,0,0.10) 100%);
@@ -772,52 +794,116 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .sw:active input:checked + .sw-track .sw-knob,.sw.is-pressing input:checked + .sw-track .sw-knob{transform:translateX(16px)}
 .sw input:focus-visible + .sw-track{box-shadow:0 0 0 2px var(--border-strong)}
 
-/* Custom 60fps Smooth Range Knobs (Zero Edge-Bleed Track + 3D Lift + Clamped Floating Bubble) */
-.range-wrap{position:relative;width:100%;height:26px;display:flex;align-items:center}
+/* Pro 3D Hardware-Grade Tactile Range Knobs (Expanding Groove + Sculpted 3D Thumb + Detent + Clamped Bubble) */
+.range-wrap{
+  position:relative;width:100%;height:30px;display:flex;align-items:center;
+  -webkit-user-select:none;user-select:none;touch-action:none;
+}
 .range-track{
-  position:absolute;left:0;right:0;height:6px;border-radius:999px;
+  position:absolute;left:0;right:0;height:5px;border-radius:999px;
   background:var(--surface-2);border:1px solid var(--border);
-  box-shadow:inset 0 1px 2px rgba(0,0,0,0.22);
+  box-shadow:inset 0 1px 2px rgba(0,0,0,0.24);
   overflow:hidden;pointer-events:none;
+  transition:height 220ms var(--spring),box-shadow 200ms var(--ease),border-color 200ms var(--ease);
+}
+.range-wrap:hover .range-track{height:6px;border-color:var(--border-strong)}
+.range-wrap.dragging .range-track{
+  height:8px;border-color:var(--border-strong);
+  box-shadow:inset 0 2px 5px rgba(0,0,0,0.38);
 }
 .range-fill{
   height:100%;width:var(--pct,50%);border-radius:999px 0 0 999px;
-  background:var(--accent);will-change:width;
+  background:var(--accent);
+  background-image:linear-gradient(180deg,rgba(255,255,255,0.22) 0%,rgba(255,255,255,0) 60%);
+  will-change:width;
+}
+.range-detent{
+  position:absolute;top:50%;left:calc(10px + (100% - 20px) * var(--def-f, 0.5));
+  width:2px;height:10px;border-radius:2px;
+  background:var(--border-strong);opacity:0.55;pointer-events:none;z-index:1;
+  transform:translate(-50%,-50%);
+  transition:opacity 180ms var(--ease),height 200ms var(--ease);
+}
+.range-wrap.dragging .range-detent{opacity:0.85;height:12px}
+.range-thumb{
+  position:absolute;top:50%;left:calc(10px + (100% - 20px) * var(--pct-f, 0.5));
+  width:20px;height:20px;border-radius:50%;pointer-events:none;z-index:2;
+  background:linear-gradient(180deg,#ffffff 0%,#e4e7ee 100%);
+  box-shadow:
+    inset 0 1px 1.5px rgba(255,255,255,0.95),
+    inset 0 -1.5px 2px rgba(0,0,0,0.14),
+    0 2px 6px rgba(0,0,0,0.34),
+    0 1px 2px rgba(0,0,0,0.22),
+    0 0 0 0.75px rgba(0,0,0,0.16);
+  transform:translate3d(-50%,-50%,0) scale(1);
+  will-change:transform,left,box-shadow;
+  transition:transform 220ms var(--spring),box-shadow 180ms var(--ease);
+}
+:root[data-theme="sage"] .range-thumb{
+  background:linear-gradient(180deg,#f5f8f3 0%,#d7e1d3 100%);
+}
+.range-thumb::after{
+  content:"";position:absolute;top:50%;left:50%;width:5px;height:5px;border-radius:50%;
+  background:var(--muted);opacity:0.45;
+  transform:translate(-50%,-50%) scale(0.85);
+  transition:background-color 180ms var(--ease),opacity 180ms var(--ease),transform 220ms var(--spring);
+}
+@media (hover:hover) and (pointer:fine){
+  .range-wrap:hover .range-thumb{
+    transform:translate3d(-50%,calc(-50% - 0.5px),0) scale(1.10);
+    box-shadow:
+      inset 0 1px 1.5px rgba(255,255,255,0.98),
+      inset 0 -1.5px 2px rgba(0,0,0,0.14),
+      0 4px 12px rgba(0,0,0,0.40),
+      0 1px 3px rgba(0,0,0,0.24),
+      0 0 0 1px var(--border-strong);
+  }
+  .range-wrap:hover .range-thumb::after{background:var(--accent);opacity:0.85;transform:translate(-50%,-50%) scale(1)}
+}
+.range-wrap.dragging .range-thumb{
+  transform:translate3d(-50%,calc(-50% - 2.5px),0) scale(1.22) skewX(var(--tilt,0deg));
+  box-shadow:
+    inset 0 1.5px 2px rgba(255,255,255,1),
+    inset 0 -2px 3px rgba(0,0,0,0.16),
+    0 10px 22px rgba(0,0,0,0.48),
+    0 3px 6px rgba(0,0,0,0.28),
+    0 0 0 1.5px var(--accent);
+}
+.range-wrap.dragging .range-thumb::after{
+  background:var(--accent);opacity:1;transform:translate(-50%,-50%) scale(1.25);
+}
+.range-wrap:has(input:focus-visible) .range-thumb{
+  box-shadow:
+    inset 0 1px 1.5px rgba(255,255,255,0.95),
+    0 2px 8px rgba(0,0,0,0.34),
+    0 0 0 2.5px var(--border-strong);
 }
 .range-bubble{
-  position:absolute;bottom:calc(100% + 6px);left:var(--bub-pct,50%);
-  transform:translate3d(-50%,4px,0) scale(0.86);opacity:0;pointer-events:none;
-  padding:4px 9px;border-radius:999px;background:var(--pill-pri-bg);color:var(--pill-pri-ink);
-  font-family:var(--mono);font-size:11px;font-weight:600;white-space:nowrap;
-  box-shadow:0 8px 20px rgba(0,0,0,0.34);z-index:10;
+  position:absolute;bottom:calc(100% + 7px);left:var(--bub-pct,50%);
+  transform:translate3d(-50%,5px,0) scale(0.86);opacity:0;pointer-events:none;
+  padding:4px 10px;border-radius:999px;background:var(--pill-pri-bg);color:var(--pill-pri-ink);
+  font-family:var(--mono);font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;
+  box-shadow:0 8px 20px rgba(0,0,0,0.36);z-index:10;
   transition:opacity 180ms var(--ease),transform 240ms var(--spring);
 }
-.range-wrap.dragging .range-bubble{opacity:1;transform:translate3d(-50%,0,0) scale(1)}
+.range-wrap.is-gliding .range-track{height:7px;border-color:var(--border-strong)}
+.range-wrap.is-gliding .range-thumb{
+  transform:translate3d(-50%,calc(-50% - 1.5px),0) scale(1.14);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255,255,255,0.98),
+    inset 0 -1.5px 2px rgba(0,0,0,0.15),
+    0 6px 16px rgba(0,0,0,0.42),
+    0 2px 4px rgba(0,0,0,0.24),
+    0 0 0 1.25px var(--accent);
+}
+.range-wrap.is-gliding .range-thumb::after{background:var(--accent);opacity:0.95;transform:translate(-50%,-50%) scale(1.15)}
+.range-wrap.dragging .range-bubble,.range-wrap.is-gliding .range-bubble{opacity:1;transform:translate3d(-50%,0,0) scale(1)}
 input[type="range"].knob-range{
-  position:relative;z-index:2;
-  -webkit-appearance:none;appearance:none;width:100%;height:26px;margin:0;
+  position:relative;z-index:3;opacity:0;
+  -webkit-appearance:none;appearance:none;width:100%;height:30px;margin:0;
   background:transparent;border:none;outline:none;cursor:grab;touch-action:none;
 }
 input[type="range"].knob-range:active{cursor:grabbing}
-input[type="range"].knob-range::-webkit-slider-runnable-track{
-  height:6px;background:transparent;border:none;
-}
-input[type="range"].knob-range::-webkit-slider-thumb{
-  -webkit-appearance:none;appearance:none;width:19px;height:19px;margin-top:-6.5px;border-radius:50%;
-  background:var(--pill-pri-bg);border:2px solid var(--accent);
-  box-shadow:0 2px 8px rgba(0,0,0,0.34),inset 0 1px 1px rgba(255,255,255,0.45);
-  transition:transform 200ms var(--spring),box-shadow 200ms var(--ease);
-}
-input[type="range"].knob-range:hover::-webkit-slider-thumb{transform:scale(1.16);box-shadow:0 4px 12px rgba(0,0,0,0.42),0 0 0 6px var(--accent-soft)}
-input[type="range"].knob-range:active::-webkit-slider-thumb{transform:translateY(-1px) scale(1.26);box-shadow:0 8px 20px rgba(0,0,0,0.52),0 0 0 9px var(--accent-soft)}
-input[type="range"].knob-range::-moz-range-track{
-  height:6px;background:transparent;border:none;
-}
-input[type="range"].knob-range::-moz-range-thumb{
-  width:19px;height:19px;border-radius:50%;background:var(--pill-pri-bg);border:2px solid var(--accent);
-  box-shadow:0 2px 8px rgba(0,0,0,0.34);
-  transition:transform 200ms var(--spring),box-shadow 200ms var(--ease);
-}
 
 /* Tactile 3D Task Drag-to-Reorder Handle & Lifted Card State */
 .drag-grip{
@@ -873,11 +959,56 @@ input[type="range"].knob-range::-moz-range-thumb{
 
 /* Vault & Spacious Single-Column Tasks */
 .dropzone{
-  border:1.5px dashed var(--border-strong);border-radius:var(--r-card);padding:32px 20px;
-  text-align:center;background:var(--surface);display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;flex-shrink:0;
-  transition:border-color 200ms,background-color 200ms;
+  position:relative;
+  border:1.75px dashed color-mix(in srgb,var(--accent) 46%,transparent);
+  border-radius:var(--r-card);padding:34px 22px;
+  text-align:center;background:var(--surface);
+  display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;flex-shrink:0;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.10),
+    0 10px 28px rgba(0,0,0,0.18),
+    0 2px 6px rgba(0,0,0,0.10);
+  transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translate3d(0,0,0);
+  will-change:transform,box-shadow,border-color;
+  transition:
+    border-color 220ms var(--ease),
+    background-color 220ms var(--ease),
+    box-shadow 260ms var(--ease),
+    transform 260ms var(--spring);
 }
-.dropzone:hover,.dropzone.drag{border-color:var(--border-hover);background:var(--surface-hover)}
+:root[data-theme="alpine"] .dropzone{
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.95),
+    0 12px 30px rgba(15,23,42,0.08),
+    0 2px 6px rgba(15,23,42,0.05);
+}
+:root[data-theme="sage"] .dropzone{
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.55),
+    0 12px 28px rgba(11,14,11,0.14),
+    0 2px 6px rgba(11,14,11,0.08);
+}
+.dropzone:hover,.dropzone.drag{
+  border-color:var(--accent);
+  background:var(--surface-hover);
+  transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translate3d(0,-3px,0) scale(1.008);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.18),
+    0 18px 42px rgba(0,0,0,0.24),
+    0 4px 14px var(--accent-soft);
+}
+.dropzone:active{
+  transform:perspective(900px) rotateX(0deg) rotateY(0deg) translate3d(0,-0.5px,0) scale(0.992);
+}
+.dropzone .dz-ic{position:relative;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center}
+.dropzone .dz-ic .ic{
+  position:absolute;inset:0;width:28px;height:28px;
+  transition:opacity 220ms var(--ease),transform 280ms var(--spring),color 220ms var(--ease);
+}
+.dropzone .dz-ic .ic-out{opacity:1;color:var(--ink-2);transform:scale(1)}
+.dropzone .dz-ic .ic-fill{opacity:0;color:var(--accent);transform:scale(0.76)}
+.dropzone:hover .dz-ic .ic-out,.dropzone.drag .dz-ic .ic-out{opacity:0;transform:scale(0.76)}
+.dropzone:hover .dz-ic .ic-fill,.dropzone.drag .dz-ic .ic-fill{opacity:1;transform:scale(1.06) translateY(-1px)}
 
 .list-stack{display:flex;flex-direction:column;gap:8px}
 .list-row{
@@ -982,10 +1113,15 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 <svg style="display:none" aria-hidden="true">
   <symbol id="ic-sidebar" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></symbol>
   <symbol id="ic-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></symbol>
+  <symbol id="ic-mic-fill" viewBox="0 0 24 24"><path d="M12 2a3.3 3.3 0 0 0-3.3 3.3v6.7a3.3 3.3 0 0 0 6.6 0V5.3A3.3 3.3 0 0 0 12 2Z" fill="currentColor" stroke="none"/><path d="M19 10.5v1.5a7 7 0 0 1-14 0v-1.5" stroke-width="2"/><line x1="12" y1="19" x2="12" y2="22" stroke-width="2"/><line x1="9" y1="22" x2="15" y2="22" stroke-width="2"/></symbol>
   <symbol id="ic-desktop" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></symbol>
+  <symbol id="ic-desktop-fill" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2.5" fill="currentColor" stroke="none"/><line x1="8" y1="21" x2="16" y2="21" stroke-width="2"/><line x1="12" y1="17" x2="12" y2="21" stroke-width="2"/></symbol>
   <symbol id="ic-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></symbol>
+  <symbol id="ic-book-fill" viewBox="0 0 24 24"><path d="M6.5 2H19.5A1.5 1.5 0 0 1 21 3.5V16.8H6.5A2.5 2.5 0 0 0 4 19.3V4.5A2.5 2.5 0 0 1 6.5 2Z" fill="currentColor" stroke="none"/><path d="M4 19.3A2.5 2.5 0 0 0 6.5 21.8H20V16.8" fill="none" stroke-width="1.9"/><line x1="6.8" y1="19.3" x2="19.5" y2="19.3" stroke-width="1.4" opacity="0.55"/></symbol>
   <symbol id="ic-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+  <symbol id="ic-check-fill" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8.5 3h7A5.5 5.5 0 0 1 21 8.5v7a5.5 5.5 0 0 1-5.5 5.5h-7A5.5 5.5 0 0 1 3 15.5v-7A5.5 5.5 0 0 1 8.5 3Zm9.4 6.1-1.4-1.4-6 6-3-3-1.4 1.4 4.4 4.4 7.4-7.4Z"/></symbol>
   <symbol id="ic-terminal" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></symbol>
+  <symbol id="ic-terminal-fill" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M6.5 3.5h11A4.5 4.5 0 0 1 22 8v8a4.5 4.5 0 0 1-4.5 4.5h-11A4.5 4.5 0 0 1 2 16V8a4.5 4.5 0 0 1 4.5-4.5Zm.7 4.5L5.9 9.3 8.6 12l-2.7 2.7 1.3 1.3 4-4-4-4Zm5 6.4v1.7h5.4v-1.7h-5.4Z"/></symbol>
   <symbol id="ic-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
   <symbol id="ic-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
   <symbol id="ic-clip" viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></symbol>
@@ -1003,7 +1139,9 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   <symbol id="ic-trash" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
   <symbol id="ic-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
   <symbol id="ic-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="ic-shield-fill" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Zm3.8-12.1-1.3-1.3-3.6 3.6-1.6-1.6-1.3 1.3 2.9 2.9 4.9-4.9Z"/></symbol>
   <symbol id="ic-sliders" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></symbol>
+  <symbol id="ic-sliders-fill" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="3" stroke-width="1.8" opacity="0.48"/><line x1="12" y1="21" x2="12" y2="3" stroke-width="1.8" opacity="0.48"/><line x1="20" y1="21" x2="20" y2="3" stroke-width="1.8" opacity="0.48"/><rect x="1.5" y="12" width="5" height="4.5" rx="2.25" fill="currentColor" stroke="none"/><rect x="9.5" y="6" width="5" height="4.5" rx="2.25" fill="currentColor" stroke="none"/><rect x="17.5" y="14" width="5" height="4.5" rx="2.25" fill="currentColor" stroke="none"/></symbol>
   <symbol id="ic-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
   <symbol id="ic-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/></symbol>
   <symbol id="ic-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></symbol>
@@ -1021,7 +1159,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   <!-- Minimal Collapsible Left Sidebar -->
   <aside class="sidebar" aria-label="Workspace">
     <div class="side-top">
-      <div class="brand"><img class="brand-logo" src="/static/logo.png" alt="Sasayaku"><span>Sasayaku</span></div>
+      <button type="button" class="brand" id="brandHomeBtn" aria-label="Go to Voice home"><img class="brand-logo" src="/static/logo.png" alt="Sasayaku"><span>Sasayaku</span></button>
     </div>
 
     <button type="button" class="pill" id="newChatBtn" style="width:100%;justify-content:flex-start">
@@ -1030,19 +1168,19 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 
     <nav class="nav-list" role="tablist">
       <button type="button" class="nav-btn active" data-view="voice" role="tab" aria-selected="true">
-        <svg class="ic"><use href="#ic-mic"/></svg><span>Voice</span>
+        <span class="nav-ic"><svg class="ic ic-out"><use href="#ic-mic"/></svg><svg class="ic ic-fill"><use href="#ic-mic-fill"/></svg></span><span>Voice</span>
       </button>
       <button type="button" class="nav-btn" data-view="skydive" role="tab">
-        <svg class="ic"><use href="#ic-desktop"/></svg><span>Skydive</span>
+        <span class="nav-ic"><svg class="ic ic-out"><use href="#ic-desktop"/></svg><svg class="ic ic-fill"><use href="#ic-desktop-fill"/></svg></span><span>Skydive</span>
       </button>
       <button type="button" class="nav-btn" data-view="books" role="tab">
-        <svg class="ic"><use href="#ic-book"/></svg><span>Vault</span><span class="nav-cnt" id="navBooksCnt">0</span>
+        <span class="nav-ic"><svg class="ic ic-out"><use href="#ic-book"/></svg><svg class="ic ic-fill"><use href="#ic-book-fill"/></svg></span><span>Vault</span><span class="nav-cnt" id="navBooksCnt">0</span>
       </button>
       <button type="button" class="nav-btn" data-view="tasks" role="tab">
-        <svg class="ic"><use href="#ic-check"/></svg><span>Tasks</span><span class="nav-cnt" id="navTasksCnt">0</span>
+        <span class="nav-ic"><svg class="ic ic-out"><use href="#ic-check"/></svg><svg class="ic ic-fill"><use href="#ic-check-fill"/></svg></span><span>Tasks</span><span class="nav-cnt" id="navTasksCnt">0</span>
       </button>
       <button type="button" class="nav-btn" data-view="terminal" role="tab">
-        <svg class="ic"><use href="#ic-terminal"/></svg><span>Terminal</span>
+        <span class="nav-ic"><svg class="ic ic-out"><use href="#ic-terminal"/></svg><svg class="ic ic-fill"><use href="#ic-terminal-fill"/></svg></span><span>Terminal</span>
       </button>
     </nav>
 
@@ -1262,7 +1400,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
     <section class="view" id="view-books">
       <div class="page-wrap">
         <div class="dropzone" id="bookDropzone">
-          <svg class="ic" style="width:26px;height:26px;color:var(--ink-2)"><use href="#ic-book"/></svg>
+          <span class="dz-ic"><svg class="ic ic-out"><use href="#ic-book"/></svg><svg class="ic ic-fill"><use href="#ic-book-fill"/></svg></span>
           <div class="card-title">Knowledge Vault</div>
           <div class="sub-text">Drop PDFs up to 250 MB (5,000+ pages), bills, or diagrams. Ask about them by voice.</div>
           <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;justify-content:center">
@@ -1332,10 +1470,10 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   </div>
   <div class="set-shell">
     <nav class="set-nav" role="tablist">
-      <button type="button" class="nav-btn active" data-spane="general"><svg class="ic ic-sm"><use href="#ic-sliders"/></svg><span>General</span></button>
-      <button type="button" class="nav-btn" data-spane="voice"><svg class="ic ic-sm"><use href="#ic-mic"/></svg><span>Voice &amp; Tone</span></button>
-      <button type="button" class="nav-btn" data-spane="prompt"><svg class="ic ic-sm"><use href="#ic-terminal"/></svg><span>System Prompt</span></button>
-      <button type="button" class="nav-btn" data-spane="safety"><svg class="ic ic-sm"><use href="#ic-shield"/></svg><span>Safety &amp; Audit</span></button>
+      <button type="button" class="nav-btn active" data-spane="general"><span class="nav-ic"><svg class="ic ic-out"><use href="#ic-sliders"/></svg><svg class="ic ic-fill"><use href="#ic-sliders-fill"/></svg></span><span>General</span></button>
+      <button type="button" class="nav-btn" data-spane="voice"><span class="nav-ic"><svg class="ic ic-out"><use href="#ic-mic"/></svg><svg class="ic ic-fill"><use href="#ic-mic-fill"/></svg></span><span>Voice &amp; Tone</span></button>
+      <button type="button" class="nav-btn" data-spane="prompt"><span class="nav-ic"><svg class="ic ic-out"><use href="#ic-terminal"/></svg><svg class="ic ic-fill"><use href="#ic-terminal-fill"/></svg></span><span>System Prompt</span></button>
+      <button type="button" class="nav-btn" data-spane="safety"><span class="nav-ic"><svg class="ic ic-out"><use href="#ic-shield"/></svg><svg class="ic ic-fill"><use href="#ic-shield-fill"/></svg></span><span>Safety &amp; Audit</span></button>
     </nav>
 
     <div class="set-pane active" id="spane-general">
@@ -1367,7 +1505,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
         </div>
       </div>
       <div class="set-row">
-        <div class="set-row-lbl"><strong>Session Budget</strong><span id="setBudgetLbl" class="text-morph">0 / 850 INR</span></div>
+        <div class="set-row-lbl"><strong>Session Budget</strong><span id="setBudgetLbl" class="text-morph">0 / 350 INR</span></div>
       </div>
     </div>
 
@@ -1391,15 +1529,15 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
       </div>
       <div>
         <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span>Pace</span><strong id="paceVal" class="text-morph">1.00x</strong></div>
-        <input type="range" class="knob-range" id="paceRange" min="0.6" max="1.6" step="0.01" value="1.0">
+        <input type="range" class="knob-range" id="paceRange" min="0.6" max="1.6" step="0.005" value="1.0" data-default="1.0">
       </div>
       <div>
         <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span>Pitch</span><strong id="pitchVal" class="text-morph">0.00</strong></div>
-        <input type="range" class="knob-range" id="pitchRange" min="-0.3" max="0.3" step="0.01" value="0.0">
+        <input type="range" class="knob-range" id="pitchRange" min="-0.3" max="0.3" step="0.005" value="0.0" data-default="0.0">
       </div>
       <div>
         <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span>Loudness</span><strong id="loudVal" class="text-morph">1.00</strong></div>
-        <input type="range" class="knob-range" id="loudRange" min="0.5" max="1.8" step="0.01" value="1.0">
+        <input type="range" class="knob-range" id="loudRange" min="0.5" max="1.8" step="0.005" value="1.0" data-default="1.0">
       </div>
       <div><button type="button" class="pill pill-pri" id="savePrefsBtn">Save Voice</button></div>
     </div>
@@ -1420,7 +1558,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
       </div>
       <div>
         <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span>Safety Threshold</span><strong id="polThreshVal" class="text-morph">0.55</strong></div>
-        <input type="range" class="knob-range" id="polThresh" min="0.2" max="0.9" step="0.01" value="0.55">
+        <input type="range" class="knob-range" id="polThresh" min="0.2" max="0.9" step="0.005" value="0.55" data-default="0.55">
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <input type="text" class="field" id="prismTestInput" placeholder="Test action risk (e.g. Delete all files in Downloads)…">
@@ -1636,19 +1774,42 @@ function applySegPill(seg, leftPx, widthPx, instant = false) {
   if (!thumb || !mask || !totalW) return;
   const clampedL = Math.max(2, Math.min(totalW - 2, leftPx));
   const clampedR = Math.max(2, totalW - (clampedL + widthPx));
-  if (instant) {
-    thumb.style.transition = 'none';
-    mask.style.transition = 'none';
-  }
+  seg._pill = { x: clampedL, w: widthPx };
+  thumb.style.transition = 'none';
+  mask.style.transition = '';
   thumb.style.width = `${widthPx.toFixed(1)}px`;
   thumb.style.transform = `translate3d(${clampedL.toFixed(1)}px, 0, 0)`;
   mask.style.transformOrigin = `${(clampedL + widthPx / 2).toFixed(1)}px 50%`;
   mask.style.clipPath = `inset(3px ${clampedR.toFixed(1)}px 3px ${clampedL.toFixed(1)}px round 9999px)`;
-  if (instant) {
-    mask.offsetWidth;
-    thumb.style.transition = '';
-    mask.style.transition = '';
+}
+
+function glideSegPill(seg, targetL, targetW) {
+  if (seg._glideRaf) { cancelAnimationFrame(seg._glideRaf); seg._glideRaf = 0; }
+  const cur = seg._pill;
+  if (!cur || window.matchMedia('(prefers-reduced-motion: reduce)').matches || Math.abs(targetL - cur.x) < 1.5) {
+    seg.classList.remove('is-gliding');
+    applySegPill(seg, targetL, targetW, true);
+    return;
   }
+  const startL = cur.x, startW = cur.w;
+  const dist = Math.abs(targetL - startL);
+  const dur = Math.round(Math.min(460, Math.max(290, 240 + dist * 1.15)));
+  const t0 = performance.now();
+  seg.classList.add('is-gliding');
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / dur);
+    // Smooth quartic-out glide with subtle tactile settle — visibly travels across intermediate options!
+    const e = 1 - Math.pow(1 - p, 4);
+    applySegPill(seg, startL + (targetL - startL) * e, startW + (targetW - startW) * e, true);
+    if (p < 1) {
+      seg._glideRaf = requestAnimationFrame(step);
+    } else {
+      seg._glideRaf = 0;
+      seg.classList.remove('is-gliding');
+      applySegPill(seg, targetL, targetW, true);
+    }
+  };
+  seg._glideRaf = requestAnimationFrame(step);
 }
 
 function syncSegMaskLabels(seg) {
@@ -1695,8 +1856,15 @@ function syncSegThumb(seg, instant = false) {
   }
   syncSegMaskLabels(seg);
   const left = actRect.left - segRect.left - seg.clientLeft;
+  const wasInitialized = seg.classList.contains('has-thumb');
   seg.classList.add('has-thumb');
-  applySegPill(seg, left, actRect.width, instant);
+  if (instant || !wasInitialized) {
+    if (seg._glideRaf) { cancelAnimationFrame(seg._glideRaf); seg._glideRaf = 0; }
+    seg.classList.remove('is-gliding');
+    applySegPill(seg, left, actRect.width, true);
+  } else {
+    glideSegPill(seg, left, actRect.width);
+  }
   bindSegDrag(seg);
 }
 
@@ -1722,15 +1890,15 @@ function bindSegDrag(seg) {
     const actRect = active.getBoundingClientRect();
     if (!segRect.width || !actRect.width) return;
 
-    syncSegThumb(seg, true);
+    if (!seg.classList.contains('has-thumb')) syncSegThumb(seg, true);
     dragging = true;
     moved = false;
     grabbedActive = (e.target.closest('button') === active);
     startX = e.clientX;
-    thumbStartX = actRect.left - segRect.left - seg.clientLeft;
-    thumbW = actRect.width;
+    thumbStartX = seg._pill ? seg._pill.x : (actRect.left - segRect.left - seg.clientLeft);
+    thumbW = seg._pill ? seg._pill.w : actRect.width;
     lastHoverBtn = active;
-    seg.classList.add('is-pressing');
+    if (grabbedActive) seg.classList.add('is-pressing');
     // IMPORTANT: Do NOT call setPointerCapture on pointerdown — only after >=5px drag
     // so normal clicks ALWAYS hit the child <button> natively!
   });
@@ -1746,7 +1914,9 @@ function bindSegDrag(seg) {
 
     if (!moved) {
       moved = true;
-      seg.classList.add('is-dragging');
+      if (seg._glideRaf) { cancelAnimationFrame(seg._glideRaf); seg._glideRaf = 0; }
+      seg.classList.remove('is-gliding');
+      seg.classList.add('is-pressing', 'is-dragging');
       try { seg.setPointerCapture(e.pointerId); } catch {}
     }
 
@@ -1889,7 +2059,7 @@ function bindDraggableSwitches() {
   });
 }
 
-/* ---------- Animated Range Knobs with Floating Live Value Bubble ---------- */
+/* ---------- Pro 3D Hardware Range Knobs (Expanding Groove + Velocity Tilt + Detent + Clamped Bubble) ---------- */
 function formatRangeBubble(inp) {
   const v = Number(inp.value);
   if (inp.id === 'paceRange') return v.toFixed(2) + 'x';
@@ -1908,37 +2078,181 @@ function ensureRangeBubble(inp) {
   fill.className = 'range-fill';
   track.appendChild(fill);
   wrap.appendChild(track);
+
+  const defVal = inp.dataset.default !== undefined ? parseFloat(inp.dataset.default) : null;
+  if (defVal !== null && !Number.isNaN(defVal)) {
+    const min = parseFloat(inp.min || 0), max = parseFloat(inp.max || 100);
+    const defF = Math.max(0, Math.min(1, (defVal - min) / Math.max(0.0001, max - min)));
+    wrap.style.setProperty('--def-f', defF.toFixed(4));
+    const detent = document.createElement('span');
+    detent.className = 'range-detent';
+    wrap.appendChild(detent);
+  }
+
+  const thumb = document.createElement('span');
+  thumb.className = 'range-thumb';
+  wrap.appendChild(thumb);
   wrap.appendChild(inp);
   const bub = document.createElement('span');
   bub.className = 'range-bubble';
   bub.textContent = formatRangeBubble(inp);
   wrap.appendChild(bub);
 
-  const show = () => { wrap.classList.add('dragging'); bub.textContent = formatRangeBubble(inp); };
-  const hide = () => wrap.classList.remove('dragging');
+  let active = false, moved = false, downX = 0, lastX = 0, lastVal = parseFloat(inp.value || 0), tiltTimer = null, glideHideTimer = null;
+  const paintFrac = (frac) => {
+    const f = Math.max(0, Math.min(1, frac));
+    const pct = f * 100;
+    const bubPct = Math.max(8, Math.min(92, pct));
+    wrap._visFrac = f;
+    inp.style.setProperty('--pct', pct.toFixed(2) + '%');
+    wrap.style.setProperty('--pct', pct.toFixed(2) + '%');
+    wrap.style.setProperty('--pct-f', f.toFixed(4));
+    wrap.style.setProperty('--bub-pct', bubPct.toFixed(2) + '%');
+  };
+  const cancelGlide = () => {
+    if (wrap._glideRaf) { cancelAnimationFrame(wrap._glideRaf); wrap._glideRaf = 0; }
+    clearTimeout(glideHideTimer);
+    wrap.classList.remove('is-gliding');
+  };
+  const glideToFrac = (targetFrac, showBubbleBriefly = false) => {
+    cancelGlide();
+    const startF = wrap._visFrac !== undefined ? wrap._visFrac : targetFrac;
+    const dist = Math.abs(targetFrac - startF);
+    if (dist < 0.01 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      paintFrac(targetFrac);
+      return;
+    }
+    const dur = Math.round(Math.min(380, Math.max(220, 200 + dist * 220)));
+    const t0 = performance.now();
+    wrap.classList.add('is-gliding');
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - p, 4);
+      paintFrac(startF + (targetFrac - startF) * e);
+      if (p < 1) {
+        wrap._glideRaf = requestAnimationFrame(step);
+      } else {
+        wrap._glideRaf = 0;
+        paintFrac(targetFrac);
+        if (showBubbleBriefly) {
+          glideHideTimer = setTimeout(() => wrap.classList.remove('is-gliding'), 260);
+        } else {
+          wrap.classList.remove('is-gliding');
+        }
+      }
+    };
+    wrap._glideRaf = requestAnimationFrame(step);
+  };
+  wrap._paintFrac = paintFrac;
+  wrap._glideToFrac = glideToFrac;
+  wrap._cancelGlide = cancelGlide;
+
+  const setTilt = (deg) => {
+    wrap.style.setProperty('--tilt', `${deg.toFixed(2)}deg`);
+    clearTimeout(tiltTimer);
+    if (deg !== 0) tiltTimer = setTimeout(() => wrap.style.setProperty('--tilt', '0deg'), 90);
+  };
+  const show = (e) => {
+    active = true;
+    moved = false;
+    downX = e?.clientX || 0;
+    lastX = downX;
+    lastVal = parseFloat(inp.value || 0);
+    // Detect click on track away from current knob so the knob smoothly glides instead of teleporting!
+    const rect = wrap.getBoundingClientRect();
+    const curThumbX = rect.left + 10 + (rect.width - 20) * (wrap._visFrac ?? 0.5);
+    wrap._clickTrackGlide = (e && Math.abs(e.clientX - curThumbX) > 14);
+    if (!wrap._clickTrackGlide) {
+      cancelGlide();
+      wrap.classList.add('dragging');
+    }
+    bub.textContent = formatRangeBubble(inp);
+    hapticTick(5);
+  };
+  const hide = () => {
+    if (!active && !wrap.classList.contains('dragging')) return;
+    active = false;
+    wrap._clickTrackGlide = false;
+    wrap.classList.remove('dragging');
+    setTilt(0);
+  };
   inp.addEventListener('pointerdown', show);
-  inp.addEventListener('input', () => { bub.textContent = formatRangeBubble(inp); syncRange(inp); });
+  inp.addEventListener('pointermove', (e) => {
+    if (!active) return;
+    if (!moved && Math.abs(e.clientX - downX) >= 4) {
+      moved = true;
+      wrap._clickTrackGlide = false;
+      cancelGlide();
+      wrap.classList.add('dragging');
+    }
+    if (!moved) return;
+    const vx = e.clientX - lastX;
+    lastX = e.clientX;
+    setTilt(Math.max(-4.5, Math.min(4.5, vx * 0.28)));
+  });
+  inp.addEventListener('input', () => {
+    const cur = parseFloat(inp.value || 0);
+    if (defVal !== null && ((lastVal < defVal && cur >= defVal) || (lastVal > defVal && cur <= defVal))) {
+      hapticTick(6);
+    }
+    lastVal = cur;
+    bub.textContent = formatRangeBubble(inp);
+    const min = parseFloat(inp.min || 0), max = parseFloat(inp.max || 100);
+    const frac = Math.max(0, Math.min(1, (cur - min) / Math.max(0.0001, max - min)));
+    if (wrap._clickTrackGlide && !moved) {
+      wrap._clickTrackGlide = false;
+      glideToFrac(frac, true);
+    } else {
+      cancelGlide();
+      paintFrac(frac);
+    }
+  });
+  inp.addEventListener('dblclick', () => {
+    if (defVal === null) return;
+    inp.value = defVal;
+    const min = parseFloat(inp.min || 0), max = parseFloat(inp.max || 100);
+    const frac = Math.max(0, Math.min(1, (defVal - min) / Math.max(0.0001, max - min)));
+    wrap._clickTrackGlide = true;
+    moved = false;
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    hapticTick(8);
+  });
   inp.addEventListener('pointerup', hide);
   inp.addEventListener('pointercancel', hide);
   inp.addEventListener('blur', hide);
+  window.addEventListener('pointerup', hide);
 }
 
 function syncRange(inp) {
   if (!inp) return;
   ensureRangeBubble(inp);
   const min = parseFloat(inp.min || 0), max = parseFloat(inp.max || 100), val = parseFloat(inp.value || 0);
-  const pct = Math.max(0, Math.min(100, ((val - min) / Math.max(0.0001, max - min)) * 100));
-  const bubPct = Math.max(8, Math.min(92, pct));
-  inp.style.setProperty('--pct', pct.toFixed(1) + '%');
+  const frac = Math.max(0, Math.min(1, (val - min) / Math.max(0.0001, max - min)));
   const wrap = inp.closest('.range-wrap');
   if (wrap) {
-    wrap.style.setProperty('--pct', pct.toFixed(1) + '%');
-    wrap.style.setProperty('--bub-pct', bubPct.toFixed(1) + '%');
+    if (!wrap._glideRaf && !wrap._clickTrackGlide && wrap._paintFrac) wrap._paintFrac(frac);
     const bub = wrap.querySelector('.range-bubble');
     if (bub) bub.textContent = formatRangeBubble(inp);
   }
 }
 function syncAllRanges() { $$('input.knob-range').forEach(syncRange); }
+
+/* ---------- Subtle 3D Pointer Tilt on Knowledge Vault Dropzone ---------- */
+(() => {
+  const dz = $('#bookDropzone');
+  if (!dz) return;
+  dz.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const r = dz.getBoundingClientRect();
+    const nx = ((e.clientX - r.left) / Math.max(1, r.width) - 0.5) * 2;
+    const ny = ((e.clientY - r.top) / Math.max(1, r.height) - 0.5) * 2;
+    dz.style.setProperty('--rx', `${(-ny * 2.1).toFixed(2)}deg`);
+    dz.style.setProperty('--ry', `${(nx * 2.1).toFixed(2)}deg`);
+  });
+  const resetTilt = () => { dz.style.setProperty('--rx', '0deg'); dz.style.setProperty('--ry', '0deg'); };
+  dz.addEventListener('pointerleave', resetTilt);
+  dz.addEventListener('pointercancel', resetTilt);
+})();
 
 /* ---------- Mobile Edge-Swipe to Open & Drag-to-Close Sidebar Drawer ---------- */
 (() => {
@@ -2216,6 +2530,10 @@ function switchView(v) {
   }
   requestAnimationFrame(syncAllSegs);
 }
+$('#brandHomeBtn').onclick = () => {
+  switchView('voice');
+  hapticTick(6);
+};
 $$('[data-view]').forEach(b => b.onclick = () => switchView(b.dataset.view));
 $$('[data-jump]').forEach(b => b.onclick = () => switchView(b.dataset.jump));
 
@@ -3899,7 +4217,7 @@ async function loadStatus() {
     state.offline = Boolean(d.offline || d.forced_offline || d.mode === 'offline');
     $$('#engineModeSeg button').forEach(b => b.classList.toggle('active', (b.dataset.eng === 'local') === state.offline));
     syncSegThumb($('#engineModeSeg'));
-    const spent = Number(d.spent || 0), cap = Number(d.cap || 850);
+    const spent = Number(d.spent || 0), cap = Number(d.cap || 350);
     morphText($('#setBudgetLbl'), `${spent.toFixed(2)} / ${cap.toFixed(0)} INR`);
   } catch {}
 }

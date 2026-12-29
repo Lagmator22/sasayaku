@@ -492,8 +492,8 @@ def test_native_language_mirroring_budget_850_and_public_sandbox(tmp_path, monke
     from sarvam_voice.local_speech import ModeState
     from sarvam_voice.web_tui import _build_runtime_workflow
 
-    # 1. Default budget cap is Rs 850
-    assert DEFAULT_CAP == 850.0
+    # 1. Default budget cap is Rs 350
+    assert DEFAULT_CAP == 350.0
 
     # 2. Strict per-turn native language mirroring in prompt
     p_en = with_clock("Base.", memory_block="", reply_language="en-IN")
