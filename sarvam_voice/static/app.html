@@ -645,18 +645,7 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   position:relative;
   background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);
   padding:20px;display:flex;flex-direction:column;gap:14px;flex-shrink:0;
-  transition:border-color 220ms var(--ease),box-shadow 260ms var(--ease);
-}
-@media (hover:hover) and (pointer:fine){
-  .card::before,.dock-capsule::before{
-    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
-    opacity:0;transition:opacity 280ms var(--ease);
-    background:radial-gradient(280px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,0.065),transparent 70%);
-  }
-  :root[data-theme="alpine"] .card::before,:root[data-theme="alpine"] .dock-capsule::before{
-    background:radial-gradient(280px circle at var(--mx,50%) var(--my,50%),rgba(0,113,197,0.055),transparent 70%);
-  }
-  .card:hover::before,.dock-capsule:hover::before{opacity:1}
+  transition:border-color 220ms var(--ease);
 }
 .card:hover{border-color:var(--border-hover)}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
@@ -1708,7 +1697,8 @@ function bindSegDrag(seg) {
     thumbW = actRect.width;
     lastHoverBtn = active;
     seg.classList.add('is-pressing');
-    try { seg.setPointerCapture(e.pointerId); } catch {}
+    // IMPORTANT: Do NOT call setPointerCapture on pointerdown — only after >=5px drag
+    // so normal clicks ALWAYS hit the child <button> natively!
   });
 
   seg.addEventListener('pointermove', (e) => {
@@ -1723,6 +1713,7 @@ function bindSegDrag(seg) {
     if (!moved) {
       moved = true;
       seg.classList.add('is-dragging');
+      try { seg.setPointerCapture(e.pointerId); } catch {}
     }
 
     const firstR = btns[0].getBoundingClientRect();
@@ -1777,7 +1768,7 @@ function bindSegDrag(seg) {
         hapticTick(8);
       }
       requestAnimationFrame(() => syncSegThumb(seg, false));
-    } else {
+    } else if (moved) {
       syncSegThumb(seg, false);
     }
     moved = false;
@@ -1785,6 +1776,7 @@ function bindSegDrag(seg) {
   };
   seg.addEventListener('pointerup', (e) => finishDrag(e, false));
   seg.addEventListener('pointercancel', (e) => finishDrag(e, true));
+  window.addEventListener('pointerup', (e) => { if (dragging && !moved) finishDrag(e, true); });
 }
 
 function syncAllSegs(instant = false) {
@@ -1814,14 +1806,18 @@ function bindDraggableSwitches() {
       startX = e.clientX;
       baseX = inp.checked ? 16 : 0;
       curX = baseX;
-      try { sw.setPointerCapture(e.pointerId); } catch {}
+      // Only capture pointer after >=4px slide so normal clicks toggle natively!
     });
 
     sw.addEventListener('pointermove', (e) => {
       if (!dragging) return;
       const dx = e.clientX - startX;
       if (!moved && Math.abs(dx) < 4) return;
-      if (!moved) { moved = true; sw.classList.add('is-dragging'); }
+      if (!moved) {
+        moved = true;
+        sw.classList.add('is-dragging');
+        try { sw.setPointerCapture(e.pointerId); } catch {}
+      }
       const nx = Math.max(0, Math.min(16, baseX + dx));
       curX = nx;
       knob.style.transform = `translateX(${nx.toFixed(1)}px)`;
@@ -1851,6 +1847,7 @@ function bindDraggableSwitches() {
     };
     sw.addEventListener('pointerup', (e) => endSw(e, false));
     sw.addEventListener('pointercancel', (e) => endSw(e, true));
+    window.addEventListener('pointerup', (e) => { if (dragging && !moved) endSw(e, true); });
   });
 }
 
@@ -1902,17 +1899,6 @@ function syncRange(inp) {
   }
 }
 function syncAllRanges() { $$('input.knob-range').forEach(syncRange); }
-
-/* ---------- Whisper-Quiet Cursor Spotlight on Cards & Dock (Desktop Fine Pointer) ---------- */
-if (window.matchMedia('(hover:hover) and (pointer:fine)').matches) {
-  document.addEventListener('pointermove', (e) => {
-    const el = e.target.closest('.card, .dock-capsule');
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    el.style.setProperty('--mx', `${(e.clientX - r.left).toFixed(0)}px`);
-    el.style.setProperty('--my', `${(e.clientY - r.top).toFixed(0)}px`);
-  }, { passive: true });
-}
 
 /* ---------- Mobile Edge-Swipe to Open & Drag-to-Close Sidebar Drawer ---------- */
 (() => {
