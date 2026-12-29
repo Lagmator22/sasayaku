@@ -4,13 +4,50 @@
 
 # Sasayaku
 
-A bilingual Indian-language voice OS and real-time **Skydive** computer-use
-agent for macOS, Windows, and Android — built for the Sarvam Year-End
-Hackathon ("Stop Procrastinating" track).
+**Say it in your own language. It gets done.**
 
-[Demo video (15 s)](https://drive.google.com/file/d/1yOoNErl4w83LYCIVXOUBPwc_8qmE-pkU/view?usp=sharing) ·
+Sasayaku is a voice assistant for Indian languages. Speak a messy thought and it
+becomes tasks, reminders and messages. It also answers from your PDFs, searches
+the web and operates a real computer. Built for the Sarvam Year-End Hackathon,
+"Stop Procrastinating" track.
+
+[**Try it live**](https://sasayaku-ai.serveousercontent.com) ·
+[**Watch the demo (73 s)**](https://drive.google.com/file/d/1Mlpnx8ciUCCVbjGh-1CgRTjRSxIM_boC/view?usp=drive_link) ·
 [Sarvam-30B for OpenVINO](https://huggingface.co/lagmator22/sarvam-30b-int4-ov) ·
-[OVAT](https://github.com/Lagmator22/ovat)
+[OVAT, the agent framework](https://github.com/Lagmator22/ovat)
+
+[![Watch the 73-second demo](docs/images/demo.jpg)](https://drive.google.com/file/d/1Mlpnx8ciUCCVbjGh-1CgRTjRSxIM_boC/view?usp=drive_link)
+
+No login. On the first visit, click "Continue to Site" once (a notice from the
+tunnel). The demo was recorded on the live site: waiting time is cut, and the
+person asking is an AI voice.
+
+## See it
+
+| Speak a list in Hindi | It becomes tasks and reminders |
+|---|---|
+| ![Voice view answering in Hindi](docs/images/voice.jpg) | ![Two tasks saved from one Hindi sentence](docs/images/tasks.jpg) |
+| **Ask your PDF, get the page number** | **Watch every step in the OVAT terminal** |
+| ![Vault answer citing pages 2 and 3](docs/images/vault.jpg) | ![Terminal comparing the weather in two cities and adding a task](docs/images/terminal.jpg) |
+
+**Skydive** sees and operates a real computer. Here it was asked to open
+Wikipedia and show where the search box is:
+
+![Skydive pointing at the Wikipedia search box](docs/images/skydive.jpg)
+
+It works on a phone too: talk, control the computer by touch, or send a voice
+note in your own voice.
+
+![Voice, Skydive and the voice note dialog on a phone](docs/images/phone.jpg)
+
+## Try this
+
+1. Tap **Speak** and say: "I have to buy milk, pay the electricity bill, and
+   remind me to call mom tomorrow at 6 pm." Then open **Tasks**.
+2. Interrupt it while it talks, or ask in Hindi, Tamil or another Indian language.
+3. Add a PDF in **Vault** and ask a question about it.
+4. Start **Skydive** and say "Where is the search box?" One person at a time.
+5. In **Tasks > Drafts > My voice**, hear a draft in your own voice.
 
 ## Sarvam Platform Stack
 
@@ -46,14 +83,13 @@ Time from the request to the first sound, measured on 2026-12-29:
 
 | Build | "Who are you?" | Four sentences on why the sky is blue |
 |---|---:|---:|
-| Before, on the public link | 4.99 s | 2.24 s |
-| After, on the AI PC through an SSH tunnel | 3.75 s | 1.75 s |
+| Before | 4.99 s | 2.24 s |
+| After | 2.86 s | 1.61 s |
 
-The first reply of a fresh workspace is the slowest. Later typed questions that
-needed no tool started after 1.3 to 2.3 s. Two changes did most of it: ordinary spoken turns no
+Both on the public link, typed questions, single runs. Two changes did most of it: ordinary spoken turns no
 longer wait for the model to reason (first word after 1.0 to 1.4 s, against 1.7
-to 5.3 s), and speech starts with the first finished sentence. Single runs, and
-speech to text adds 0.4 to 2.2 s to a spoken question.
+to 5.3 s), and speech starts with the first finished sentence. Speech to text adds
+0.4 to 2.2 s to a spoken question.
 
 ## What works
 
@@ -182,6 +218,10 @@ CPU-only mode.
 - **Local Sarvam-30B and finished tasks:** offline, told in Hindi that a task is
   done, it sometimes just agrees and does not tick the to-do off. Say it again,
   or tick it on the page. Sarvam 105B online did this correctly in our tests.
+- **News questions:** live questions are told to search first, but "today's
+  headlines" can still come back vague. Weather and prices work better.
+- **Live link:** it runs on one AI PC through a free tunnel and can be down for a
+  few minutes. All visitors share one spending cap.
 - **Voices:** the languages were tested with synthetic speech, one or a few
   requests each.
 - **OpenVINO GenAI template limits:** OpenVINO GenAI 2026.5.1 mishandles past
@@ -196,7 +236,7 @@ CPU-only mode.
 ## Cost
 
 Every paid Sarvam call is estimated and logged in [CREDITS.md](CREDITS.md).
-Calls stop automatically at the configured budget cap (`SARVAM_BUDGET_INR`, default Rs 750).
+Calls stop automatically at the configured budget cap (`SARVAM_BUDGET_INR`, default Rs 450).
 
 ## License
 
