@@ -1134,15 +1134,17 @@ let parentKbOpen = false;
 const isEmbeddedFrame = (window.self !== window.top);
 function syncViewport() {
   const vv = window.visualViewport;
+  const zoomed = Boolean(vv && vv.scale && vv.scale > 1.02);
+  if (zoomed && !isEmbeddedFrame) return;
   const h = Math.round(isEmbeddedFrame ? window.innerHeight : (vv ? vv.height : window.innerHeight));
   const w = Math.round(isEmbeddedFrame ? window.innerWidth : (vv ? vv.width : window.innerWidth));
   if (h > maxViewportH) maxViewportH = h;
-  const kbOpen = isEmbeddedFrame ? parentKbOpen : (maxViewportH - h > 130);
+  const kbOpen = isEmbeddedFrame ? parentKbOpen : (isMobile && (maxViewportH - h > 130));
   document.body.classList.toggle("kb-open", kbOpen);
-  if (!isEmbeddedFrame && Math.abs(h - lastAppliedH) > 4) {
+  if (!isEmbeddedFrame && isMobile && Math.abs(h - lastAppliedH) > 4) {
     document.body.style.height = `${h}px`;
   }
-  if (window.scrollY !== 0) window.scrollTo(0, 0);
+  if (!zoomed && window.scrollY !== 0) window.scrollTo(0, 0);
   if (Math.abs(h - lastAppliedH) > 8 || Math.abs(w - lastAppliedW) > 8) {
     lastAppliedH = h; lastAppliedW = w;
     scheduleFit(240);

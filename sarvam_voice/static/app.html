@@ -141,7 +141,7 @@ html.theme-fading .sky-whisper{
 }
 
 html,body{
-  height:100%;width:100%;overflow:hidden;position:fixed;inset:0;overscroll-behavior:none;
+  height:100%;width:100%;overflow:hidden;overscroll-behavior:none;
   background:var(--bg);color:var(--ink);font-family:var(--font-ui);
   -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
   transition:background-color 480ms var(--ease),color 360ms var(--ease);
@@ -1970,7 +1970,8 @@ function toggleSidebar(force=null) {
 $('#toggleSideBtn').onclick = () => toggleSidebar();
 $('#mobBackdrop').onclick = () => toggleSidebar(true);
 
-/* ---------- Flicker-Free Mobile Virtual Keyboard VisualViewport Sync ---------- */
+/* ---------- Flicker-Free Mobile Virtual Keyboard Sync (Pinch-Zoom Safe!) ---------- */
+const isTouchDevice = window.matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window);
 let maxShellH = window.innerHeight;
 let lastShellH = 0;
 let lastKbState = null;
@@ -1979,6 +1980,22 @@ let kbNotifyTimer = null;
 function applyMobileViewport() {
   vpRaf = 0;
   const vv = window.visualViewport;
+  const zoomed = Boolean(vv && vv.scale && vv.scale > 1.02);
+  const sh = $('#shell');
+  // Never mistake desktop trackpad or mobile pinch-zoom (vv.scale > 1) for a soft keyboard!
+  if (!isTouchDevice || zoomed) {
+    if (lastShellH !== 0) {
+      lastShellH = 0;
+      document.documentElement.style.removeProperty('--vvh');
+      if (sh) sh.style.height = '';
+    }
+    if (lastKbState) {
+      lastKbState = false;
+      document.body.classList.remove('kb-open');
+      try { $('#tuiFrame')?.contentWindow?.postMessage({type: 'sasayaku-kb', kbOpen: false}, location.origin); } catch {}
+    }
+    return;
+  }
   const h = Math.round(vv ? vv.height : window.innerHeight);
   if (h <= 0) return;
   if (h > maxShellH) maxShellH = h;
@@ -1986,7 +2003,6 @@ function applyMobileViewport() {
   if (Math.abs(h - lastShellH) >= 4) {
     lastShellH = h;
     document.documentElement.style.setProperty('--vvh', `${h}px`);
-    const sh = $('#shell');
     if (sh) sh.style.height = `${h}px`;
   }
   if (kbOpen !== lastKbState) {
@@ -1994,7 +2010,6 @@ function applyMobileViewport() {
     document.body.classList.toggle('kb-open', kbOpen);
   }
   if (window.scrollY !== 0) window.scrollTo(0, 0);
-  // Trailing-edge notify so the terminal performs ONE clean fit after keyboard finishes sliding
   clearTimeout(kbNotifyTimer);
   kbNotifyTimer = setTimeout(() => {
     try {
