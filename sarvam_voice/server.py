@@ -2235,6 +2235,12 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         if str(res).startswith(("USER_TAKEOVER:", "STOPPED:")):
                             self._line({"type": "takeover", "step": step, "message": res})
                             return
+                        if str(res).startswith("Safe Demo mode "):
+                            self._line({"type": "executed", "step": step, "action": act, "result": res, "annotation": ann})
+                            self._line({"type": "done", "step": step, "summary": res})
+                            _remember_turn(res, snap.get("front_app", ""), active_tab_hint)
+                            _speak_summary(res)
+                            return
 
                         history.append(f"Step {step}: {act}({label[:70]}) -> {res}")
                         audit_log.record(

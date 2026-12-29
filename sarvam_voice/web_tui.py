@@ -581,6 +581,47 @@ def create_app(voice_server: str, bridge_base_url: str,
     # truncate chunked streams or throw Chrome `TypeError: network error`!
     audio_clips: OrderedDict[str, tuple[float, bytes]] = OrderedDict()
     async_jobs: OrderedDict[str, dict] = OrderedDict()
+    event_ring: list[tuple[int, dict]] = []
+    event_seq = 0
+    sse_pump_task: asyncio.Task | None = None
+
+    async def _pump_voice_events():
+        nonlocal event_seq
+        while True:
+            try:
+                async with httpx.AsyncClient(timeout=None) as sc:
+                    async with sc.stream(
+                        "GET", f"{voice_server.rstrip('/')}/api/events",
+                        headers={"X-Voice-Agent": "1"},
+                    ) as resp:
+                        async for line in resp.aiter_lines():
+                            if not line.startswith("data:"):
+                                continue
+                            raw_j = line[5:].strip()
+                            if not raw_j:
+                                continue
+                            try:
+                                ev = _compact_event_dict(json.loads(raw_j))
+                                event_seq += 1
+                                event_ring.append((event_seq, ev))
+                                if len(event_ring) > 40:
+                                    del event_ring[:-40]
+                            except Exception:
+                                continue
+            except asyncio.CancelledError:
+                return
+            except Exception:
+                await asyncio.sleep(2.5)
+
+    async def api_events_poll(req: Request) -> Response:
+        try:
+            after = int(req.query_params.get("after", "-1"))
+        except ValueError:
+            after = -1
+        if after < 0:
+            return _sec_headers(JSONResponse({"events": [], "seq": event_seq}))
+        batch = [ev for seq_id, ev in event_ring if seq_id > after]
+        return _sec_headers(JSONResponse({"events": batch, "seq": event_seq}))
 
     def _stash_audio_clip(b64_wav: str) -> str | None:
         try:
@@ -1189,6 +1230,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/api/audio/{cid:str}", api_audio_clip, methods=["GET"]),
         Route("/api/jobs/{jid:str}", api_job_poll, methods=["GET"]),
         Route("/api/jobs/{jid:str}/cancel", api_job_cancel, methods=["POST"]),
+        Route("/api/events/poll", api_events_poll, methods=["GET"]),
         Route("/api/events", api_events, methods=["GET"]),
         Route("/api/mode", api_proxy, methods=["POST"]),
         Route("/api/prefs", api_proxy, methods=["GET", "POST"]),
@@ -1237,9 +1279,13 @@ def create_app(voice_server: str, bridge_base_url: str,
 
     @asynccontextmanager
     async def _lifespan(_app):
+        nonlocal sse_pump_task
+        sse_pump_task = asyncio.create_task(_pump_voice_events())
         try:
             yield
         finally:
+            if sse_pump_task and not sse_pump_task.done():
+                sse_pump_task.cancel()
             sessions.close_all()
             await http_client.aclose()
 

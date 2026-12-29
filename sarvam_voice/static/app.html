@@ -522,9 +522,15 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 #expandDockBtn{width:40px;height:38px;padding:0}
 #expandDockBtn .ic{transition:transform 320ms var(--spring)}
 .dock-capsule.expanded #expandDockBtn .ic{transform:rotate(45deg)}
-#micBtn.is-listening,#voiceSkyBtn.is-on,#skyToggleBtn.is-on{background:var(--accent);color:var(--accent-ink);border-color:transparent}
-#micBtn.is-speaking{background:var(--surface-2);color:var(--ink);border-color:var(--accent)}
-#ccBtn.is-on,#muteBtn.is-on,#skyMuteBtn.is-on{background:var(--accent-soft);color:var(--accent);border-color:var(--border-hover)}
+#micBtn.is-listening,#voiceSkyBtn.is-on,#skyToggleBtn.is-on,
+#micBtn.is-listening:hover:not(:disabled),#voiceSkyBtn.is-on:hover:not(:disabled),#skyToggleBtn.is-on:hover:not(:disabled){
+  background:var(--accent);color:var(--accent-ink);border-color:transparent
+}
+#micBtn.is-speaking,#micBtn.is-speaking:hover:not(:disabled){background:var(--surface-2);color:var(--ink);border-color:var(--accent)}
+#ccBtn.is-on,#muteBtn.is-on,#skyMuteBtn.is-on,
+#ccBtn.is-on:hover:not(:disabled),#muteBtn.is-on:hover:not(:disabled),#skyMuteBtn.is-on:hover:not(:disabled){
+  background:var(--accent-soft);color:var(--accent);border-color:var(--border-hover)
+}
 
 /* Clean OpenAI-Skydive Stage & Silky Single-Cursor / Write-On Visuals */
 .sky-stage{
@@ -663,8 +669,10 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   position:relative;z-index:1;height:30px;padding:0 13px;border-radius:var(--r-pill);
   font-size:12.5px;font-weight:500;color:var(--ink-2);
 }
-.seg button:hover:not(:disabled){transform:none;color:var(--ink)}
-.seg button.active{color:var(--pill-pri-ink)}
+@media (hover:hover) and (pointer:fine){
+  .seg button:hover:not(:disabled):not(.active){transform:none;color:var(--ink)}
+}
+.seg button.active,.seg button.active:hover:not(:disabled){color:var(--pill-pri-ink) !important;font-weight:600;transform:none}
 .seg:not(.has-thumb) button.active{background:var(--pill-pri-bg)}
 
 /* Animated Custom Tactile Toggle Switch (Settings) */
@@ -1493,6 +1501,8 @@ function morphText(el, next) {
 /* Animated Sliding Pill Thumb for Every Segmented Control */
 function syncSegThumb(seg) {
   if (!seg) return;
+  const active = seg.querySelector('button.active');
+  if (!active || !active.offsetWidth) return;
   let thumb = seg.querySelector('.seg-thumb');
   if (!thumb) {
     thumb = document.createElement('span');
@@ -1500,8 +1510,6 @@ function syncSegThumb(seg) {
     seg.prepend(thumb);
     seg.classList.add('has-thumb');
   }
-  const active = seg.querySelector('button.active');
-  if (!active || !active.offsetWidth) return;
   thumb.style.width = active.offsetWidth + 'px';
   thumb.style.transform = `translateX(${active.offsetLeft}px)`;
 }
@@ -3495,34 +3503,55 @@ async function loadTasks() {
 }
 $('#addTodoBtn').onclick = async () => {
   const txt = $('#newTodoInput').value.trim(); if (!txt) return;
-  await fetch('/api/todos', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({text:txt})});
-  $('#newTodoInput').value = ''; loadTasks();
+  $('#newTodoInput').value = '';
+  // 0ms instant optimistic row insert so adding tasks feels instantaneous over any tunnel
+  const tl = $('#todosList');
+  if (tl.querySelector('.sub-text')) tl.innerHTML = '';
+  const tmp = document.createElement('div');
+  tmp.className = 'list-row';
+  tmp.innerHTML = `<button type="button" class="pill pill-icon pill-sm" aria-label="Mark done"></button><div class="txt">${esc(txt)}</div>`;
+  tl.prepend(tmp);
+  $('#navTasksCnt').textContent = String((parseInt($('#navTasksCnt').textContent, 10) || 0) + 1);
+  try {
+    const r = await fetch('/api/todos', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({text:txt})});
+    if (!r.ok) toast('Could not save task');
+  } catch { toast('Could not save task'); }
+  loadTasks();
 };
 $('#newTodoInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) $('#addTodoBtn').click(); });
 
-function connectEvents() {
+let eventSeq = -1;
+async function pollEvents() {
+  if (document.hidden) return;
   try {
-    const es = new EventSource('/api/events');
-    es.onmessage = (e) => {
-      try {
-        const ev = JSON.parse(e.data);
-        if (ev.text) {
-          toast(ev.text);
-          $('#capAi').textContent = ev.text;
-          pushTranscript('assistant', ev.text);
-          if (ev.wav) enqueueWav(ev.wav);
-          loadTasks();
-        }
-      } catch {}
-    };
+    const r = await fetch(`/api/events/poll?after=${eventSeq}`, {headers: H, cache: 'no-store'});
+    if (!r.ok) return;
+    const d = await r.json();
+    if (eventSeq < 0) {
+      eventSeq = typeof d.seq === 'number' ? d.seq : 0;
+      return;
+    }
+    if (typeof d.seq === 'number') eventSeq = d.seq;
+    for (const ev of (d.events || [])) {
+      if (ev.text) {
+        toast(ev.text);
+        $('#capAi').textContent = cleanCaptionText(ev.text);
+        pushTranscript('assistant', ev.text);
+        if (ev.audio_url) enqueueAudioUrl(ev.audio_url);
+        else if (ev.wav) enqueueWav(ev.wav);
+        loadTasks();
+      }
+    }
   } catch {}
 }
 
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 
-loadStatus(); loadDesktopStatus(); loadPrefs(); loadBooks(); loadTasks(); connectEvents();
+loadStatus(); loadTasks();
+setTimeout(() => { loadDesktopStatus(); loadPrefs(); loadBooks(); pollEvents(); }, 260);
 requestAnimationFrame(() => { syncAllSegs(); syncAllRanges(); });
-setInterval(loadStatus, 15000);
+setInterval(loadStatus, 18000);
+setInterval(pollEvents, 10000);
 })();
 </script>
 </body>
