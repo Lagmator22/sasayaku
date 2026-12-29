@@ -1189,7 +1189,7 @@ body.sky-fs .screen-frame,
   pointer-events:none;z-index:2;
   will-change:clip-path,transform;
   transform-origin:center center;
-  transition:transform 200ms var(--spring),filter 180ms var(--ease);
+  transition:transform 200ms var(--spring),filter 180ms var(--ease),background-color 260ms var(--ease);
 }
 .seg.is-gliding .seg-mask{
   background-image:linear-gradient(180deg,rgba(255,255,255,0.22) 0%,rgba(255,255,255,0) 48%,rgba(0,0,0,0.10) 100%);
@@ -2773,7 +2773,11 @@ function morphText(el, next) {
 
 /* ---------- Apple-Grade Hold & Drag Tactile Segmented Controls (Zero-Drift Live Geometry) ---------- */
 const segRO = typeof ResizeObserver !== 'undefined'
-  ? new ResizeObserver(entries => entries.forEach(en => syncSegThumb(en.target, true)))
+  ? new ResizeObserver(entries => entries.forEach(en => {
+      const s = en.target;
+      if (s._glideRaf || s.classList.contains('is-dragging')) return;
+      syncSegThumb(s, true);
+    }))
   : null;
 
 function hapticTick(ms = 6) {
@@ -2845,8 +2849,8 @@ function syncSegMaskLabels(seg) {
   btns.forEach((b, i) => {
     const sp = mask.children[i];
     if (sp.textContent !== b.textContent) sp.textContent = b.textContent;
-    const bw = b.getBoundingClientRect().width;
-    if (bw > 0) sp.style.width = `${bw.toFixed(2)}px`;
+    const bw = b.offsetWidth;
+    if (bw > 0) sp.style.width = `${bw}px`;
   });
 }
 
@@ -2854,9 +2858,9 @@ function syncSegThumb(seg, instant = false) {
   if (!seg) return;
   const active = seg.querySelector('button.active');
   if (!active) return;
-  const segRect = seg.getBoundingClientRect();
-  const actRect = active.getBoundingClientRect();
-  if (!segRect.width || !actRect.width) {
+  const segW = seg.clientWidth;
+  const actW = active.offsetWidth;
+  if (!segW || !actW) {
     seg.classList.remove('has-thumb');
     return;
   }
@@ -2868,15 +2872,15 @@ function syncSegThumb(seg, instant = false) {
     if (segRO) segRO.observe(seg);
   }
   syncSegMaskLabels(seg);
-  const left = actRect.left - segRect.left - seg.clientLeft;
+  const left = active.offsetLeft;
   const wasInitialized = seg.classList.contains('has-thumb');
   seg.classList.add('has-thumb');
   if (instant || !wasInitialized) {
     if (seg._glideRaf) { cancelAnimationFrame(seg._glideRaf); seg._glideRaf = 0; }
     seg.classList.remove('is-gliding');
-    applySegPill(seg, left, actRect.width, true);
+    applySegPill(seg, left, actW, true);
   } else {
-    glideSegPill(seg, left, actRect.width);
+    glideSegPill(seg, left, actW);
   }
   bindSegDrag(seg);
 }
@@ -2999,7 +3003,10 @@ function bindSegDrag(seg) {
 }
 
 function syncAllSegs(instant = false) {
-  $$('.seg').forEach(s => syncSegThumb(s, instant));
+  $$('.seg').forEach(s => {
+    if (instant && (s._glideRaf || s.classList.contains('is-dragging'))) return;
+    syncSegThumb(s, instant);
+  });
 }
 window.addEventListener('resize', () => syncAllSegs(true));
 if (document.fonts?.ready) document.fonts.ready.then(() => syncAllSegs(true));
@@ -6443,8 +6450,13 @@ $$('#tcModeSeg button').forEach(b => b.onclick = () => {
   $('#tcAiPane').style.display = tcState.mode === 'ai' ? 'flex' : 'none';
   $('#tcManualPane').style.display = tcState.mode === 'manual' ? 'flex' : 'none';
   animatePanelSwap(tcState.mode === 'ai' ? $('#tcAiPane') : $('#tcManualPane'));
-  syncSegThumb($('#tcModeSeg'));
-  requestAnimationFrame(() => syncAllSegs(true));
+  syncSegThumb($('#tcModeSeg'), false);
+  requestAnimationFrame(() => {
+    ['#tcKindSeg', '#tcPrioSeg', '#tcRemPrioSeg'].forEach(sel => {
+      const s = $(sel);
+      if (s && !s.classList.contains('has-thumb')) syncSegThumb(s, true);
+    });
+  });
 });
 $$('#tcKindSeg button').forEach(b => b.onclick = () => {
   tcState.kind = b.dataset.tckind;
@@ -6453,8 +6465,13 @@ $$('#tcKindSeg button').forEach(b => b.onclick = () => {
   $('#tcKindReminder').style.display = tcState.kind === 'reminder' ? 'flex' : 'none';
   $('#tcKindDraft').style.display = tcState.kind === 'draft' ? 'flex' : 'none';
   animatePanelSwap(tcState.kind === 'todo' ? $('#tcKindTodo') : (tcState.kind === 'reminder' ? $('#tcKindReminder') : $('#tcKindDraft')));
-  syncSegThumb($('#tcKindSeg'));
-  requestAnimationFrame(() => syncAllSegs(true));
+  syncSegThumb($('#tcKindSeg'), false);
+  requestAnimationFrame(() => {
+    ['#tcPrioSeg', '#tcRemPrioSeg'].forEach(sel => {
+      const s = $(sel);
+      if (s && !s.classList.contains('has-thumb')) syncSegThumb(s, true);
+    });
+  });
 });
 $$('#tcPrioSeg button').forEach(b => b.onclick = () => {
   tcState.prio = b.dataset.prio;
