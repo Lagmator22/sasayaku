@@ -5865,16 +5865,21 @@ function prioNameFromRank(rank) {
 }
 const PRIO_CYCLE = ['low', 'normal', 'high', 'urgent'];
 function makePrioBadge(rank, onCycle) {
-  const p = prioNameFromRank(rank);
+  let cur = prioNameFromRank(rank);
   const b = document.createElement('button');
   b.type = 'button';
-  b.className = `prio-badge p-${p}`;
-  b.textContent = t(p);
-  b.setAttribute('data-tip', `${t('priority')}: ${t(p)}`);
+  const paint = () => {
+    b.className = `prio-badge p-${cur}`;
+    b.textContent = t(cur);
+    b.setAttribute('data-tip', `${t('priority')}: ${t(cur)}`);
+  };
+  paint();
   b.onclick = (e) => {
     e.stopPropagation();
-    const nxt = PRIO_CYCLE[(PRIO_CYCLE.indexOf(p) + 1) % PRIO_CYCLE.length];
-    onCycle(nxt);
+    cur = PRIO_CYCLE[(PRIO_CYCLE.indexOf(cur) + 1) % PRIO_CYCLE.length];
+    paint(); // 0ms instant visual + color update!
+    hapticTick(6);
+    onCycle(cur);
   };
   return b;
 }
@@ -6021,13 +6026,11 @@ async function loadTasks() {
         window.addEventListener('pointercancel', onEnd, {capture: true});
       });
 
-      const prioChip = makePrioBadge(td.priority, async (nxt) => {
-        hapticTick(6);
-        await fetch(`/api/todos/${td.id}/edit`, {
+      const prioChip = makePrioBadge(td.priority, (nxt) => {
+        fetch(`/api/todos/${td.id}/edit`, {
           method:'POST', headers:{...H, 'Content-Type':'application/json'},
           body: JSON.stringify({priority: nxt}),
-        });
-        loadTasks();
+        }).then(r => { if (!r.ok) loadTasks(); }).catch(() => loadTasks());
       });
 
       const acts = document.createElement('div'); acts.className = 'row-acts';
@@ -6087,13 +6090,11 @@ async function loadTasks() {
           body: JSON.stringify({done: Boolean(rm.fired)}),
         }).then(r => { if (!r.ok) loadTasks(); }).catch(() => loadTasks());
       };
-      const rPrioChip = makePrioBadge(rm.priority, async (nxt) => {
-        hapticTick(6);
-        await fetch(`/api/reminders/${rm.id}/edit`, {
+      const rPrioChip = makePrioBadge(rm.priority, (nxt) => {
+        fetch(`/api/reminders/${rm.id}/edit`, {
           method:'POST', headers:{...H, 'Content-Type':'application/json'},
           body: JSON.stringify({priority: nxt}),
-        });
-        loadTasks();
+        }).then(r => { if (!r.ok) loadTasks(); }).catch(() => loadTasks());
       });
       const rActs = document.createElement('div'); rActs.className = 'row-acts';
       const rEd = document.createElement('button'); rEd.type='button'; rEd.className='pill pill-ghost pill-icon pill-sm'; rEd.setAttribute('data-tip', t('edit')); rEd.innerHTML='<svg class="ic ic-sm"><use href="#ic-edit"/></svg>';
