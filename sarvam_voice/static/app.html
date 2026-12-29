@@ -659,36 +659,54 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 }
 .field:focus{border-color:var(--border-hover);outline:none}
 
-/* Tactile Hold-and-Drag Spring Segmented Controls with Per-Pixel Clip-Path Wipe (Zero Color Glitch, Strictly Clamped!) */
+/* Tactile 3D Hold-and-Drag Spring Segmented Controls with Per-Pixel Clip-Path Wipe */
 .seg{
   position:relative;display:inline-flex;padding:3px;border-radius:var(--r-pill);
   background:var(--surface-2);border:1px solid var(--border);gap:2px;flex-shrink:0;
-  overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:none;
-  box-shadow:inset 0 1px 2px rgba(0,0,0,0.12);
+  overflow:visible;-webkit-user-select:none;user-select:none;touch-action:none;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,0.14);
+  transition:border-color 200ms var(--ease),box-shadow 200ms var(--ease);
+}
+.seg.is-pressing,.seg.is-dragging{
+  border-color:var(--border-strong);
+  box-shadow:inset 0 2px 6px rgba(0,0,0,0.32);
 }
 .seg .seg-thumb{
   position:absolute;top:3px;bottom:3px;left:0;border-radius:var(--r-pill);
   background:transparent;z-index:0;pointer-events:none;
-  box-shadow:0 2px 10px rgba(0,0,0,0.22);
+  box-shadow:0 2px 8px rgba(0,0,0,0.20),0 1px 1px rgba(0,0,0,0.12);
   will-change:transform,width;
   transition:
     transform 340ms cubic-bezier(0.22,1.22,0.36,1),
     width 300ms cubic-bezier(0.22,1.22,0.36,1),
-    box-shadow 200ms var(--ease);
+    box-shadow 180ms var(--ease);
 }
-.seg.is-pressing .seg-thumb{box-shadow:0 4px 14px rgba(0,0,0,0.30)}
+.seg.is-pressing .seg-thumb{
+  box-shadow:0 4px 12px rgba(0,0,0,0.24);
+}
 .seg.is-dragging .seg-thumb{
   transition:width 120ms var(--ease),box-shadow 140ms var(--ease);
-  box-shadow:0 6px 22px rgba(0,0,0,0.38);
+  box-shadow:0 4px 12px rgba(0,0,0,0.22);
 }
 .seg .seg-mask{
   position:absolute;inset:0;padding:3px;display:flex;gap:2px;
   border-radius:var(--r-pill);background:var(--pill-pri-bg);
   pointer-events:none;z-index:2;
-  will-change:clip-path;
-  transition:clip-path 340ms cubic-bezier(0.22,1.22,0.36,1);
+  will-change:clip-path,transform;
+  transform-origin:center center;
+  transition:clip-path 340ms cubic-bezier(0.22,1.22,0.36,1),transform 200ms var(--spring),filter 180ms var(--ease);
 }
-.seg.is-dragging .seg-mask{transition:none}
+.seg.is-pressing .seg-mask{
+  background-image:linear-gradient(180deg,rgba(255,255,255,0.20) 0%,rgba(255,255,255,0) 50%,rgba(0,0,0,0.10) 100%);
+  transform:translate3d(0,-1.5px,0) scale(1.025);
+  filter:drop-shadow(0 5px 10px rgba(0,0,0,0.34)) drop-shadow(0 1px 2px rgba(0,0,0,0.20));
+}
+.seg.is-dragging .seg-mask{
+  transition:transform 180ms var(--spring),filter 160ms var(--ease);
+  background-image:linear-gradient(180deg,rgba(255,255,255,0.28) 0%,rgba(255,255,255,0) 46%,rgba(0,0,0,0.14) 100%);
+  transform:translate3d(0,-3px,0) scale(1.05);
+  filter:drop-shadow(0 10px 18px rgba(0,0,0,0.44)) drop-shadow(0 2px 4px rgba(0,0,0,0.26));
+}
 .seg .seg-mask-lbl{
   display:inline-flex;align-items:center;justify-content:center;
   height:30px;padding:0 13px;border-radius:var(--r-pill);
@@ -702,7 +720,7 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   transition:color 180ms var(--ease),background-color 200ms var(--ease);
 }
 .seg button:focus,.seg button:focus-visible{outline:none}
-.seg:has(button:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.seg:has(button:focus-visible){box-shadow:0 0 0 2px var(--border-strong),inset 0 1px 2px rgba(0,0,0,0.14)}
 @media (hover:hover) and (pointer:fine){
   .seg:not(.is-dragging) button:hover:not(:disabled):not(.active){transform:none;color:var(--ink);background:var(--surface-hover)}
 }
@@ -717,7 +735,7 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .seg.is-dragging,.seg.is-dragging button{cursor:grabbing !important}
 .seg.is-dragging button{color:var(--ink-2) !important;background:transparent !important}
 
-/* Animated Custom Tactile Hold-and-Drag Toggle Switch (Settings) */
+/* Animated Custom Tactile 3D Hold-and-Drag Toggle Switch (Settings) */
 .sw{
   position:relative;display:inline-flex;align-items:center;width:46px;height:26px;flex-shrink:0;
   cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;
@@ -727,25 +745,32 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .sw-track{
   width:100%;height:100%;border-radius:999px;background:var(--surface-2);
   border:1px solid var(--border-strong);position:relative;overflow:hidden;
-  transition:background-color 260ms var(--ease),border-color 260ms var(--ease);
+  box-shadow:inset 0 1px 3px rgba(0,0,0,0.22);
+  transition:background-color 260ms var(--ease),border-color 260ms var(--ease),box-shadow 200ms var(--ease);
 }
+.sw.is-pressing .sw-track,.sw.is-dragging .sw-track{box-shadow:inset 0 2px 6px rgba(0,0,0,0.36)}
 .sw-knob{
   position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:999px;
-  background:var(--ink);box-shadow:0 2px 6px rgba(0,0,0,0.28);
-  transition:transform 320ms var(--spring),width 180ms var(--ease),background-color 220ms var(--ease);
+  background:var(--ink);
+  box-shadow:0 2px 6px rgba(0,0,0,0.30),inset 0 1px 0 rgba(255,255,255,0.35);
+  transition:transform 320ms var(--spring),width 180ms var(--ease),background-color 220ms var(--ease),box-shadow 180ms var(--ease);
 }
-.sw:active .sw-knob,.sw.is-dragging .sw-knob{width:24px}
-.sw.is-dragging .sw-knob{transition:width 140ms var(--ease),background-color 140ms var(--ease)}
+.sw:active .sw-knob,.sw.is-pressing .sw-knob,.sw.is-dragging .sw-knob{
+  width:24px;
+  box-shadow:0 4px 12px rgba(0,0,0,0.46),inset 0 1px 1px rgba(255,255,255,0.5);
+}
+.sw.is-dragging .sw-knob{transition:width 140ms var(--ease),background-color 140ms var(--ease),box-shadow 140ms var(--ease)}
 .sw input:checked + .sw-track{background:var(--accent);border-color:transparent}
 .sw input:checked + .sw-track .sw-knob{transform:translateX(20px);background:var(--accent-ink)}
-.sw:active input:checked + .sw-track .sw-knob{transform:translateX(16px)}
-.sw input:focus-visible + .sw-track{outline:2px solid var(--accent);outline-offset:2px}
+.sw:active input:checked + .sw-track .sw-knob,.sw.is-pressing input:checked + .sw-track .sw-knob{transform:translateX(16px)}
+.sw input:focus-visible + .sw-track{box-shadow:0 0 0 2px var(--border-strong)}
 
-/* Custom 60fps Smooth Range Knobs (Zero Edge-Bleed Track + Floating Live Value Readout) */
+/* Custom 60fps Smooth Range Knobs (Zero Edge-Bleed Track + 3D Lift + Clamped Floating Bubble) */
 .range-wrap{position:relative;width:100%;height:26px;display:flex;align-items:center}
 .range-track{
   position:absolute;left:0;right:0;height:6px;border-radius:999px;
   background:var(--surface-2);border:1px solid var(--border);
+  box-shadow:inset 0 1px 2px rgba(0,0,0,0.22);
   overflow:hidden;pointer-events:none;
 }
 .range-fill{
@@ -753,11 +778,11 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   background:var(--accent);will-change:width;
 }
 .range-bubble{
-  position:absolute;bottom:calc(100% + 6px);left:var(--pct,50%);
+  position:absolute;bottom:calc(100% + 6px);left:var(--bub-pct,50%);
   transform:translate3d(-50%,4px,0) scale(0.86);opacity:0;pointer-events:none;
   padding:4px 9px;border-radius:999px;background:var(--pill-pri-bg);color:var(--pill-pri-ink);
   font-family:var(--mono);font-size:11px;font-weight:600;white-space:nowrap;
-  box-shadow:0 6px 18px rgba(0,0,0,0.28);z-index:10;
+  box-shadow:0 8px 20px rgba(0,0,0,0.34);z-index:10;
   transition:opacity 180ms var(--ease),transform 240ms var(--spring);
 }
 .range-wrap.dragging .range-bubble{opacity:1;transform:translate3d(-50%,0,0) scale(1)}
@@ -773,21 +798,21 @@ input[type="range"].knob-range::-webkit-slider-runnable-track{
 input[type="range"].knob-range::-webkit-slider-thumb{
   -webkit-appearance:none;appearance:none;width:19px;height:19px;margin-top:-6.5px;border-radius:50%;
   background:var(--pill-pri-bg);border:2px solid var(--accent);
-  box-shadow:0 2px 8px rgba(0,0,0,0.32);
+  box-shadow:0 2px 8px rgba(0,0,0,0.34),inset 0 1px 1px rgba(255,255,255,0.45);
   transition:transform 200ms var(--spring),box-shadow 200ms var(--ease);
 }
-input[type="range"].knob-range:hover::-webkit-slider-thumb{transform:scale(1.15);box-shadow:0 0 0 6px var(--accent-soft)}
-input[type="range"].knob-range:active::-webkit-slider-thumb{transform:scale(1.24);box-shadow:0 0 0 9px var(--accent-soft)}
+input[type="range"].knob-range:hover::-webkit-slider-thumb{transform:scale(1.16);box-shadow:0 4px 12px rgba(0,0,0,0.42),0 0 0 6px var(--accent-soft)}
+input[type="range"].knob-range:active::-webkit-slider-thumb{transform:translateY(-1px) scale(1.26);box-shadow:0 8px 20px rgba(0,0,0,0.52),0 0 0 9px var(--accent-soft)}
 input[type="range"].knob-range::-moz-range-track{
   height:6px;background:transparent;border:none;
 }
 input[type="range"].knob-range::-moz-range-thumb{
   width:19px;height:19px;border-radius:50%;background:var(--pill-pri-bg);border:2px solid var(--accent);
-  box-shadow:0 2px 8px rgba(0,0,0,0.32);
+  box-shadow:0 2px 8px rgba(0,0,0,0.34);
   transition:transform 200ms var(--spring),box-shadow 200ms var(--ease);
 }
 
-/* Tactile Task Drag-to-Reorder Handle & Lifted Card State */
+/* Tactile 3D Task Drag-to-Reorder Handle & Lifted Card State */
 .drag-grip{
   display:inline-flex;align-items:center;justify-content:center;width:22px;height:28px;
   color:var(--muted);opacity:0.45;cursor:grab;touch-action:none;flex-shrink:0;
@@ -798,8 +823,8 @@ input[type="range"].knob-range::-moz-range-thumb{
 .drag-grip:active{cursor:grabbing;background:var(--surface-hover)}
 .list-row.is-dragging{
   position:relative;z-index:20;
-  transform:scale(1.018);border-color:var(--accent) !important;
-  box-shadow:0 14px 32px rgba(0,0,0,0.36);background:var(--surface);
+  transform:translate3d(0,-2px,0) scale(1.022);border-color:var(--border-strong) !important;
+  box-shadow:0 18px 38px rgba(0,0,0,0.46),0 4px 12px rgba(0,0,0,0.28);background:var(--surface);
   transition:box-shadow 180ms var(--ease),border-color 180ms var(--ease),transform 160ms var(--spring);
 }
 @media (hover:none){.drag-grip{opacity:0.75;width:28px;height:34px}}
@@ -1610,6 +1635,7 @@ function applySegPill(seg, leftPx, widthPx, instant = false) {
   }
   thumb.style.width = `${widthPx.toFixed(1)}px`;
   thumb.style.transform = `translate3d(${clampedL.toFixed(1)}px, 0, 0)`;
+  mask.style.transformOrigin = `${(clampedL + widthPx / 2).toFixed(1)}px 50%`;
   mask.style.clipPath = `inset(3px ${clampedR.toFixed(1)}px 3px ${clampedL.toFixed(1)}px round 9999px)`;
   if (instant) {
     mask.offsetWidth;
@@ -1670,7 +1696,7 @@ function syncSegThumb(seg, instant = false) {
 function bindSegDrag(seg) {
   if (!seg || seg.dataset.dragBound) return;
   seg.dataset.dragBound = '1';
-  let dragging = false, moved = false, startX = 0, thumbStartX = 0, thumbW = 0;
+  let dragging = false, moved = false, grabbedActive = true, startX = 0, thumbStartX = 0, thumbW = 0;
   let lastHoverBtn = null, suppressClickUntil = 0;
 
   seg.addEventListener('click', (e) => {
@@ -1692,6 +1718,7 @@ function bindSegDrag(seg) {
     syncSegThumb(seg, true);
     dragging = true;
     moved = false;
+    grabbedActive = (e.target.closest('button') === active);
     startX = e.clientX;
     thumbStartX = actRect.left - segRect.left - seg.clientLeft;
     thumbW = actRect.width;
@@ -1719,10 +1746,11 @@ function bindSegDrag(seg) {
     const firstR = btns[0].getBoundingClientRect();
     const lastR = btns[btns.length - 1].getBoundingClientRect();
     const minX = firstR.left - segRect.left - seg.clientLeft;
-    const rawX = thumbStartX + dx;
+    const pointerLocalX = e.clientX - segRect.left - seg.clientLeft;
+    const rawX = grabbedActive ? (thumbStartX + dx) : (pointerLocalX - thumbW / 2);
 
     // Smoothly interpolate width between adjacent buttons based on exact pill center!
-    const centerX = rawX + thumbW / 2;
+    const centerX = grabbedActive ? (rawX + thumbW / 2) : pointerLocalX;
     let bestBtn = btns[0], bestDist = Infinity;
     const centers = btns.map(b => {
       const r = b.getBoundingClientRect();
@@ -1742,7 +1770,7 @@ function bindSegDrag(seg) {
     }
 
     const maxX = (lastR.right - segRect.left - seg.clientLeft) - interpW;
-    const x = Math.max(minX, Math.min(maxX, rawX));
+    const x = Math.max(minX, Math.min(maxX, grabbedActive ? rawX : (pointerLocalX - interpW / 2)));
 
     applySegPill(seg, x, interpW, false);
 
@@ -1776,6 +1804,7 @@ function bindSegDrag(seg) {
   };
   seg.addEventListener('pointerup', (e) => finishDrag(e, false));
   seg.addEventListener('pointercancel', (e) => finishDrag(e, true));
+  seg.addEventListener('lostpointercapture', (e) => { if (dragging) finishDrag(e, false); });
   window.addEventListener('pointerup', (e) => { if (dragging && !moved) finishDrag(e, true); });
 }
 
@@ -1806,6 +1835,7 @@ function bindDraggableSwitches() {
       startX = e.clientX;
       baseX = inp.checked ? 16 : 0;
       curX = baseX;
+      sw.classList.add('is-pressing');
       // Only capture pointer after >=4px slide so normal clicks toggle natively!
     });
 
@@ -1829,7 +1859,7 @@ function bindDraggableSwitches() {
     const endSw = (e, cancelled = false) => {
       if (!dragging) return;
       dragging = false;
-      sw.classList.remove('is-dragging');
+      sw.classList.remove('is-pressing', 'is-dragging');
       knob.style.transform = '';
       knob.style.backgroundColor = '';
       track.style.backgroundColor = '';
@@ -1847,6 +1877,7 @@ function bindDraggableSwitches() {
     };
     sw.addEventListener('pointerup', (e) => endSw(e, false));
     sw.addEventListener('pointercancel', (e) => endSw(e, true));
+    sw.addEventListener('lostpointercapture', (e) => { if (dragging) endSw(e, false); });
     window.addEventListener('pointerup', (e) => { if (dragging && !moved) endSw(e, true); });
   });
 }
@@ -1889,11 +1920,13 @@ function syncRange(inp) {
   if (!inp) return;
   ensureRangeBubble(inp);
   const min = parseFloat(inp.min || 0), max = parseFloat(inp.max || 100), val = parseFloat(inp.value || 0);
-  const pct = ((val - min) / Math.max(0.0001, max - min)) * 100;
+  const pct = Math.max(0, Math.min(100, ((val - min) / Math.max(0.0001, max - min)) * 100));
+  const bubPct = Math.max(8, Math.min(92, pct));
   inp.style.setProperty('--pct', pct.toFixed(1) + '%');
   const wrap = inp.closest('.range-wrap');
   if (wrap) {
     wrap.style.setProperty('--pct', pct.toFixed(1) + '%');
+    wrap.style.setProperty('--bub-pct', bubPct.toFixed(1) + '%');
     const bub = wrap.querySelector('.range-bubble');
     if (bub) bub.textContent = formatRangeBubble(inp);
   }
@@ -1908,6 +1941,7 @@ function syncAllRanges() { $$('input.knob-range').forEach(syncRange); }
   let mode = null, startX = 0, startY = 0, curDx = 0;
   document.addEventListener('touchstart', (e) => {
     if (!window.matchMedia('(max-width: 860px)').matches || e.touches.length !== 1) return;
+    if (document.querySelector('dialog[open]')) return;
     if (e.target.closest('.seg, .sw, input[type="range"], .drag-grip, #floatOrb')) return;
     const t = e.touches[0];
     const collapsed = sh.classList.contains('nav-collapsed');
@@ -1951,6 +1985,8 @@ function setTheme(next, ev=null) {
   if (tc) tc.content = next === 'alpine' ? '#fafafa' : next === 'sage' ? '#9fb29a' : '#07080a';
   $$('[data-set-theme]').forEach(b => b.classList.toggle('active', b.dataset.setTheme === next));
   try { $('#tuiFrame')?.contentWindow?.postMessage({type:'sasayaku-theme', theme:next}, '*'); } catch {}
+  requestAnimationFrame(() => syncAllSegs(true));
+  setTimeout(() => syncAllSegs(true), 140);
 }
 $$('[data-set-theme]').forEach(b => b.onclick = (e) => setTheme(b.dataset.setTheme, e));
 setTheme(state.theme);
@@ -2127,6 +2163,15 @@ $('#expandDockBtn').onclick = () => {
 function switchView(v) {
   state.view = v;
   document.body.classList.toggle('view-terminal-active', v === 'terminal');
+  try { closeHistMenu(); } catch {}
+  $('#dockCapsule')?.classList.remove('expanded', 'settled');
+  if (v === 'terminal') {
+    setTimeout(() => {
+      try { $('#tuiFrame')?.contentWindow?.postMessage({type: 'sasayaku-refit'}, location.origin); } catch {}
+    }, 360);
+  }
+  requestAnimationFrame(() => syncAllSegs(true));
+  setTimeout(() => syncAllSegs(true), 90);
   $$('.view').forEach(el => {
     const on = el.id === 'view-' + v;
     if (!on) {
@@ -2634,6 +2679,14 @@ $('#tourOrbBtn').onclick = () => {
   };
   hud.addEventListener('pointerup', endOrb);
   hud.addEventListener('pointercancel', endOrb);
+  hud.addEventListener('lostpointercapture', (e) => { if (drag) endOrb(e); });
+  window.addEventListener('resize', () => {
+    if (!hud.style.left) return;
+    const r = hud.getBoundingClientRect();
+    const pad = 16;
+    hud.style.left = `${Math.round(Math.max(pad, Math.min(window.innerWidth - r.width - pad, r.left)))}px`;
+    hud.style.top = `${Math.round(Math.max(76, Math.min(window.innerHeight - r.height - pad, r.top)))}px`;
+  });
 })();
 
 /* ---------- Gapless Audio Queue & Browser Audio Unlock (Fixes "Doesn't Speak"!) ---------- */
@@ -3812,6 +3865,8 @@ async function loadPrefs() {
   try {
     const r = await fetch('/api/prefs', {headers:H}); if (!r.ok) return;
     prefs = {...prefs, ...(await r.json())};
+    const validPresets = new Set($$('#presetGroup button').map(b => b.dataset.preset));
+    if (!validPresets.has(prefs.voice_preset)) prefs.voice_preset = 'default';
     $$('#emoGroup button').forEach(b => b.classList.toggle('active', b.dataset.emo === prefs.emotion_level));
     $$('#presetGroup button').forEach(b => b.classList.toggle('active', b.dataset.preset === prefs.voice_preset));
     $('#paceRange').value = prefs.pace; $('#paceVal').textContent = Number(prefs.pace).toFixed(2) + 'x';
@@ -3834,7 +3889,7 @@ $('#savePrefsBtn').onclick = () => savePrefs($('#savePrefsBtn'));
 async function loadStatus() {
   try {
     const d = await (await fetch('/api/status', {headers:H})).json();
-    state.offline = Boolean(d.offline);
+    state.offline = Boolean(d.offline || d.forced_offline || d.mode === 'offline');
     $$('#engineModeSeg button').forEach(b => b.classList.toggle('active', (b.dataset.eng === 'local') === state.offline));
     syncSegThumb($('#engineModeSeg'));
     const spent = Number(d.spent || 0), cap = Number(d.cap || 850);
@@ -3882,6 +3937,7 @@ async function loadUploads() {
 }
 
 async function loadTasks() {
+  if (state.draggingTask) return;
   try {
     const d = await (await fetch('/api/tasks', {headers:H})).json();
     const todos = d.todos || [], rems = d.reminders || [], drafts = d.drafts || [];
@@ -3926,6 +3982,7 @@ async function loadTasks() {
       grip.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
         e.preventDefault();
+        state.draggingTask = true;
         const startIdx = Array.from(tl.children).indexOf(el);
         el.classList.add('is-dragging');
         hapticTick(6);
@@ -3950,10 +4007,15 @@ async function loadTasks() {
             }
           }
         };
+        let finished = false;
         const onEnd = async (ue) => {
+          if (finished) return;
+          finished = true;
+          state.draggingTask = false;
           grip.removeEventListener('pointermove', onMove);
           grip.removeEventListener('pointerup', onEnd);
           grip.removeEventListener('pointercancel', onEnd);
+          grip.removeEventListener('lostpointercapture', onEnd);
           try { if (ue && grip.hasPointerCapture(ue.pointerId)) grip.releasePointerCapture(ue.pointerId); } catch {}
           el.classList.remove('is-dragging');
           const endIdx = Array.from(tl.children).indexOf(el);
@@ -3972,6 +4034,7 @@ async function loadTasks() {
         grip.addEventListener('pointermove', onMove);
         grip.addEventListener('pointerup', onEnd);
         grip.addEventListener('pointercancel', onEnd);
+        grip.addEventListener('lostpointercapture', onEnd);
       });
       const acts = document.createElement('div'); acts.className = 'row-acts';
       const up = document.createElement('button'); up.type='button'; up.className='pill pill-ghost pill-icon pill-sm'; up.setAttribute('data-tip','Move up'); up.innerHTML='<svg class="ic ic-sm"><use href="#ic-up"/></svg>';
