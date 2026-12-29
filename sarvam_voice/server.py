@@ -65,6 +65,11 @@ class Lease:
             self._who, self._until = who, now + seconds
             return True
 
+    def renew(self, who: object, seconds: float) -> None:
+        with self._lock:
+            if self._who is who and time.monotonic() < self._until:
+                self._until = time.monotonic() + seconds
+
     def held_by_other(self, who: object) -> int:
         """Seconds until it is free, 0 if this person may use it."""
         with self._lock:
@@ -2293,7 +2298,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             )
 
             # Single-flight lock: cleanly abort any prior Skydive turn before starting!
-            desktop_mcp.request_stop()
+            if target == "desktop" or not shared:   # a phone run ends nobody else's
+                desktop_mcp.request_stop()
             with skydive_lock:
                 desktop_mcp.clear_stop()
                 last_skydive["goal"] = low_goal
@@ -3213,6 +3219,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     self._line({"type": "error", "message": str(exc)})
 
         def _line(self, event: dict) -> None:
+            if shared and self.path == "/api/desktop/skydive" and not DESKTOP.held_by_other(me):
+                DESKTOP.renew(me, 90)       # as long as the run says something
             self.wfile.write(json.dumps(event, ensure_ascii=False).encode()
                              + b"\n")
             self.wfile.flush()
