@@ -260,18 +260,52 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   min-height:0;overflow:hidden;position:relative;z-index:60;
   transition:width 280ms cubic-bezier(0.22,1,0.36,1),padding 280ms cubic-bezier(0.22,1,0.36,1),border-color 200ms ease;
 }
-/* ChatGPT-Style Desktop Icon-Only Collapsed Rail (Shows Clean Icons + Right Tooltips!) */
+.side-top{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:2px 2px 2px 4px}
+.side-top-acts{display:flex;align-items:center;gap:2px;flex-shrink:0}
+.side-top-acts .pill-icon{width:32px;height:32px;color:var(--ink-2)}
+.side-top-acts .pill-icon:hover{color:var(--ink)}
+.brand-ic-swap{position:relative;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;flex-shrink:0}
+.brand-ic-swap .brand-logo{transition:opacity 160ms ease,transform 200ms cubic-bezier(0.22,1,0.36,1)}
+.brand-ic-swap .brand-expand-ic{
+  position:absolute;width:19px;height:19px;color:var(--ink);
+  opacity:0;transform:scale(0.74);pointer-events:none;
+  transition:opacity 160ms ease,transform 200ms cubic-bezier(0.22,1,0.36,1);
+}
+/* ChatGPT-Style Desktop Icon-Only Collapsed Rail (Logo Morphs to Sidebar Toggle on Hover!) */
 @media (min-width:861px){
+  #toggleSideBtn{display:none}
+  .sidebar{overflow:visible}
   .shell:not(.nav-collapsed) .sidebar [data-tip-rail]::after{display:none !important}
   .shell.nav-collapsed .sidebar{
     width:62px;padding-left:10px;padding-right:10px;overflow:visible;
-    align-items:center;gap:12px;
+    align-items:center;gap:10px;
   }
-  .shell.nav-collapsed .sidebar .side-top{padding:2px 0;width:100%;justify-content:center}
+  .shell.nav-collapsed .sidebar .side-top{
+    padding:2px 0;width:100%;flex-direction:column;align-items:center;gap:8px;
+  }
+  .shell.nav-collapsed .sidebar .side-top-acts{
+    width:100%;justify-content:center;
+  }
+  .shell.nav-collapsed .sidebar #sideToggleBtn{display:none}
+  .shell.nav-collapsed .sidebar #sideSearchBtn{
+    width:40px;height:40px;border-radius:var(--r-pill);
+  }
+  .shell.nav-collapsed .sidebar #sideSearchBtn::after{
+    left:calc(100% + 10px) !important;right:auto !important;bottom:auto;top:50%;
+    transform:translate3d(-5px,-50%,0) scale(0.96);
+  }
+  .shell.nav-collapsed .sidebar #sideSearchBtn:hover::after,
+  .shell.nav-collapsed .sidebar #sideSearchBtn:focus-visible::after{
+    transform:translate3d(0,-50%,0) scale(1) !important;
+  }
   .shell.nav-collapsed .sidebar .brand{
-    margin-left:0;padding:4px;gap:0;width:40px;height:40px;justify-content:center;
+    margin-left:0;padding:0;gap:0;width:40px;height:40px;justify-content:center;
   }
-  .shell.nav-collapsed .sidebar .brand > span{display:none}
+  .shell.nav-collapsed .sidebar .brand > .brand-txt{display:none}
+  .shell.nav-collapsed .sidebar .brand:hover .brand-logo,
+  .shell.nav-collapsed .sidebar .brand:focus-visible .brand-logo{opacity:0;transform:scale(0.74)}
+  .shell.nav-collapsed .sidebar .brand:hover .brand-expand-ic,
+  .shell.nav-collapsed .sidebar .brand:focus-visible .brand-expand-ic{opacity:1;transform:scale(1)}
   .shell.nav-collapsed .sidebar #newChatBtn{
     width:40px !important;height:40px;padding:0;justify-content:center !important;gap:0;
   }
@@ -294,12 +328,12 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .sidebar .nav-btn,.sidebar .rec-btn{
   transition:background-color 130ms cubic-bezier(0.22,1,0.36,1),border-color 130ms cubic-bezier(0.22,1,0.36,1),color 120ms ease,transform 160ms cubic-bezier(0.22,1,0.36,1),opacity 180ms ease;
 }
-.side-top{display:flex;align-items:center;justify-content:space-between;padding:2px 6px}
 .brand{
-  display:inline-flex;align-items:center;gap:10px;padding:4px 8px 4px 4px;margin-left:-4px;
+  display:inline-flex;align-items:center;gap:8px;padding:4px 8px 4px 4px;margin-left:-4px;
   border-radius:var(--r-pill);border:1px solid transparent;background:transparent;
   font-family:var(--font-display);font-size:18px;font-weight:600;letter-spacing:-0.02em;color:var(--ink);
-  cursor:pointer;transition:background-color 130ms cubic-bezier(0.22,1,0.36,1),transform 160ms cubic-bezier(0.22,1,0.36,1),opacity 140ms ease;
+  cursor:pointer;min-width:0;
+  transition:background-color 130ms cubic-bezier(0.22,1,0.36,1),transform 160ms cubic-bezier(0.22,1,0.36,1),opacity 140ms ease;
 }
 .brand:hover{background:var(--surface-hover)}
 .brand:active{transform:scale(0.96)}
@@ -1089,19 +1123,21 @@ body.sky-fs .screen-frame,
   transition:width 280ms var(--ease),max-height 280ms var(--ease),border-color 280ms var(--ease);
 }
 
-/* Smooth Gliding Monkeytype / VS-Code Style Text Caret (GPU-Composited!) */
+/* Smooth Gliding Monkeytype / VS-Code Style Text Caret (Top-Layer Popover -> Exact Viewport Geometry!) */
 .smooth-caret-active{caret-color:transparent !important}
 .smooth-caret{
-  position:fixed;top:0;left:0;width:2.2px;height:18px;border-radius:999px;
+  position:fixed;top:0;left:0;right:auto;bottom:auto;margin:0;padding:0;border:none;
+  width:2.2px;height:18px;border-radius:999px;
   background:var(--accent);
   box-shadow:0 0 8px color-mix(in srgb,var(--accent) 45%, transparent);
-  pointer-events:none;z-index:2147483000;opacity:0;
+  pointer-events:none;z-index:2147483000;opacity:0;overflow:visible;
   will-change:transform,height,opacity;
   transition:
     transform 82ms cubic-bezier(0.22,1,0.36,1),
     height 90ms ease,
     opacity 130ms ease;
 }
+.smooth-caret[popover]:not(:popover-open){display:none}
 .smooth-caret.instant{transition:opacity 130ms ease}
 .smooth-caret.visible{opacity:1}
 .smooth-caret.visible.idle{animation:caretBreathe 1.28s ease-in-out infinite}
@@ -1564,6 +1600,8 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 
 #prismDialog{width:min(92vw,440px)}
 #cmdDialog{width:min(94vw,660px)}
+#cmdList .dd-item{justify-content:flex-start}
+#cmdList .dd-item .cmd-slash{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--muted)}
 #cmdSearch{flex:none;flex-shrink:0;width:100%;height:48px;min-height:48px;font-size:15px;padding:0 20px}
 #taskComposerDialog input.field,#taskComposerDialog textarea.field,
 #taskEditDialog input.field,#taskEditDialog textarea.field{flex:0 0 auto;width:100%}
@@ -1639,7 +1677,6 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   .set-nav{flex-direction:row;border-right:none;border-bottom:1px solid var(--border);overflow-x:auto}
   .set-nav .nav-btn{width:auto}
   .topbar{padding-left:max(10px, env(safe-area-inset-left, 0px));padding-right:max(10px, env(safe-area-inset-right, 0px))}
-  #openCmdBtn{display:none}
   .float-orb{bottom:16px;right:14px;width:50px;height:50px}
   body.view-terminal-active .float-orb{opacity:0;pointer-events:none;transform:scale(0.6)}
   #orbMini{width:46px;height:46px}
@@ -1650,6 +1687,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 <!-- Custom Monoline SVG Icon Sprite Sheet (Zero Emojis) -->
 <svg style="display:none" aria-hidden="true">
   <symbol id="ic-sidebar" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></symbol>
+  <symbol id="ic-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
   <symbol id="ic-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></symbol>
   <symbol id="ic-mic-fill" viewBox="0 0 24 24"><path d="M12 2a3.3 3.3 0 0 0-3.3 3.3v6.7a3.3 3.3 0 0 0 6.6 0V5.3A3.3 3.3 0 0 0 12 2Z" fill="currentColor" stroke="none"/><path d="M19 10.5v1.5a7 7 0 0 1-14 0v-1.5" stroke-width="2"/><line x1="12" y1="19" x2="12" y2="22" stroke-width="2"/><line x1="9" y1="22" x2="15" y2="22" stroke-width="2"/></symbol>
   <symbol id="ic-desktop" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></symbol>
@@ -1698,10 +1736,24 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 <div class="shell" id="shell">
   <div class="mob-backdrop" id="mobBackdrop"></div>
 
-  <!-- Minimal Collapsible Left Sidebar (Desktop Icon-Only Mini-Rail when Collapsed!) -->
+  <!-- Minimal Collapsible Left Sidebar (ChatGPT-Style Header + Icon-Only Mini-Rail when Collapsed!) -->
   <aside class="sidebar" aria-label="Workspace">
     <div class="side-top">
-      <button type="button" class="brand" id="brandHomeBtn" data-tip="Sasayaku" data-tip-pos="right" data-tip-rail aria-label="Go to Voice home"><img class="brand-logo" src="/static/logo.png" alt="Sasayaku"><span>Sasayaku</span></button>
+      <button type="button" class="brand" id="brandHomeBtn" data-tip="Toggle sidebar · ⇧⌘S" data-tip-pos="right" data-tip-rail aria-label="Sasayaku home / expand sidebar">
+        <span class="brand-ic-swap">
+          <img class="brand-logo" src="/static/logo.png" alt="Sasayaku">
+          <svg class="ic brand-expand-ic"><use href="#ic-sidebar"/></svg>
+        </span>
+        <span class="brand-txt">Sasayaku</span>
+      </button>
+      <div class="side-top-acts">
+        <button type="button" class="pill pill-ghost pill-icon" id="sideSearchBtn" data-tip="Search · ⌘K" data-tip-pos="bottom" aria-label="Search or commands (Cmd+K)">
+          <svg class="ic ic-sm"><use href="#ic-search"/></svg>
+        </button>
+        <button type="button" class="pill pill-ghost pill-icon" id="sideToggleBtn" data-tip="Toggle sidebar · ⇧⌘S" data-tip-pos="bottom" data-tip-align="right" aria-label="Collapse sidebar">
+          <svg class="ic ic-sm"><use href="#ic-sidebar"/></svg>
+        </button>
+      </div>
     </div>
 
     <button type="button" class="pill" id="newChatBtn" data-tip="New session" data-tip-pos="right" data-tip-rail style="width:100%;justify-content:flex-start">
@@ -1777,10 +1829,6 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
       <div class="top-right">
         <button type="button" class="pill pill-danger pill-sm" id="globalStopBtn" style="display:none">
           <svg class="ic ic-sm"><use href="#ic-stop"/></svg><span>Stop</span>
-        </button>
-
-        <button type="button" class="pill pill-ghost pill-icon" id="openCmdBtn" data-tip="Command (⌘K)" data-tip-pos="bottom" aria-label="Command palette">
-          <svg class="ic"><use href="#ic-cmd"/></svg>
         </button>
 
         <!-- Smooth Custom Animated Language Dropdown -->
@@ -3392,6 +3440,8 @@ function toggleSidebar(force=null) {
   sh.classList.toggle('nav-collapsed', next);
 }
 $('#toggleSideBtn').onclick = () => toggleSidebar();
+$('#sideToggleBtn')?.addEventListener('click', () => toggleSidebar());
+$('#sideSearchBtn')?.addEventListener('click', () => openCmdPalette(''));
 $('#mobBackdrop').onclick = () => toggleSidebar(true);
 
 /* ---------- Flicker-Free Mobile Virtual Keyboard Sync (Pinch-Zoom Safe!) ---------- */
@@ -3605,6 +3655,12 @@ function switchView(v) {
   requestAnimationFrame(syncAllSegs);
 }
 $('#brandHomeBtn').onclick = () => {
+  const isDesktop = !window.matchMedia('(max-width: 860px)').matches;
+  if (isDesktop && $('#shell')?.classList.contains('nav-collapsed')) {
+    toggleSidebar(false);
+    hapticTick(6);
+    return;
+  }
   switchView('voice');
   hapticTick(6);
 };
@@ -5606,6 +5662,7 @@ $('#globalStopBtn').onclick = stopSkydive;
 
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(''); return; }
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); toggleSidebar(); return; }
   const inField = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable);
   if (!inField && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === '/' && !$('#prismDialog').open && !$('#cmdDialog').open && !$('#settingsDialog').open) {
     e.preventDefault(); openCmdPalette('/'); return;
@@ -5830,7 +5887,7 @@ function renderCmds(q='') {
     const b = document.createElement('button'); b.type = 'button';
     b.className = 'dd-item' + (idx === cmdActiveIdx ? ' active' : '');
     b.style.opacity = '1'; b.style.transform = 'none';
-    b.innerHTML = `<span>${esc(c.label)}</span>${c.slash ? `<span style="font-family:var(--mono);font-size:11px;color:var(--muted)">${esc(c.slash)}</span>` : ''}`;
+    b.innerHTML = `<span>${esc(c.label)}</span>${c.slash ? `<span class="cmd-slash">${esc(c.slash)}</span>` : ''}`;
     b.onclick = () => { closeDialogSmooth(cmdDlg); c.run(); };
     list.appendChild(b);
   });
@@ -5843,7 +5900,6 @@ function openCmdPalette(prefill='') {
   $('#cmdSearch').focus();
   $('#cmdSearch').setSelectionRange(prefill.length, prefill.length);
 }
-$('#openCmdBtn').onclick = () => openCmdPalette('');
 $('#cmdSearch').oninput = (e) => { cmdActiveIdx = 0; renderCmds(e.target.value); };
 $('#cmdSearch').addEventListener('keydown', (e) => {
   const btns = $$('#cmdList .dd-item');
@@ -7246,13 +7302,15 @@ async function pollEvents() {
   } catch {}
 }
 
-/* ---------- Smooth Gliding Caret Engine (Monkeytype / VS Code Style across ALL Inputs & Textareas) ---------- */
+/* ---------- Smooth Gliding Caret Engine (Top-Layer Popover -> Exact Viewport Alignment!) ---------- */
 (() => {
   const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const caret = document.createElement('div');
   caret.id = 'smoothCaret';
   caret.className = 'smooth-caret';
   caret.setAttribute('aria-hidden', 'true');
+  const hasPopover = typeof caret.showPopover === 'function';
+  if (hasPopover) caret.setAttribute('popover', 'manual');
   document.body.appendChild(caret);
 
   const mirror = document.createElement('div');
@@ -7268,7 +7326,7 @@ async function pollEvents() {
     'tabSize', 'textAlign',
   ];
 
-  let activeEl = null, idleTimer = null, rafId = 0, composing = false, lastEl = null;
+  let activeEl = null, idleTimer = null, rafId = 0, settleTimer = null, composing = false, lastEl = null;
 
   function isEligible(el) {
     if (!el || el.readOnly || el.disabled) return false;
@@ -7281,9 +7339,20 @@ async function pollEvents() {
     return false;
   }
 
+  function promoteCaretTopLayer() {
+    if (!hasPopover) return;
+    try { if (caret.matches(':popover-open')) caret.hidePopover(); } catch {}
+    try { caret.showPopover(); } catch {}
+    // Keep toast notifications above the caret if any are currently visible
+    if ($('#toasts')?.children.length) promoteToastsTopLayer();
+  }
+
   function hideCaret() {
     clearTimeout(idleTimer);
     caret.classList.remove('visible', 'idle');
+    if (hasPopover) {
+      try { if (caret.matches(':popover-open')) caret.hidePopover(); } catch {}
+    }
     if (activeEl) activeEl.classList.remove('smooth-caret-active');
   }
 
@@ -7293,16 +7362,27 @@ async function pollEvents() {
     if (document.activeElement !== el) { hideCaret(); activeEl = null; return; }
     const start = el.selectionStart, end = el.selectionEnd;
     if (start == null || end == null || start !== end) {
-      // Show native selection highlight cleanly when selecting text!
       hideCaret();
       return;
     }
     const rect = el.getBoundingClientRect();
     if (rect.width < 8 || rect.height < 8) { hideCaret(); return; }
 
-    // Ensure caret lives in the same top-layer host as any open <dialog>!
-    const host = el.closest('dialog[open]') || document.body;
-    if (caret.parentNode !== host) host.appendChild(caret);
+    // With native Top-Layer popover, #smoothCaret always lives on document.body at exact (0,0) viewport coordinates,
+    // immune to any <dialog> transform! Only fallback to dialog offset if Popover API is unavailable.
+    let offX = 0, offY = 0;
+    const dlg = el.closest('dialog[open]');
+    if (hasPopover) {
+      if (!caret.matches(':popover-open') || (dlg && lastEl !== el)) promoteCaretTopLayer();
+    } else {
+      const host = dlg || document.body;
+      if (caret.parentNode !== host) host.appendChild(caret);
+      if (dlg) {
+        const dr = dlg.getBoundingClientRect();
+        offX = dr.left;
+        offY = dr.top;
+      }
+    }
 
     const cs = getComputedStyle(el);
     for (const p of COPY_PROPS) mirror.style[p] = cs[p];
@@ -7332,7 +7412,6 @@ async function pollEvents() {
       ? rect.top + mark.offsetTop - el.scrollTop + Math.max(0, Math.round((lh - caretH) / 2))
       : rect.top + Math.round((rect.height - caretH) / 2);
 
-    // Hide cleanly if caret scrolled outside the field's visible box
     if (x < rect.left + padL - 3 || x > rect.right - padR + 3 ||
         (isTA && (y < rect.top + padT - 4 || y + caretH > rect.bottom - padB + 6))) {
       caret.classList.remove('visible', 'idle');
@@ -7344,7 +7423,7 @@ async function pollEvents() {
     lastEl = el;
     if (shouldSnap) caret.classList.add('instant');
     caret.style.height = caretH + 'px';
-    caret.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+    caret.style.transform = `translate3d(${(x - offX).toFixed(1)}px, ${(y - offY).toFixed(1)}px, 0)`;
     caret.classList.add('visible');
     caret.classList.remove('idle');
     if (shouldSnap) {
@@ -7366,9 +7445,19 @@ async function pollEvents() {
     if (isEligible(e.target)) {
       activeEl = e.target;
       scheduleUpdate(true);
+      // Re-sync cleanly once a newly-opening <dialog> finishes its 270ms entrance transform!
+      if (e.target.closest('dialog[open]')) {
+        clearTimeout(settleTimer);
+        settleTimer = setTimeout(() => scheduleUpdate(true), 300);
+      }
     } else {
       hideCaret();
       activeEl = null;
+    }
+  }, true);
+  document.addEventListener('transitionend', (e) => {
+    if (activeEl && e.target.tagName === 'DIALOG' && e.target.contains(activeEl)) {
+      scheduleUpdate(true);
     }
   }, true);
   document.addEventListener('focusout', () => {
