@@ -2229,6 +2229,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                   visually before clicking/typing (no mindless clicks!) with fast fallbacks."""
                 api_key = os.environ.get("SARVAM_API_KEY", "").strip()
                 if api_key and not state.offline:
+                    from sarvam_voice.ledger import llm_cost
+                    voice.ledger.check(0.5)
                     b64_img = base64.b64encode(img_jpg).decode("ascii")
                     headers = {"api-subscription-key": api_key, "Content-Type": "application/json"}
                     chain = (
@@ -2253,6 +2255,10 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                             }
                             r = _httpx.post("https://api.sarvam.ai/v2/chat/completions", headers=headers, json=payload, timeout=22.0)
                             if r.status_code == 200:
+                                used = r.json().get("usage") or {}
+                                sent, got = int(used.get("prompt_tokens") or 0), int(used.get("completion_tokens") or 0)
+                                voice.ledger.record(f"LLM ({model_id})", f"{sent} in / {got} out (skydive)",
+                                                    llm_cost(model_id, sent, got))
                                 msg = r.json()["choices"][0]["message"]
                                 out_txt = (msg.get("content") or "").strip()
                                 if out_txt:

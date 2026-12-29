@@ -26,6 +26,7 @@ LLM_PER_1M = {
     "sarvam-105b-conversations": (10.0, 25.0),
     "sarvam-30b": (5.0, 15.0),
     "gemma4": (35.0, 90.0),
+    "qwen38-27b": (18.0, 230.0),
 }  # input, output
 DOC_AI_EXTRACT_PER_PAGE = 1.00       # basic mode, per page
 TRANSLATE_PER_1K_CHARS = 2.00        # formal/colloquial, per 1,000 chars
