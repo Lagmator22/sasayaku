@@ -1082,9 +1082,9 @@ body.sky-fs .sky-stage .screen-frame,
 body.sky-fs .screen-frame,
 #skyStage:fullscreen .screen-frame{
   flex:1 1 auto;
-  width:min(90vw, calc((100dvh - 146px) * 16 / 9));
-  max-width:1380px;
-  max-height:calc(100dvh - 146px);
+  width:min(90vw, calc((100dvh - 146px) * 16 / 9)) !important;
+  max-width:1380px !important;
+  max-height:calc(100dvh - 146px) !important;
   aspect-ratio:auto;min-height:0;height:100%;border-radius:16px;
   transition:width 280ms var(--ease),max-height 280ms var(--ease),border-color 280ms var(--ease);
 }
@@ -5275,7 +5275,10 @@ $('#skyFsBtn')?.addEventListener('click', async () => {
   } else {
     try {
       if (stage.requestFullscreen) {
-        await stage.requestFullscreen();
+        await Promise.race([
+          stage.requestFullscreen().catch(() => {}),
+          new Promise(r => setTimeout(r, 140)),
+        ]);
         if (document.fullscreenElement !== stage) document.body.classList.add('sky-fs');
       } else {
         document.body.classList.add('sky-fs');
