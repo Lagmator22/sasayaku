@@ -31,7 +31,7 @@ DOC_AI_EXTRACT_PER_PAGE = 1.00       # basic mode, per page
 TRANSLATE_PER_1K_CHARS = 2.00        # formal/colloquial, per 1,000 chars
 
 UNKNOWN_TTS_PRICE = 5.00     # early-access voices have no published price
-DEFAULT_CAP = 350.0
+DEFAULT_CAP = 400.0
 
 
 class BudgetExceeded(RuntimeError):

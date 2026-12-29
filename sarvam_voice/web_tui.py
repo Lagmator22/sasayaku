@@ -1403,6 +1403,7 @@ def main() -> None:
         f"(voice server: {voice_server}, {cap_label})",
         flush=True,
     )
+    _minimize_windows_consoles()
     try:
         uvicorn.run(app, host=host, port=port, log_level="warning")
     finally:
@@ -1411,6 +1412,31 @@ def main() -> None:
             watcher.stop()
         if embedded_httpd is not None:
             embedded_httpd.shutdown()
+
+
+def _minimize_windows_consoles() -> None:
+    """Keep the Windows desktop spotless for Skydive by minimizing background
+    cmd.exe / PowerShell / Windows Terminal windows into the taskbar (never kills them)."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        buf = ctypes.create_unicode_buffer(256)
+        SW_MINIMIZE = 6
+        CONSOLE_CLASSES = {"ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS"}
+
+        def _cb(hwnd, _lparam):
+            if user32.IsWindowVisible(hwnd) and not user32.IsIconic(hwnd):
+                user32.GetClassNameW(hwnd, buf, 256)
+                if buf.value in CONSOLE_CLASSES:
+                    user32.ShowWindow(hwnd, SW_MINIMIZE)
+            return True
+
+        user32.EnumWindows(WNDENUMPROC(_cb), 0)
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":
