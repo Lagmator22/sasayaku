@@ -72,12 +72,16 @@ def test_speech_emotion_knob_and_native_languages(tmp_path, monkeypatch):
     ledger = Ledger(tmp_path / "log.jsonl", cap=600)
     sp = SarvamSpeech("test-key", ledger, cache_dir=tmp_path / "cache")
 
-    # Expressive mode routes Punjabi to native speaker when early TTS is configured
+    # Expressive mode keeps ONE consistent speaker across Punjabi/Hindi/English unless user picks a specific voice
     sp.emotion_level = "expressive"
     _, lang, model, speaker = sp._voice("ਸਤ ਸ੍ਰੀ ਅਕਾਲ", "pa-IN")
     assert lang == "pa-IN"
     assert model == "early-test-model"
-    assert speaker == "harpreet_pa_narration"
+    assert speaker == "hi_spk"
+    sp.speaker_override = "harpreet_pa_narration"
+    _, lang2, model2, speaker2 = sp._voice("ਸਤ ਸ੍ਰੀ ਅਕਾਲ", "pa-IN")
+    assert lang2 == "pa-IN" and model2 == "early-test-model" and speaker2 == "harpreet_pa_narration"
+    sp.speaker_override = "auto"
 
     # Emotion level "off" falls back to fast Flash / standard Bulbul
     sp.emotion_level = "off"
@@ -91,7 +95,7 @@ def test_speech_emotion_knob_and_native_languages(tmp_path, monkeypatch):
     _, _, _, spk_hi = sp._voice("नमस्ते", "hi-IN")
     assert spk_hi == "simran_hi_latenight"
     _, lang_ml, model_ml, spk_ml = sp._voice("നമസ്കാരം", "ml-IN")
-    assert lang_ml == "ml-IN" and model_ml == "early-test-model" and spk_ml == "aparna_en_companion"
+    assert lang_ml == "ml-IN" and model_ml == "early-test-model" and spk_ml == "simran_hi_latenight"
 
 
 def test_expression_sanitize_and_marked_chunk_splitting():
@@ -589,6 +593,19 @@ def test_bulbul_v4_multi_voice_and_emotion_prompt_knob(tmp_path, monkeypatch):
     p2 = with_clock(p1, "Role prompt.", memory_block="", emotion_level="off")
     assert p1.count(EMO_MARK) == 1 and "EXPRESSIVE" in p1
     assert p2.count(EMO_MARK) == 1 and "NEUTRAL" in p2 and "EXPRESSIVE" not in p2
+
+    # Explicit language override MUST override language-mirroring instructions
+    p_hi_exp = with_clock("Base.", "Mirror user language.", memory_block="", reply_language="hi-IN", explicit_language=True)
+    assert "CRITICAL OVERRIDE" in p_hi_exp and "Hindi (Devanagari script)" in p_hi_exp
+
+    # Consistent single speaker across Hindi and English in default persona (no jarring voice switch!)
+    sp.speaker_override = "auto"
+    sp.voice_preset = "default"
+    sp.emotion_level = "expressive"
+    _, _, _, spk_en = sp._voice("Hello", "en-IN")
+    _, _, _, spk_hi = sp._voice("नमस्ते", "hi-IN")
+    assert spk_en == spk_hi
+
 
 
 

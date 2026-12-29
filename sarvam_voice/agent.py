@@ -49,7 +49,8 @@ LANG_LABELS: dict[str, str] = {
 def with_clock(prompt: str, custom_instructions: str = "",
                memory_block: str | None = None,
                reply_language: str | None = None,
-               emotion_level: str | None = None) -> str:
+               emotion_level: str | None = None,
+               explicit_language: bool = False) -> str:
     """The instructions, ending with optional custom instructions, expressive
     delivery guidance, persistent user memory from SQLite, mandatory reply
     language, and the live clock."""
@@ -96,10 +97,18 @@ def with_clock(prompt: str, custom_instructions: str = "",
     lang_code = (reply_language or "").strip()
     if lang_code and lang_code != "auto":
         lbl = LANG_LABELS.get(lang_code, lang_code)
-        base += (
-            f"\n\n{LANG_MARK}Reply STRICTLY in {lbl} ({lang_code}) to match the user's "
-            f"spoken language. Do NOT switch to another language unless the user explicitly asks to translate."
-        )
+        if explicit_language:
+            base += (
+                f"\n\n{LANG_MARK}CRITICAL OVERRIDE — The user EXPLICITLY selected {lbl} ({lang_code}) "
+                f"in the language menu. Even if the user speaks or writes in English or another language, "
+                f"you MUST reply 100% in {lbl} ({lang_code}) using its native script. "
+                f"This overrides every other language-mirroring instruction."
+            )
+        else:
+            base += (
+                f"\n\n{LANG_MARK}Reply STRICTLY in {lbl} ({lang_code}) to match the user's "
+                f"spoken language. Do NOT switch to another language unless the user explicitly asks to translate."
+            )
     return base + f"\n\n{CLOCK}{now().strftime('%A %Y-%m-%d %H:%M')}"
 
 
@@ -191,7 +200,8 @@ class VoiceAgent:
         return self.agent.run(text)
 
     def _answer(self, text: str, custom_instructions: str = "",
-                reply_language: str | None = None) -> str:
+                reply_language: str | None = None,
+                explicit_language: bool = False) -> str:
         offline = self._use_offline_llm()
         if not offline:
             self.ledger.check(TURN_RESERVE_INR)
@@ -206,10 +216,15 @@ class VoiceAgent:
             memory_block=self.store.memory_prompt_block(),
             reply_language=reply_language,
             emotion_level=emo,
+            explicit_language=explicit_language,
         )
+        llm_input = text
+        if explicit_language and reply_language and reply_language != "auto":
+            lbl = LANG_LABELS.get(reply_language, reply_language)
+            llm_input = f"[Mandatory output language: {lbl} ({reply_language})]\n{text}"
         used_offline = offline
         try:
-            answer = self._run_llm(text, offline)
+            answer = self._run_llm(llm_input, offline)
         except Exception as exc:
             self.agent.session.truncate(before)   # no half-finished turn
             if (not offline and self.mode is not None
@@ -280,11 +295,20 @@ class VoiceAgent:
                 yield {"type": "error", "message": "I did not hear any words."}
             return
 
-        # Determine exact target reply language: honor Settings override if set,
-        # otherwise mirror the user's detected spoken/written language!
+        # Determine exact target reply language: honor explicit language selector
+        # (X-Language / Settings override) FIRST; only mirror spoken language in Auto mode!
         sp_online = getattr(self.speech, "online", self.speech)
         pref_lang = getattr(sp_online, "language_override", "auto") or "auto"
-        target_lang = pref_lang if pref_lang != "auto" else (heard.get("language") or "en-IN")
+        hint_lang = (language_hint or "").strip()
+        if hint_lang and hint_lang != "auto":
+            target_lang = hint_lang
+            explicit_lang = True
+        elif pref_lang and pref_lang != "auto":
+            target_lang = pref_lang
+            explicit_lang = True
+        else:
+            target_lang = heard.get("language") or "en-IN"
+            explicit_lang = False
 
         mark = time.monotonic()
         batch = list(images or [])
@@ -315,7 +339,9 @@ class VoiceAgent:
             def _run() -> None:
                 try:
                     box["answer"] = self._answer(
-                        heard["text"], custom_instructions, reply_language=target_lang
+                        heard["text"], custom_instructions,
+                        reply_language=target_lang,
+                        explicit_language=explicit_lang,
                     )
                 except BaseException as exc:
                     box["error"] = exc
@@ -339,7 +365,9 @@ class VoiceAgent:
             answer = box["answer"]
         else:
             answer = self._answer(
-                heard["text"], custom_instructions, reply_language=target_lang
+                heard["text"], custom_instructions,
+                reply_language=target_lang,
+                explicit_language=explicit_lang,
             )
 
         mode_name = "offline" if (self.mode and self.mode.offline) else "online"
@@ -355,14 +383,14 @@ class VoiceAgent:
                     if not piece.strip():
                         continue
                     try:
-                        spoken = self.speech.speak(piece, heard["language"])
+                        spoken = self.speech.speak(piece, target_lang)
                     except OfflineTTSRequired:
                         raise
                     except SpeechError:
                         # Retry once on transient chunk failure so long book/paragraph
                         # reading never cuts off mid-caption.
                         try:
-                            spoken = self.speech.speak(piece, heard["language"])
+                            spoken = self.speech.speak(piece, target_lang)
                         except OfflineTTSRequired:
                             raise
                         except SpeechError:

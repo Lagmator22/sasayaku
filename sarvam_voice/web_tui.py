@@ -1095,7 +1095,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         if err:
             return JSONResponse({"message": err}, status_code=429)
         fwd_headers = {"X-Voice-Agent": "1"}
-        for h in ("Content-Type", "X-Custom-Instructions-B64", "X-Mute-TTS", "X-Skydive-Target"):
+        for h in ("Content-Type", "X-Custom-Instructions-B64", "X-Mute-TTS", "X-Language", "X-Skydive-Target"):
             if h in req.headers:
                 fwd_headers[h] = req.headers[h]
         body = await req.body()

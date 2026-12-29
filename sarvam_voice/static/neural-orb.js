@@ -208,6 +208,7 @@ precision highp float;
 uniform sampler2D uA, uM, uW;
 uniform vec2 uRes, uC;
 uniform float uR, uSC, uHeat, uCore, uBreathe, uAmp, uGlitch, uTime, uWakeU, uDoneU;
+uniform vec4 uStateMix; // x=listen, y=think, z=tool, w=speak (smoothly damped!)
 uniform int uThemeMode; // 0 = Obsidian Ember (dark), 1 = Intel Blue (white), 2 = Charcoal Ink (sage)
 uniform vec2 uHue;
 out vec4 o;
@@ -266,45 +267,61 @@ void main() {
   }
 
   if (uThemeMode == 1) {
-    // Intel Blue + subtle iridescent purple/violet shimmer on Pure White (blue orb only!)
+    // Intel Blue + smooth theme-tailored state color shifts on Pure White
     vec4 f = sampleField(q);
     float dens = clamp(f.x * 1.32 + f.y * 0.38 + f.z * 0.42 + f.w * 0.72, 0.0, 1.0);
     float a = smoothstep(0.025, 0.86, dens) * edgeFade;
     vec2 rel = (q - uC) / max(1.0, uR);
-    float purpleWave = 0.5 + 0.5 * sin(rel.x * 2.1 - rel.y * 1.6 + uTime * 0.65);
+    float wave = 0.5 + 0.5 * sin(rel.x * 2.1 - rel.y * 1.6 + uTime * 0.75);
     vec3 deepIntel = vec3(0.03, 0.25, 0.62);
     vec3 intelBlue = vec3(0.0, 0.443, 0.773);
-    vec3 royalPurple = vec3(0.46, 0.24, 0.88);
-    vec3 brightSky = vec3(0.24, 0.64, 1.0);
+    vec3 royalPurple = vec3(0.48, 0.24, 0.90);
+    vec3 electricCyan = vec3(0.04, 0.68, 0.96);
+    vec3 toolTeal = vec3(0.05, 0.64, 0.68);
+    vec3 brightSky = vec3(0.28, 0.68, 1.0);
     vec3 col = mix(deepIntel, intelBlue, clamp(f.x * 1.35, 0.0, 1.0));
-    col = mix(col, royalPurple, clamp(f.y * 0.58 + purpleWave * (1.0 - f.x * 0.55) * 0.34, 0.0, 0.52));
-    col = mix(col, brightSky, clamp(f.z * 0.80 + f.w * 0.60 + pow(f.x, 3.0) * 0.48, 0.0, 1.0));
+    col = mix(col, royalPurple, clamp(f.y * 0.55 + wave * (1.0 - f.x * 0.55) * 0.34 + uStateMix.y * 0.46, 0.0, 0.72));
+    col = mix(col, electricCyan, clamp(uStateMix.x * (0.42 + 0.45 * f.y + 0.25 * f.x), 0.0, 0.68));
+    col = mix(col, toolTeal, clamp(uStateMix.z * (0.48 + 0.4 * f.z), 0.0, 0.68));
+    col = mix(col, brightSky, clamp(f.z * 0.80 + f.w * 0.60 + pow(f.x, 3.0) * 0.48 + uStateMix.w * (0.28 + 0.32 * uAmp), 0.0, 1.0));
     if (gl > 0.01) col = mix(col, vec3(0.86, 0.15, 0.25), gl * 0.55);
     o = vec4(col * a, a);
     return;
   }
 
   if (uThemeMode == 2) {
-    // Charcoal-Obsidian Ink volumetric orb blended directly onto Sage Green (clock aesthetic!)
+    // Charcoal-Obsidian Ink volumetric orb blended onto Sage Green + smooth state color shifts
     vec4 f = sampleField(q);
     float dens = clamp(f.x * 1.48 + f.y * 0.36 + f.z * 0.40 + f.w * 0.65, 0.0, 1.0);
     float a = smoothstep(0.025, 0.84, dens) * edgeFade;
     vec3 deepInk = vec3(0.028, 0.034, 0.028);
     vec3 softMoss = vec3(0.12, 0.16, 0.12);
+    vec3 listenPine = vec3(0.06, 0.30, 0.20);
+    vec3 thinkIvory = vec3(0.88, 0.93, 0.84);
+    vec3 toolMint = vec3(0.22, 0.48, 0.36);
     vec3 sparkWhite = vec3(0.97, 0.99, 0.96);
     vec3 col = mix(softMoss, deepInk, clamp(f.x * 1.4, 0.0, 1.0));
-    col = mix(col, sparkWhite, clamp(pow(f.x, 4.2) * 0.82 + f.z * 0.42 + f.w * 0.65, 0.0, 1.0));
+    col = mix(col, listenPine, clamp(uStateMix.x * (0.55 * f.y + 0.32), 0.0, 0.62));
+    col = mix(col, toolMint, clamp(uStateMix.z * (0.55 * f.z + 0.35), 0.0, 0.62));
+    col = mix(col, thinkIvory, clamp(uStateMix.y * (pow(f.x, 1.8) * 0.52 + f.z * 0.35), 0.0, 0.65));
+    col = mix(col, sparkWhite, clamp(pow(f.x, 4.0) * 0.82 + f.z * 0.42 + f.w * 0.65 + uStateMix.w * (0.28 + 0.35 * uAmp) * f.x, 0.0, 1.0));
     o = vec4(col * a, a);
     return;
   }
 
-  // Theme 0: Obsidian Ember (Molten Red-Orange seamlessly blended into pure black!)
+  // Theme 0: Obsidian Ember + smooth noticeable state shifts (Listen=vivid scarlet-coral, Think=molten gold, Tool=amber-magenta, Speak=luminous rose-ember)
   vec3 rgb = colorAt(q);
+  vec4 f0 = sampleField(q);
   if (gl > 0.01) {
     rgb.r = colorAt(q - vec2(floor(gl * 4.0 * uSC + 0.5), 0.0)).r;
     rgb *= 1.0 - gl * (0.22 + 0.06 * sin(uTime * 6.0));
   }
-  vec3 c = clamp(rgb / 255.0, 0.0, 1.0) * edgeFade;
+  vec3 c = clamp(rgb / 255.0, 0.0, 1.0);
+  c = mix(c, vec3(1.0, 0.36, 0.24) * clamp(f0.x * 1.35 + f0.y * 0.5, 0.0, 1.2), uStateMix.x * 0.44);
+  c = mix(c, vec3(1.0, 0.68, 0.16) * clamp(f0.x * 1.35 + f0.z * 0.5, 0.0, 1.25), uStateMix.y * 0.46);
+  c = mix(c, vec3(1.0, 0.28, 0.52) * clamp(f0.x * 1.2 + f0.z * 0.65, 0.0, 1.25), uStateMix.z * 0.48);
+  c = mix(c, vec3(1.0, 0.48, 0.36) * clamp(f0.x * 1.45 + uAmp * 0.35, 0.0, 1.3), uStateMix.w * 0.34);
+  c = clamp(c, 0.0, 1.0) * edgeFade;
   float a = max(c.r, max(c.g, c.b));
   o = vec4(c, a);
 }`;
@@ -554,9 +571,20 @@ void main() {
     }
 
     stepState(stateName, dt) {
+      const clampedDt = Math.max(0, Math.min(dt, 0.08));
       const target = ORB_PARAMS[stateName] || ORB_PARAMS.idle;
-      const k = 1 - Math.exp(-Math.max(0, Math.min(dt, 0.25)) / 0.30);
+      const k = 1 - Math.exp(-clampedDt / 0.44);
       for (let j = 0; j < this.params.length; j++) this.params[j] += (target[j] - this.params[j]) * k;
+      if (!this.stateMix) this.stateMix = new Float32Array(4);
+      const wantListen = (stateName === 'listen' || stateName === 'hearing' || stateName === 'wake') ? 1 : 0;
+      const wantThink = (stateName === 'normal' || stateName === 'hard' || stateName === 'easy') ? 1 : 0;
+      const wantTool = stateName === 'tool' ? 1 : 0;
+      const wantSpeak = stateName === 'speak' ? 1 : 0;
+      const cm = 1 - Math.exp(-clampedDt / 0.42);
+      this.stateMix[0] += (wantListen - this.stateMix[0]) * cm;
+      this.stateMix[1] += (wantThink - this.stateMix[1]) * cm;
+      this.stateMix[2] += (wantTool - this.stateMix[2]) * cm;
+      this.stateMix[3] += (wantSpeak - this.stateMix[3]) * cm;
     }
 
     render(f) {
@@ -564,12 +592,12 @@ void main() {
       if (this.lost || gl.isContextLost()) return;
       const S = gl.drawingBufferWidth;
       if (S < 8) return;
-      this.stepState(f.state || 'idle', f.dt || 0.016);
+      const dt = Math.min(Math.max(f.dt || 0.016, 0), 0.06);
+      this.stepState(f.state || 'idle', dt);
       const SC = S / 1080;
       const P = this.params;
       const p = (k) => P[PI_MAP[k]];
       const morph = p('morph'), ring = p('ring'), heat = p('heat');
-      const dt = Math.min(Math.max(f.dt || 0.016, 0), 0.1);
       this.yaw += p('spin') * 0.55 * dt;
       this.field += p('flow') * 0.32 * dt;
       this.pulse += p('pulse') * dt;
@@ -578,8 +606,13 @@ void main() {
 
       const t = f.t || 0;
       const th = (TAU * t) / LOOP_S;
-      const amp = Math.min(1, Math.max(0, f.amp || 0));
-      const vl = Math.min(1, Math.max(0, f.listen || 0));
+      const rawAmp = Math.min(1, Math.max(0, f.amp || 0));
+      const rawVl = Math.min(1, Math.max(0, f.listen || 0));
+      const envK = 1 - Math.exp(-dt / 0.14);
+      this._amp = (this._amp ?? 0) + (rawAmp - (this._amp ?? 0)) * envK;
+      this._vl = (this._vl ?? 0) + (rawVl - (this._vl ?? 0)) * envK;
+      const amp = this._amp;
+      const vl = this._vl;
       const breathe = Math.sin(10 * th);
       const wk = f.sinceWake >= 0 && f.sinceWake <= 0.6 ? f.sinceWake / 0.6 : -1;
       const pop = wk >= 0 ? Math.sin(Math.PI * wk) * 0.12 : 0;
@@ -655,11 +688,13 @@ void main() {
       bind(0, acc, 'uA'); bind(1, halfBlur, 'uM'); bind(2, quarterBlur, 'uW');
       const modeMap = {obsidian: 0, alpine: 1, sage: 2};
       gl.uniform1i(this._u(cp, 'uThemeMode'), modeMap[f.theme] ?? 0);
+      const sm = this.stateMix || [0, 0, 0, 0];
       this._set(cp, {
         uRes: [S, S], uC: [C, C], uR: R, uSC: SC, uHeat: heat, uBreathe: breathe, uAmp: amp,
         uCore: p('core') + 1.4 * amp + 2.5 * flash, uGlitch: p('glitch'), uTime: t,
         uWakeU: f.sinceWake >= 0 && f.sinceWake <= 0.9 ? f.sinceWake / 0.9 : -1,
         uDoneU: sd >= 0 && sd <= 0.9 ? sd / 0.9 : -1,
+        uStateMix: [sm[0], sm[1], sm[2], sm[3]],
         uHue: [1, 0],
       });
       gl.bindVertexArray(this.quadVao);
@@ -671,8 +706,7 @@ void main() {
       const W = this.web, P = this.params;
       const fire = P[PI_MAP.fire], scatter = P[PI_MAP.scatter];
       const { th, phi, pitch, R, C, S, amp, flash, morph, ring, heat } = v;
-      const tau = f.stateAge || 2.0;
-      const settle = 0.07 * Math.exp(-tau / 0.55) * Math.sin(tau * 7.5);
+      const settle = 0;
       const sx = new Float32Array(W.NN), sy = new Float32Array(W.NN), dep = new Float32Array(W.NN);
       for (let i = 0; i < W.NN; i++) {
         const s = W.seed[i];
@@ -703,7 +737,7 @@ void main() {
         const mx = (sx[a] + sx[b]) / 2 - (sy[b] - sy[a]) * bend;
         const my = (sy[a] + sy[b]) / 2 + (sx[b] - sx[a]) * bend;
         const L = Math.hypot(sx[b] - sx[a], sy[b] - sy[a]);
-        const m = Math.max(6, Math.min(80, Math.floor(L * 1.4)));
+        const m = Math.max(6, Math.min(34, Math.floor(L * 0.85)));
         const d = (dep[a] + dep[b]) / 2;
         const ws = (0.05 + 0.16 * d * d) * (vis + 0.4 * amp + 0.3 * heat) * 2;
         for (let j = 0; j < m; j++) {

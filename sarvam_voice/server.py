@@ -658,6 +658,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 mime = imgs[0]["mime"] if len(imgs) == 1 else "image/png"
                 try:
                     muted_hdr = (self.headers.get("X-Mute-TTS") or "").strip() == "1"
+                    lang_hdr = (self.headers.get("X-Language") or "").strip()
                     turn_kwargs: dict = {
                         "custom_instructions": custom,
                         "stream_steps": True,
@@ -667,6 +668,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         "images": [(x["bytes"], x["mime"], x["name"]) for x in imgs] if imgs else None,
                         "vision": vision,
                     }
+                    if lang_hdr and lang_hdr != "auto":
+                        turn_kwargs["language_hint"] = lang_hdr
                     if ctype == "application/json":
                         payload = json.loads(raw_body or b"{}")
                         turn_kwargs["text"] = str(payload.get("text") or "")

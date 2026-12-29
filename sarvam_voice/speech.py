@@ -46,11 +46,14 @@ EARLY_LANG_SPEAKERS = {
     "ml-IN": "aparna_en_companion",
     "od-IN": "aparna_en_companion",
 }
+# Consistent speaker per explicit persona across ALL 11 Indian languages
+# (Bulbul v4 voices speak every supported language via language_code, so keeping
+# one speaker prevents jarring voice switches between Hindi/English/Punjabi!).
 VOICE_PRESETS = {
-    "companion": ("ritu_hi_social_lively", "aparna_en_companion"),
-    "soft": ("simran_hi_latenight", "neha_en_latenight"),
-    "teacher": ("shruti_hi_edtech", "payal_en_edtech"),
-    "podcast": ("ritu_hi_conversation", "dev_en_conversational"),
+    "companion": ("aparna_en_companion", "aparna_en_companion"),
+    "soft": ("simran_hi_latenight", "simran_hi_latenight"),
+    "teacher": ("ishita_hi_edtech", "ishita_hi_edtech"),
+    "podcast": ("ritu_hi_conversation", "ritu_hi_conversation"),
 }
 BULBUL_V4_VOICES: list[dict[str, str]] = [
     # Companion & Assistant
@@ -274,13 +277,13 @@ class SarvamSpeech:
                 return marked, language, early[0], custom_spk
             return raw_clean, language, "bulbul:v4-flash", custom_spk
         if early and self.emotion_level != "off":
-            if language in VOICES:
-                preset = VOICE_PRESETS.get(self.voice_preset)
-                hi_spk = preset[0] if preset else early[1]
-                en_spk = preset[1] if preset else early[2]
-                return marked, language, early[0], hi_spk if language == "hi-IN" else en_spk
-            if language in EARLY_LANG_SPEAKERS:
-                return marked, language, early[0], EARLY_LANG_SPEAKERS[language]
+            preset = VOICE_PRESETS.get(self.voice_preset)
+            # Keep ONE consistent speaker across all 11 languages (never switches people mid-chat!)
+            spk = preset[0] if preset else early[1]
+            return marked, language, early[0], spk
+        preset = VOICE_PRESETS.get(self.voice_preset)
+        if preset:
+            return raw_clean, language, "bulbul:v4-flash", preset[0]
         return raw_clean, language, *VOICES.get(language, FALLBACK_VOICE)
 
     def stream(self, text: str, heard: str | None = None) -> Iterator[bytes]:

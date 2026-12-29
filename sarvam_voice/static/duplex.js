@@ -15,8 +15,8 @@
 window.createDuplexEngine = function createDuplexEngine(opts) {
   const TARGET_RATE = 16000;
   const PRE_ROLL_MS = 450;
-  const SILENCE_MS = 1350;
-  const MIN_SPEECH_MS = 220;
+  const SILENCE_MS = 1100;
+  const MIN_SPEECH_MS = 160;
   const MAX_UTT_MS = 35000;
 
   const isAppleTouch = /iPad|iPhone|iPod/.test(navigator.userAgent)
@@ -129,7 +129,7 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
     voicedMs = 0;
     silenceMs = 0;
     uttMs = 0;
-    if (hadVoice && total > sampleRate * 0.22 && !opts.isBusy()) {
+    if (hadVoice && total > sampleRate * 0.16 && !opts.isBusy()) {
       const wav = downsampleToWav(chunks, total, sampleRate);
       opts.onUtterance(wav);
     } else {
