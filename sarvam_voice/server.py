@@ -576,11 +576,14 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 return self._json(200, {"ok": True, "id": rid})
             if self.path == "/api/drafts":
                 body = json.loads(self.rfile.read(size) or b"{}")
-                recipient = (body.get("recipient") or "").strip()
+                recipient = (body.get("recipient") or body.get("title") or "").strip()
                 channel = (body.get("channel") or "").strip()
                 text = (body.get("text") or "").strip()
-                if not recipient or not text:
-                    return self._json(400, {"message": "Recipient and message text are required."})
+                if not text:
+                    return self._json(400, {"message": "Draft text is required."})
+                if not recipient:
+                    first_ln = text.splitlines()[0].strip()
+                    recipient = (first_ln[:36] + ("…" if len(first_ln) > 36 else "")) or "Draft"
                 label = f"{recipient} ({channel})" if (channel and channel.lower() not in recipient.lower()) else recipient
                 did = voice.store.add_draft(label, text)
                 return self._json(200, {"ok": True, "id": did})

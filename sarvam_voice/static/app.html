@@ -2277,15 +2277,8 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
       </div>
 
       <div id="tcKindDraft" style="display:none;flex-direction:column;gap:10px">
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <input type="text" class="field" id="tcDraftRec" placeholder="Recipient (e.g. Raj, HR Team…)" data-i18n-ph="rec_ph">
-          <div class="seg" id="tcChanSeg">
-            <button type="button" class="active" data-chan="WhatsApp">WhatsApp</button>
-            <button type="button" data-chan="Email">Email</button>
-            <button type="button" data-chan="Slack">Slack</button>
-          </div>
-        </div>
-        <textarea id="tcDraftBody" class="field" rows="4" style="border-radius:16px;height:auto;padding:12px 14px" placeholder="Write message or click Draft with AI below…" data-i18n-ph="draft_ph"></textarea>
+        <input type="text" class="field" id="tcDraftRec" placeholder="Title or recipient (optional)…" data-i18n-ph="rec_ph">
+        <textarea id="tcDraftBody" class="field" rows="4" style="border-radius:16px;height:auto;padding:12px 14px" placeholder="Write draft or click Write Draft with AI below…" data-i18n-ph="draft_ph"></textarea>
         <div style="display:flex;justify-content:flex-start">
           <button type="button" class="pill pill-sm" id="tcDraftAiBtn" data-i18n="draft_with_ai">Write Draft with AI</button>
         </div>
@@ -6312,12 +6305,13 @@ $('#tcAiPrompt').addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); $('#tcAiSubmitBtn').click(); }
 });
 $('#tcDraftAiBtn').onclick = async () => {
-  const rec = $('#tcDraftRec').value.trim() || 'recipient';
-  const hint = $('#tcDraftBody').value.trim() || `Write a polite ${tcState.chan} message to ${rec}`;
+  const rec = $('#tcDraftRec').value.trim();
+  const hint = $('#tcDraftBody').value.trim() || (rec ? `Write a clear, natural draft for ${rec}` : 'Write a concise, polished draft note');
   $('#tcDraftAiBtn').disabled = true;
   const old = $('#tcDraftAiBtn').textContent;
   $('#tcDraftAiBtn').innerHTML = '<span class="sk-dots"><i></i><i></i><i></i></span>';
-  const res = await runTasksAiPrompt(`Write a ${tcState.chan} draft to ${rec}: ${hint}`, {silentLog: true, draftOnly: true});
+  const promptStr = rec ? `Write a draft titled/for "${rec}": ${hint}` : `Write a draft: ${hint}`;
+  const res = await runTasksAiPrompt(promptStr, {silentLog: true, draftOnly: true});
   $('#tcDraftAiBtn').textContent = old;
   $('#tcDraftAiBtn').disabled = false;
   if (res?.created?.drafts?.[0]?.text) {
@@ -6343,8 +6337,8 @@ $('#tcManualSaveBtn').onclick = async () => {
     } else {
       const recipient = $('#tcDraftRec').value.trim();
       const text = $('#tcDraftBody').value.trim();
-      if (!recipient || !text) { toast('Enter recipient and message'); return; }
-      await fetch('/api/drafts', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({recipient, channel: tcState.chan, text})});
+      if (!text) { toast('Enter draft text'); return; }
+      await fetch('/api/drafts', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({recipient, text})});
       $('#tcDraftRec').value = ''; $('#tcDraftBody').value = '';
     }
     tcDlg?.close();
