@@ -5701,7 +5701,12 @@ async function stopSkydive() {
 $('#globalStopBtn').onclick = stopSkydive;
 
 document.addEventListener('keydown', (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(''); return; }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    if (cmdDlg.open) closeDialogSmooth(cmdDlg);
+    else openCmdPalette('');
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); toggleSidebar(); return; }
   const inField = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable);
   if (!inField && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === '/' && !$('#prismDialog').open && !$('#cmdDialog').open && !$('#settingsDialog').open) {
