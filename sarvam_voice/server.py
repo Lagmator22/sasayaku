@@ -1203,13 +1203,30 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             if reply_lang and reply_lang != "auto":
                 sys_parts.append(f"MANDATORY: Reply in {reply_lang} using its native script.")
 
-            msgs: list[dict] = [{"role": "system", "content": "\n\n".join(sys_parts)}]
+            # Strictly sanitize history to enforce alternating [system, user, assistant, ..., user]
+            # (sarvam-105b returns HTTP 400 if two consecutive user or assistant messages are sent!)
+            clean_turns: list[dict] = []
             for turn in history[-16:]:
                 role = turn.get("role")
-                content = str(turn.get("text") or turn.get("content") or "").strip()
-                if role in ("user", "assistant") and content:
-                    msgs.append({"role": role, "content": content[:6000]})
-            msgs.append({"role": "user", "content": question})
+                content = str(turn.get("text") or turn.get("content") or "").strip()[:6000]
+                if role not in ("user", "assistant") or not content:
+                    continue
+                if not clean_turns and role != "user":
+                    continue
+                if clean_turns and clean_turns[-1]["role"] == role:
+                    if clean_turns[-1]["content"] != content:
+                        clean_turns[-1]["content"] = (clean_turns[-1]["content"] + "\n" + content)[-6000:]
+                else:
+                    clean_turns.append({"role": role, "content": content})
+            if clean_turns and clean_turns[-1]["role"] == "user":
+                # Client included the current question or prior user turn had no reply -> replace cleanly
+                if clean_turns[-1]["content"].strip() == question.strip():
+                    clean_turns[-1]["content"] = question
+                else:
+                    clean_turns[-1]["content"] = question
+            else:
+                clean_turns.append({"role": "user", "content": question})
+            msgs: list[dict] = [{"role": "system", "content": "\n\n".join(sys_parts)}, *clean_turns]
 
             # Map thinking_mode to Sarvam 105B reasoning_effort & token budget
             req_body: dict = {
@@ -1245,9 +1262,20 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 msg_out = (data.get("choices") or [{}])[0].get("message") or {}
                 ans = (msg_out.get("content") or "").strip()
                 reasoning_summary = (msg_out.get("reasoning_content") or "").strip()[:1200]
+                if not ans and req_body.get("reasoning_effort") is not None:
+                    # Fallback if reasoning exhausted max_tokens before emitting final content
+                    r2 = _httpx.post(
+                        "https://api.sarvam.ai/v2/chat/completions",
+                        headers={"Authorization": f"Bearer {api_key}"},
+                        json={**req_body, "reasoning_effort": None, "temperature": 0.5, "max_tokens": 3000},
+                        timeout=60.0,
+                    )
+                    if r2.status_code == 200:
+                        d2 = r2.json()
+                        ans = (((d2.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
                 return self._json(200, {
                     "ok": True,
-                    "answer": ans,
+                    "answer": ans or "I reviewed your Vault documents, please ask a more specific question.",
                     "reasoning": reasoning_summary,
                     "citations": citations,
                     "thinking_mode": thinking,

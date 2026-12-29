@@ -943,8 +943,8 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .vault-rec-time{font-size:12px;color:var(--muted);flex-shrink:0}
 .vault-side{display:flex;flex-direction:column;gap:14px;min-width:0;overflow:visible}
 .vault-wrap.in-chat .vault-side{
-  max-height:100%;overflow-y:auto;overflow-x:hidden;
-  padding:8px 16px 24px;margin:-8px -16px;scrollbar-width:none;
+  max-height:100%;overflow-y:auto;overflow-x:clip;
+  padding:4px 8px 20px;margin:0;scrollbar-width:none;
 }
 .vault-wrap.in-chat .vault-side::-webkit-scrollbar{display:none}
 .vault-side-card{
@@ -6551,6 +6551,8 @@ async function sendVaultChatMessage() {
     vaultChats.unshift(chat);
     activeVaultChatId = chat.id;
   }
+  // Capture prior alternating history BEFORE appending the new user message!
+  const priorHistory = chat.messages.slice(-14).map(m => ({role: m.role, text: m.text}));
   chat.messages.push({role:'user', text, at:new Date().toISOString()});
   chat.updatedAt = Date.now();
   saveVaultChats();
@@ -6575,7 +6577,7 @@ async function sendVaultChatMessage() {
         message: text,
         thinking_mode: vaultThinkingMode,
         instructions: getEffectiveVaultPrompt(),
-        history: chat.messages.slice(-14).map(m => ({role: m.role, text: m.text})),
+        history: priorHistory,
         language: state.lang || 'auto',
       }),
     });
