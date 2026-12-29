@@ -1726,6 +1726,27 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   body.view-terminal-active .float-orb{opacity:0;pointer-events:none;transform:scale(0.6)}
   #orbMini{width:46px;height:46px}
 }
+/* One column: the page scrolls, so nothing is squeezed on top of its neighbour. */
+@media (max-width:960px){
+  .vault-wrap:not(.in-chat) .vault-grid{flex:none}
+  .vault-wrap:not(.in-chat) .vault-main{min-height:auto}
+}
+@media (max-width:480px){
+  #settingsDialog .set-row{flex-wrap:wrap}
+  #settingsDialog .set-row-lbl{flex:1 1 150px;min-width:0}
+}
+/* Small phones (iPhone SE, 320 to 374 px) */
+@media (max-width:374px){
+  .topbar:not(.has-stop) .island-pill{display:none}
+  .topbar{grid-template-columns:auto 1fr auto}
+  .topbar .top-right{grid-column:3}
+  .topbar .pill{padding-left:11px;padding-right:11px}
+  .dock-capsule{gap:3px}
+  .dock-capsule > .pill{padding:0 10px;flex-shrink:1;min-width:0}
+  .dock-capsule > .pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .dock-capsule > .pill .ic,.dock-capsule > .pill-icon,#expandDockBtn{flex-shrink:0}
+  .dock-capsule > .pill-icon,#expandDockBtn{width:34px;padding:0}
+}
 </style>
 </head>
 <body>
@@ -2641,7 +2662,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 
 <div class="toasts" id="toasts" popover="manual" aria-live="polite"></div>
 
-<script src="/static/duplex.js?v=20261229c"></script>
+<script src="/static/duplex.js?v=20261229i"></script>
 <script src="/static/neural-orb.js?v=20261229a"></script>
 <script src="/static/i18n.js?v=20261229d"></script>
 <script>
@@ -2665,7 +2686,7 @@ You are Sasayaku, a sharp, warm bilingual Executive Chief-of-Staff voice co-pilo
 
 # Language & Expressive Speech Delivery
 - Mirror the user's exact spoken language (English, Hindi, Hinglish, Punjabi, or any supported Indic language) in its native script (e.g. आपका order confirm हो गया है, वाराणसी); never romanize Indic words.
-- Match the active Expressive Delivery knob: when Warm or Expressive, perform naturally using ONLY the 12 supported English tags — emotion tags before a sentence (<happy>, <sad>, <angry>, <fear>, <confused>, <lust>, <whisper>, <shout>, closed with </tag> when returning to normal voice) and unclosed sound tags at pauses ([LAUGH], [SIGH], [CRY], [COUGH]). Use commas for short pauses, "..." for hesitation, and "!" for energy. Never invent unsupported tags or stage directions.
+- Match the active Expressive Delivery knob: when Warm or Expressive, perform naturally using ONLY the 12 supported English tags — emotion tags before a sentence (<happy>, <sad>, <angry>, <fear>, <confused>, <lust>, <whisper>, <shout>, closed with e.g. </happy> when returning to normal voice) and unclosed sound tags at pauses ([LAUGH], [SIGH], [CRY], [COUGH]). Use commas for short pauses, "..." for hesitation, and "!" for energy. Never invent unsupported tags or stage directions.
 
 # Tool & Safety Protocol
 - Execute read-only lookups (Vault documents, web search, tasks, screen inspection) immediately without asking permission.
@@ -3481,7 +3502,27 @@ function setTheme(next, ev=null) {
 }
 $$('[data-set-theme]').forEach(b => b.onclick = (e) => setTheme(b.dataset.setTheme, e));
 setTheme(state.theme);
+/* One voice at a time: this page, its terminal, or another tab. Whoever starts says so. */
+const voiceTabs = 'BroadcastChannel' in window ? new BroadcastChannel('sasayaku-voice') : null;
+const voiceTabId = Math.random().toString(36).slice(2);
+function silenceThisPage() {
+  if (state.skydiveActive) { setSkydiveActive(false, false); return; }
+  abortActiveTurn();
+  try { state.duplex?.stop?.(); } catch {}
+  releaseWakeLock();
+  setOrbState('idle');
+}
+function claimVoice() {
+  stopTerminalVoice();
+  voiceTabs?.postMessage({tab: voiceTabId});
+}
+if (voiceTabs) voiceTabs.onmessage = (ev) => {
+  if (!ev.data?.tab || ev.data.tab === voiceTabId) return;
+  stopTerminalVoice();
+  silenceThisPage();
+};
 function stopTerminalVoice() {
+  state.terminalVoice = false;
   try { $('#tuiFrame')?.contentWindow?.postMessage({type:'sasayaku-voice-stop'}, location.origin); } catch {}
 }
 window.addEventListener('message', (ev) => {
@@ -3492,14 +3533,9 @@ window.addEventListener('message', (ev) => {
   } else if (ev.data.type === 'sasayaku-term-ready') {
     $('#tuiFrame')?.classList.add('ready');
   } else if (ev.data.type === 'sasayaku-voice-claim' && ev.data.owner === 'terminal') {
-    // Global single-voice mutex: Terminal claimed mic -> stop Voice & Skydive immediately!
-    abortActiveTurn();
-    if (state.skydiveActive) setSkydiveActive(false, false);
-    else {
-      try { state.duplex?.stop?.(); } catch {}
-      stopAudio();
-      setOrbState('idle');
-    }
+    silenceThisPage();
+    state.terminalVoice = true;
+    voiceTabs?.postMessage({tab: voiceTabId});
   }
 });
 
@@ -3741,6 +3777,10 @@ $$('[data-jump]').forEach(b => b.onclick = () => switchView(b.dataset.jump));
 const HIST_KEY = 'sasayaku_history_v1';
 let menuSessionId = null;
 
+function createSession(title) {
+  return {id: makeId(), title, customTitle: false, pinned: false,
+    createdAt: new Date().toISOString(), updatedAt: Date.now(), messages: []};
+}
 function makeId() { return 's_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7); }
 
 function loadSessions() {
@@ -3977,6 +4017,8 @@ $('#histDeleteBtn').onclick = () => {
     renderTranscriptFromSession(getActiveSession());
     $('#capUser').textContent = '';
     $('#capAi').textContent = '';
+    abortActiveTurn();
+    syncAgentContext();
   }
   toast('Deleted chat');
 };
@@ -3984,7 +4026,7 @@ $('#histDeleteBtn').onclick = () => {
 /* Clean Markdown & TTS Tags from Live Captions; Safe Rich Formatting for Transcript */
 function cleanCaptionText(s) {
   return String(s ?? '')
-    .replace(/<\/?(?:happy|sad|angry|fear|confused|lust|whisper|shout)>/gi, '')
+    .replace(/<\/?(?:tag|happy|sad|angry|fear|confused|lust|whisper|shout)>/gi, '')
     .replace(/\[(?:LAUGH|CRY|SIGH|COUGH)\]/gi, '')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
@@ -4015,7 +4057,7 @@ function formatInlineMd(raw) {
 }
 function formatTranscriptHtml(s, opts = {}) {
   const cleaned = String(s ?? '')
-    .replace(/<\/?(?:happy|sad|angry|fear|confused|lust|whisper|shout)>/gi, '')
+    .replace(/<\/?(?:tag|happy|sad|angry|fear|confused|lust|whisper|shout)>/gi, '')
     .replace(/\[(?:LAUGH|CRY|SIGH|COUGH)\]/gi, '')
     .replace(/\s*\[(?:USER\s+PERSISTENT\s+MEMORY|PERSISTENT\s+MEMORY|REMEMBERED\s+USER\s+CONTEXT|MEMORY)[^\]]*\]/gi, '')
     .replace(/\r\n/g, '\n')
@@ -4289,7 +4331,12 @@ function renderTranscriptFromSession(sess) {
 function selectSession(id) {
   const sess = getSessionById(id);
   if (!sess) return;
-  state.activeSessionId = sess.id;
+  if (sess.id !== state.activeSessionId) {
+    abortActiveTurn();
+    state.activeSessionId = sess.id;
+    saveSessions();
+    syncAgentContext();
+  }
   renderHistory();
   renderTranscriptFromSession(sess);
   switchView('voice');
@@ -4496,9 +4543,14 @@ function unlockAudio(force=false) {
   } catch {}
 }
 
+// Goes up whenever the sound so far must not be heard any more: a clip that was
+// still being downloaded then stays silent.
+let audioRun = 0;
 function stopAudio() {
+  audioRun++;
+  state.audioLoading = false;
   state.audioQueue.length = 0;
-  try { player.pause(); if (player.dataset.obj) { URL.revokeObjectURL(player.dataset.obj); player.dataset.obj = ''; } } catch {}
+  try { player.onended = player.onerror = null; player.pause(); if (player.dataset.obj) { URL.revokeObjectURL(player.dataset.obj); player.dataset.obj = ''; } } catch {}
   try { if (playCtxSource) { playCtxSource.onended = null; playCtxSource.stop(); playCtxSource = null; } } catch {}
   try { window.speechSynthesis?.cancel(); } catch {}
   state.playing = null;
@@ -4511,39 +4563,34 @@ async function playNextAudio() {
     stopAudio();
     return;
   }
-  if (state.playing || !state.audioQueue.length) {
+  if (state.playing || state.audioLoading || !state.audioQueue.length) {
     // Do NOT flash back to "Listening" mid-reply while more TTS chunks are still arriving!
-    if (!state.playing && !state.busyTurn && state.orbState === 'speak') {
+    if (!state.playing && !state.audioLoading && !state.busyTurn && state.orbState === 'speak') {
       state.duplex?.notifyPlaybackEnd?.();
       setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
     }
     return;
   }
   const item = state.audioQueue.shift();
-  let bytes = null;
-  if (item && typeof item === 'object' && item.url) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const r = await fetch(item.url, {cache: 'no-store'});
-        if (r.ok) {
-          bytes = new Uint8Array(await r.arrayBuffer());
-          break;
-        }
-      } catch {}
-      if (attempt === 0) await new Promise(res => setTimeout(res, 220));
-    }
-    if (!bytes || !bytes.length) {
-      playNextAudio();
-      return;
-    }
-  } else if (typeof item === 'string') {
-    const bin = atob(item);
-    bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  } else {
-    playNextAudio();
+  const run = audioRun;
+  if (item.say) {
+    const u = new SpeechSynthesisUtterance(item.say);
+    u.lang = item.lang;
+    state.playing = u;
+    setOrbState('speak');
+    state.duplex?.notifyPlaybackStart?.();
+    u.onend = u.onerror = () => { if (run === audioRun) { state.playing = null; playNextAudio(); } };
+    window.speechSynthesis.speak(u);
     return;
   }
+  // Held while the clip arrives: without it a second clip could start as well,
+  // and one sentence cut off the other.
+  state.audioLoading = true;
+  let bytes = null;
+  try { bytes = await item.bytes; } catch {}
+  if (run !== audioRun) return;
+  state.audioLoading = false;
+  if (!bytes || !bytes.length) { playNextAudio(); return; }
   const url = URL.createObjectURL(new Blob([bytes], {type:'audio/wav'}));
   if (player.dataset.obj) URL.revokeObjectURL(player.dataset.obj);
   player.dataset.obj = url;
@@ -4554,10 +4601,12 @@ async function playNextAudio() {
   setOrbState('speak');
   state.duplex?.notifyPlaybackStart?.();
   player.onended = player.onerror = () => {
+    if (run !== audioRun) return;
     state.playing = null;
     playNextAudio();
   };
   player.play().then(() => state.duplex?.notifyPlaybackStart?.()).catch(async () => {
+    if (run !== audioRun) return;
     // Fallback to Web Audio API AudioContext if HTMLAudioElement is blocked in a background tab / WebView
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -4565,6 +4614,7 @@ async function playNextAudio() {
         if (!playCtx) playCtx = new AC();
         if (playCtx.state === 'suspended') await playCtx.resume();
         const audioBuf = await playCtx.decodeAudioData(bytes.buffer.slice(0));
+        if (run !== audioRun) return;
         const src = playCtx.createBufferSource();
         src.buffer = audioBuf;
         src.connect(playCtx.destination);
@@ -4588,13 +4638,30 @@ async function playNextAudio() {
 
 function enqueueWav(b64) {
   if (!b64 || state.muted) return;
-  state.audioQueue.push(b64);
+  state.audioQueue.push({bytes: Promise.resolve().then(() => Uint8Array.from(atob(b64), c => c.charCodeAt(0)))});
+  playNextAudio();
+}
+async function fetchClip(url) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const r = await fetch(url, {headers: H, cache: 'no-store'});
+      if (r.ok) return new Uint8Array(await r.arrayBuffer());
+      if (r.status === 404) return null;
+    } catch {}
+    await new Promise(res => setTimeout(res, 220));
+  }
+  return null;
+}
+/* The browser's own voice, when Bulbul cannot be reached. In the same queue, so it never talks over another clip. */
+function enqueueLocalSpeech(text, lang) {
+  if (!text || state.muted || !window.speechSynthesis) return;
+  state.audioQueue.push({say: text, lang: lang || 'en-IN'});
   playNextAudio();
 }
 
 function enqueueAudioUrl(url) {
   if (!url || state.muted) return;
-  state.audioQueue.push({url});
+  state.audioQueue.push({bytes: fetchClip(url)});     // downloaded while the clip before it plays
   playNextAudio();
 }
 
@@ -4617,9 +4684,9 @@ function ensureDuplex() {
   if (typeof window.createDuplexEngine !== 'function') { toast('Voice engine unavailable'); return null; }
   state.duplex = window.createDuplexEngine({
     unlockAudio,
-    isAgentSpeaking: () => Boolean(state.playing || state.audioQueue.length > 0 || (state.busyTurn && state.orbState === 'speak')),
+    isAgentSpeaking: () => Boolean(state.playing || state.audioLoading || state.audioQueue.length > 0 || (state.busyTurn && state.orbState === 'speak')),
     // Allow hands-free headphone & iOS Safari barge-in EVEN while a long chapter is streaming & playing!
-    isBusy: () => Boolean(state.busyTurn && !state.playing && state.audioQueue.length === 0 && state.orbState !== 'speak'),
+    isBusy: () => Boolean(state.busyTurn && !state.playing && !state.audioLoading && state.audioQueue.length === 0 && state.orbState !== 'speak'),
     onLevel: (rms) => { state.micLevel = rms; },
     onState: (s) => {
       if (s === 'hearing') {
@@ -4642,19 +4709,21 @@ function ensureDuplex() {
 
 async function toggleMic() {
   unlockAudio();
-  stopTerminalVoice();
+  claimVoice();
   const d = ensureDuplex();
   if (!d) return;
   // If agent is currently speaking, tapping Speak/Orb interrupts cleanly & keeps listening!
-  if (state.playing || state.audioQueue.length > 0) {
+  if (state.playing || state.audioLoading || state.audioQueue.length > 0) {
     abortActiveTurn();
     if (!d.isActive()) await d.start();
     else d.ensureRunning?.();
     setOrbState('listen', 'Listening');
     return;
   }
-  if (d.isActive()) {
-    d.stop(); stopLiveInterimSR(); stopAudio(); releaseWakeLock(); setOrbState('idle');
+  if (state.skydiveActive) { await setSkydiveActive(false, false); return; }
+  if (d.isActive() || d.isStarting?.()) {
+    // Also a reply still being thought about: it must not start talking later.
+    abortActiveTurn(); d.stop(); releaseWakeLock(); setOrbState('idle');
   } else {
     const ok = await d.start();
     if (ok) { acquireWakeLock(); setOrbState('listen'); startLiveInterimSR(); }
@@ -5027,7 +5096,7 @@ async function consumeStreamOrJob(endpoint, fetchOpts, ac, onEvent, onActivity) 
         const batch = await pr.json();
         onActivity?.();
         const evs = batch.events || [];
-        for (const ev of evs) onEvent(ev);
+        for (const ev of evs) { if (ac.signal.aborted) return; onEvent(ev); }
         cursor = typeof batch.cursor === 'number' ? batch.cursor : (cursor + evs.length);
         if (batch.done) break;
       }
@@ -5092,9 +5161,9 @@ async function streamTurn(fetchOpts, userPreview=null) {
           }
         }, 1100);
       } else if (ev.type === 'tool_start' || ev.type === 'tool') {
-        setOrbState('tool', `Using ${(ev.name || 'tool').replace(/_/g, ' ')}`);
+        if (!state.playing) setOrbState('tool', `Using ${(ev.name || 'tool').replace(/_/g, ' ')}`);
       } else if (ev.type === 'tool_end') {
-        setOrbState('normal', 'Thinking');
+        if (!state.playing) setOrbState('normal', 'Thinking');
       } else if (ev.type === 'answer' || ev.type === 'reply') {
         finalAnswer = ev.text || ev.reply || '';
         if (finalAnswer) {
@@ -5116,11 +5185,7 @@ async function streamTurn(fetchOpts, userPreview=null) {
         }
       } else if (ev.type === 'audio_local' && ev.text && window.speechSynthesis && !state.muted) {
         gotAudio = true;
-        const u = new SpeechSynthesisUtterance(ev.text);
-        u.lang = ev.language || 'en-IN';
-        setOrbState('speak');
-        u.onend = () => setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
-        window.speechSynthesis.speak(u);
+        enqueueLocalSpeech(ev.text, ev.language);
       } else if (ev.type === 'error') {
         throw new Error(ev.message || 'Agent error');
       }
@@ -5170,6 +5235,8 @@ async function streamTurn(fetchOpts, userPreview=null) {
 async function runTextInstruction(text) {
   const t = (text || '').trim(); if (!t) return;
   unlockAudio();
+  claimVoice();
+  if (state.skydiveActive) await setSkydiveActive(false, false);
   switchView('voice');
   await streamTurn({
     method:'POST',
@@ -5188,8 +5255,19 @@ async function sendVoiceTurn(wavBlob) {
   await streamTurn({method:'POST', headers:buildCustomHeaders({...H,'Content-Type':'audio/wav'}), body:wavBlob}, null);
 }
 
+/* The agent remembers one chat: the one that is open here. */
+async function syncAgentContext(onlyIfEmpty = false) {
+  const msgs = (getActiveSession()?.messages || []).slice(-16).map(m => ({role: m.role, text: m.text}));
+  if (onlyIfEmpty && !msgs.length) return;
+  try {
+    await fetch('/api/context', {method:'POST', headers:{...H,'Content-Type':'application/json'},
+      body: JSON.stringify({messages: msgs, only_if_empty: onlyIfEmpty})});
+  } catch {}
+}
+
 $('#newChatBtn').onclick = async () => {
-  await fetch('/api/reset', {method:'POST', headers:H});
+  abortActiveTurn();
+  fetch('/api/reset', {method:'POST', headers:H}).catch(() => {});
   const cur = getActiveSession();
   if (cur.messages.length > 0 || cur.customTitle) {
     const fresh = {
@@ -5609,74 +5687,101 @@ function getScreenCoords(clientX, clientY) {
 (() => {
   const frame = $('#screenFrame');
   if (!frame) return;
-  let downPt = null, downTime = 0, lastTapAt = 0;
-  frame.addEventListener('dragstart', (e) => e.preventDefault());
+  const HOLD_MS = 520;
+  let down = null, lastTap = null, holdTimer = null, line = Promise.resolve();
+  const onNote = (el) => el.closest('button') || el.closest('#skyBubble') || el.closest('#skyHlBox');
+
+  // One after the other: a slow first tap never arrives after the second one.
+  function act(body) {
+    const phone = state.skyTarget === 'android';
+    line = line.then(async () => {
+      try {
+        const r = await fetch(phone ? '/api/android/action' : '/api/desktop/action', {
+          method: 'POST', headers: {...H, 'Content-Type': 'application/json'}, body: JSON.stringify(body),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || d.ok === false) toast(d.message || 'That did not reach the device');
+        else if (typeof d.result === 'string' && /^(blocked|error|safe demo)/i.test(d.result)) toast(d.result);
+      } catch { toast('Connection hiccup — please try again'); }
+      setTimeout(refreshScreen, 220);
+    });
+  }
+  const mouse = (action, pt, delta = 0) =>
+    act({kind: 'mouse', by_hand: true, action, coords: {x: pt.x, y: pt.y, delta}});
+  function release(e) {
+    clearTimeout(holdTimer);
+    down = null;
+    try { if (e && frame.hasPointerCapture(e.pointerId)) frame.releasePointerCapture(e.pointerId); } catch {}
+  }
+
+  ['dragstart', 'selectstart'].forEach(n => frame.addEventListener(n, (e) => e.preventDefault()));
   frame.addEventListener('contextmenu', (e) => {
-    if (e.target.closest('button')) return;
+    if (onNote(e.target)) return;
     e.preventDefault();
+    if (e.pointerType === 'mouse' || !e.pointerType) {
+      const pt = getScreenCoords(e.clientX, e.clientY);
+      if (state.skyTarget !== 'android' && !down) { flyClickyTo(pt.x, pt.y, true); mouse('right_click', pt); }
+    }
   });
   frame.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.target.closest('button') || e.target.closest('#skyBubble') || e.target.closest('#skyHlBox')) return;
+    if (e.button !== 0 || !e.isPrimary || onNote(e.target)) return;
     e.preventDefault();
-    downPt = { clientX: e.clientX, clientY: e.clientY, ...getScreenCoords(e.clientX, e.clientY) };
-    downTime = performance.now();
+    const pt = getScreenCoords(e.clientX, e.clientY);
+    down = {id: e.pointerId, cx: e.clientX, cy: e.clientY, pt};
     try { frame.setPointerCapture(e.pointerId); } catch {}
+    clearTimeout(holdTimer);
+    if (e.pointerType !== 'mouse' && state.skyTarget !== 'android') {
+      holdTimer = setTimeout(() => {      // press and hold: the right button
+        if (!down) return;
+        down = null;
+        hapticTick(14);
+        flyClickyTo(pt.x, pt.y, true);
+        mouse('right_click', pt);
+      }, HOLD_MS);
+    }
   });
-  frame.addEventListener('pointerup', async (e) => {
-    if (!downPt) return;
-    const start = downPt;
-    downPt = null;
-    try { if (frame.hasPointerCapture(e.pointerId)) frame.releasePointerCapture(e.pointerId); } catch {}
+  frame.addEventListener('pointermove', (e) => {
+    if (down && Math.hypot(e.clientX - down.cx, e.clientY - down.cy) > 12) clearTimeout(holdTimer);
+  });
+  frame.addEventListener('pointerup', (e) => {
+    if (!down || e.pointerId !== down.id) return;
+    const start = down;
+    release(e);
     const end = getScreenCoords(e.clientX, e.clientY);
-    const dist = Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY);
-    const nowMs = performance.now();
-    if (dist > 22) {
+    const dx = e.clientX - start.cx, dy = e.clientY - start.cy;
+    if (Math.hypot(dx, dy) > 18) {
       flyClickyTo(end.x, end.y, false);
-      if (state.skyTarget === 'android') {
-        await fetch('/api/android/action', {
-          method:'POST', headers:{...H,'Content-Type':'application/json'},
-          body:JSON.stringify({kind:'swipe', x1:start.x, y1:start.y, x2:end.x, y2:end.y}),
-        }).catch(()=>{});
-      } else {
-        const dy = e.clientY - start.clientY;
-        await fetch('/api/desktop/action', {
-          method:'POST', headers:{...H,'Content-Type':'application/json'},
-          body:JSON.stringify({kind:'mouse', action:'scroll', coords:{x:start.x, y:start.y}, clicks: dy > 0 ? 4 : -4, value:`swipe (${start.x},${start.y})->(${end.x},${end.y})`}),
-        }).catch(()=>{});
+      if (state.skyTarget === 'android') act({kind: 'swipe', x1: start.pt.x, y1: start.pt.y, x2: end.x, y2: end.y});
+      else if (Math.abs(dy) > 8) {
+        // The page follows the finger: up shows what is further down.
+        const steps = Math.max(1, Math.min(12, Math.round(Math.abs(dy) / 26)));
+        mouse('scroll', start.pt, dy < 0 ? -steps : steps);
       }
-      setTimeout(refreshScreen, 260);
       return;
     }
-    const isDouble = (nowMs - lastTapAt) < 320;
-    lastTapAt = nowMs;
+    const nowMs = performance.now();
+    const twice = lastTap && nowMs - lastTap.at < 340 && Math.hypot(e.clientX - lastTap.cx, e.clientY - lastTap.cy) < 26;
+    lastTap = twice ? null : {at: nowMs, cx: e.clientX, cy: e.clientY};
     flyClickyTo(end.x, end.y, true);
     hapticTick(6);
-    if (state.skyTarget === 'android') {
-      await fetch('/api/android/action', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({kind:'tap', x:end.x, y:end.y})}).catch(()=>{});
-    } else {
-      await fetch('/api/desktop/action', {
-        method:'POST', headers:{...H,'Content-Type':'application/json'},
-        body:JSON.stringify({kind:'mouse', action: isDouble ? 'double_click' : 'click', coords:{x:end.x, y:end.y}, value:`screen (${end.x},${end.y})`}),
-      }).catch(()=>{});
-    }
-    setTimeout(refreshScreen, 240);
+    if (state.skyTarget === 'android') act({kind: 'tap', x: end.x, y: end.y});
+    else mouse(twice ? 'double_click' : 'click', end);
   });
-  frame.addEventListener('pointercancel', () => { downPt = null; });
-  frame.addEventListener('lostpointercapture', () => { downPt = null; });
-  let wheelLock = 0;
+  frame.addEventListener('pointercancel', release);
+  let wheelSum = 0, wheelTimer = null;
   frame.addEventListener('wheel', (e) => {
-    if (state.skyTarget !== 'desktop') return;
+    if (state.skyTarget === 'android') return;
     e.preventDefault();
-    const nowMs = performance.now();
-    if (nowMs - wheelLock < 180) return;
-    wheelLock = nowMs;
+    wheelSum += e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY;
     const pt = getScreenCoords(e.clientX, e.clientY);
-    const clicks = e.deltaY > 0 ? -4 : 4;
-    fetch('/api/desktop/action', {
-      method:'POST', headers:{...H,'Content-Type':'application/json'},
-      body:JSON.stringify({kind:'mouse', action:'scroll', coords:pt, clicks, value:`scroll ${clicks}`}),
-    }).then(() => setTimeout(refreshScreen, 220)).catch(()=>{});
-  }, { passive: false });
+    if (wheelTimer) return;
+    wheelTimer = setTimeout(() => {       // a trackpad sends fifty of these a second
+      wheelTimer = null;
+      const steps = Math.max(-12, Math.min(12, Math.round(-wheelSum / 60) || -Math.sign(wheelSum)));
+      wheelSum = 0;
+      if (steps) mouse('scroll', pt, steps);
+    }, 130);
+  }, {passive: false});
 })();
 
 /* ---------- Connect Device Modal (iPhone->Laptop + Android Wireless ADB) ---------- */
@@ -5757,7 +5862,7 @@ async function setSkydiveActive(on, switchToView=false) {
     acquireWakeLock();
     syncSkydiveUI();
     if (switchToView) switchView('skydive');
-    stopTerminalVoice();
+    claimVoice();
     refreshScreen(); loadDesktopStatus();
     if (!state.skyLiveTimer) {
       state.skyLiveTimer = setInterval(() => {
@@ -5901,11 +6006,7 @@ async function runSkydiveStream(fetchOpts, goalForApproval=null) {
         else enqueueWav(ev.wav);
       } else if (ev.type === 'audio_local' && ev.text && window.speechSynthesis) {
         gotAudio = true;
-        const u = new SpeechSynthesisUtterance(ev.text);
-        u.lang = ev.language || 'en-IN';
-        setOrbState('speak');
-        u.onend = () => setOrbState(state.duplex && state.duplex.isActive() ? 'listen' : 'idle');
-        window.speechSynthesis.speak(u);
+        enqueueLocalSpeech(ev.text, ev.language);
       } else if (ev.type === 'error' || ev.type === 'stopped' || ev.type === 'takeover') {
         morphText($('#skySubtitle'), ev.message || 'Paused');
         toast(ev.message || 'Skydive paused');
@@ -6365,7 +6466,7 @@ async function loadTasks() {
   try {
     const d = await (await fetch('/api/tasks', {headers:H})).json();
     const todos = d.todos || [], rems = d.reminders || [], drafts = d.drafts || [];
-    const pendingRemCnt = rems.filter(r => !r.fired).length;
+    const pendingRemCnt = rems.filter(r => !r.done).length;
     $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + pendingRemCnt;
 
     const tl = $('#todosList');
@@ -6403,7 +6504,7 @@ async function loadTasks() {
         td.done = !td.done;
         paintRow();
         hapticTick(6);
-        $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.filter(r => !r.fired).length;
+        $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.filter(r => !r.done).length;
         fetch(`/api/done/${td.id}`, {
           method:'POST',
           headers:{...H, 'Content-Type':'application/json'},
@@ -6527,7 +6628,7 @@ async function loadTasks() {
         el.remove();
         const remIdx = todos.indexOf(td);
         if (remIdx >= 0) todos.splice(remIdx, 1);
-        $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.filter(r => !r.fired).length;
+        $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.filter(r => !r.done).length;
         if (!todos.length) tl.innerHTML = `<div class="sub-text">${esc(t('no_tasks'))}</div>`;
         fetch(`/api/todos/${td.id}/delete`, {method:'POST', headers:H}).catch(() => loadTasks());
       };
@@ -6546,24 +6647,24 @@ async function loadTasks() {
       const meta = document.createElement('div'); meta.className = 'meta';
       bodyWrap.append(txt, meta);
       const paintRem = () => {
-        const done = Boolean(rm.fired);
+        const done = Boolean(rm.done);
         chk.setAttribute('data-tip', done ? 'Re-enable reminder' : 'Mark reminder done');
         chk.setAttribute('aria-label', done ? 'Re-enable reminder' : 'Mark reminder done');
         chk.innerHTML = done ? '<svg class="ic ic-sm" style="color:var(--ok)"><use href="#ic-check"/></svg>' : '';
         txt.style.textDecoration = done ? 'line-through' : 'none';
         txt.style.opacity = done ? '0.5' : '1';
-        meta.textContent = dueStr ? (done ? `Completed · ${dueStr}` : `Due · ${dueStr}`) : (done ? 'Completed' : 'Scheduled');
+        meta.textContent = dueStr ? (done ? `Completed · ${dueStr}` : rm.fired ? `Reminded · ${dueStr}` : `Due · ${dueStr}`) : (done ? 'Completed' : 'Scheduled');
       };
       paintRem();
       chk.onclick = () => {
-        rm.fired = rm.fired ? 0 : 1;
+        rm.done = rm.done ? 0 : 1;
         paintRem();
         hapticTick(6);
-        $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.filter(r => !r.fired).length;
+        $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.filter(r => !r.done).length;
         fetch(`/api/reminders/${rm.id}/done`, {
           method:'POST',
           headers:{...H, 'Content-Type':'application/json'},
-          body: JSON.stringify({done: Boolean(rm.fired)}),
+          body: JSON.stringify({done: Boolean(rm.done)}),
         }).then(r => { if (!r.ok) loadTasks(); }).catch(() => loadTasks());
       };
       const rPrioChip = makePrioBadge(rm.priority, (nxt) => {
@@ -6580,7 +6681,7 @@ async function loadTasks() {
         el.remove();
         const idx = rems.indexOf(rm);
         if (idx >= 0) rems.splice(idx, 1);
-        $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.filter(r => !r.fired).length;
+        $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.filter(r => !r.done).length;
         if (!rems.length) rl.innerHTML = `<div class="sub-text">${esc(t('no_rems'))}</div>`;
         fetch(`/api/reminders/${rm.id}/delete`, {method:'POST', headers:H}).catch(() => loadTasks());
       };
@@ -7504,7 +7605,6 @@ function showOsNotification(title, body) {
 
 let eventSeq = -1;
 async function pollEvents() {
-  if (document.hidden) return;
   try {
     const r = await fetch(`/api/events/poll?after=${eventSeq}`, {headers: H, cache: 'no-store'});
     if (!r.ok) return;
@@ -7515,18 +7615,25 @@ async function pollEvents() {
     }
     if (typeof d.seq === 'number') eventSeq = d.seq;
     for (const ev of (d.events || [])) {
-      if (ev.kind === 'task_confirm_needed' && ev.meta) {
-        openConfirmEditModal(ev.meta);
+      if (ev.type === 'task_confirm_needed' && ev.meta) {
+        if (state._shownPendingId !== ev.meta.id) openConfirmEditModal(ev.meta);
         continue;
       }
       if (ev.text) {
         toast(ev.text);
-        if (ev.kind === 'reminder') showOsNotification('Sasayaku Reminder', ev.text);
+        if (ev.type === 'reminder_due') showOsNotification('Sasayaku Reminder', ev.reminder_text || ev.text);
         $('#capAi').textContent = cleanCaptionText(ev.text);
         pushTranscript('assistant', ev.text);
-        if (ev.audio_url) enqueueAudioUrl(ev.audio_url);
-        else if (ev.wav) enqueueWav(ev.wav);
         loadTasks();
+        // With several tabs open, the first to see an event says it.
+        const once = `sasayaku_said_${ev.id}_${ev.at}`;
+        if (localStorage.getItem('sasayaku_last_said') === once) continue;
+        localStorage.setItem('sasayaku_last_said', once);
+        if (state.terminalVoice) {      // the terminal is talking: it says this when it is done
+          if (!state.muted) $('#tuiFrame')?.contentWindow?.postMessage({type:'sasayaku-say', url: ev.audio_url || '', wav: ev.wav || '', text: ev.text, lang: ev.language}, location.origin);
+        } else if (ev.audio_url) enqueueAudioUrl(ev.audio_url);
+        else if (ev.wav) enqueueWav(ev.wav);
+        else if (ev.speak_local) enqueueLocalSpeech(ev.text, ev.language);
       }
     }
   } catch {}
@@ -7711,7 +7818,8 @@ loadStatus(); loadTasks();
 setTimeout(() => { loadDesktopStatus(); loadPrefs(); loadBooks(); loadUploads(); pollEvents(); }, 260);
 requestAnimationFrame(() => { syncAllSegs(true); syncAllRanges(); bindDraggableSwitches(); });
 setInterval(loadStatus, 18000);
-setInterval(pollEvents, 10000);
+setInterval(pollEvents, 6000);
+setTimeout(() => syncAgentContext(true), 900);
 })();
 </script>
 </body>

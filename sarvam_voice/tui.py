@@ -23,6 +23,7 @@ import numpy as np
 
 from sarvam_voice.local_speech import (has_mac_say, is_offline_forced,
                                        mac_say_command)
+from sarvam_voice.sandbox import is_public
 from sarvam_voice.speech import STREAM_RATE
 
 SERVER = os.environ.get("SARVAM_VOICE_SERVER", "http://localhost:8791")
@@ -389,6 +390,45 @@ class BulbulNarrator:
         self.cancel()
 
 
+# Terminal commands that read or start something on the host itself.
+HOST_COMMANDS = ("serve", "workflow", "trust", "save", "load", "doctor",
+                 "telemetry", "log", "engine")
+
+
+def keep_visitors_inside() -> None:
+    """On a shared host the terminal belongs to a stranger, and OVAT's `!cmd`
+    is a real shell. There it runs the voice server's few safe commands
+    instead, and commands that load or start host files are gone."""
+    from ovat.agentic import session
+    from ovat.tui.agent_commands import OvatCommandRegistry
+
+    def shell_now(self, command: str) -> None:
+        try:
+            r = client.post("/api/shell", json={"command": command})
+            out = r.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            out = {"stderr": f"could not run: {type(exc).__name__}", "exit_code": 1}
+        text = (out.get("stdout") or "") + (out.get("stderr") or out.get("message") or "")
+        for line in text.splitlines():
+            self._emit(session.ShellLine(line))
+        self._emit(session.ShellDone(command, out.get("exit_code", 1),
+                                     (out.get("ms") or 0) / 1000))
+
+    def refused(self, *args, **kwargs):
+        self._emit(session.Notice("warn", "This is not available on the shared demo."))
+
+    session.AgentSession._shell_now = shell_now
+    session.AgentSession.start_server = refused
+    session.AgentSession.switch_workflow = refused
+    build = OvatCommandRegistry._build_commands
+
+    def fewer(self):
+        return {name: command for name, command in build(self).items()
+                if name not in HOST_COMMANDS}
+
+    OvatCommandRegistry._build_commands = fewer
+
+
 def main() -> None:
     root = Path(__file__).resolve().parent.parent
     args = [a for a in sys.argv[1:] if a != "--offline"]
@@ -407,7 +447,10 @@ def main() -> None:
                  f"Start both with scripts/ovat.sh")
     # The workflow says `python`; make that this environment's.
     os.environ["PATH"] = f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}"
-    os.chdir(root)
+    if is_public():
+        keep_visitors_inside()          # stay in the visitor's own folder
+    else:
+        os.chdir(root)
     use_saaras()
     say_where_the_model_runs()
     from ovat.tui import agent_app

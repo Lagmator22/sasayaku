@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import re
 
-MARKS = re.compile(r"</?(?:happy|sad|angry|fear|confused|lust|whisper|shout)>"
+MARKS = re.compile(r"</?(?:tag|happy|sad|angry|fear|confused|lust|whisper|shout)>"
                    r"|\[(?:LAUGH|CRY|SIGH|COUGH)\] ?")
+# What the model sometimes writes instead: never shown and never spoken.
+_NOT_MARKS = re.compile(r"</?tag>|\[/?(?:happy|sad|angry|fear|confused|lust|whisper|shout|tag)\] ?")
 _BAD_SOUND_CLOSE = re.compile(r"\[/(?:LAUGH|CRY|SIGH|COUGH)\]", re.I)
 _BAD_STAGE_DIR = re.compile(
     r"\((?:whispering|laughing|sighing|crying|shouting|smiling|chuckling|giggles|pauses?)\)",
@@ -20,7 +22,7 @@ HOW_TO_ACT = """
 
 Your voice can act and perform with natural emotion and realistic speech delivery:
 - Tags (always in English, never mention or explain them):
-  Emotion tags (place before the sentence, close with </tag> when returning to normal voice):
+  Emotion tags (place before the sentence, close with e.g. </happy> when returning to normal voice):
   <happy>, <sad>, <angry>, <fear>, <confused>, <lust>, <whisper>, <shout>.
   Sound tags (place at natural pauses, NEVER close them): [LAUGH], [SIGH], [CRY], [COUGH].
 - Use at most ONE emotion tag and ONE or TWO sound tags per sentence. Match the
@@ -35,7 +37,7 @@ Your voice can act and perform with natural emotion and realistic speech deliver
   energy, and line breaks for longer pauses.
 - Script & pronunciation rules for crystal-clear speech:
   1. Write every Indian language in its OWN native script (e.g. आपका order confirm हो गया है — never Romanise Hindi, Punjabi, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Gujarati, or Odia).
-  2. Write Indian names and places in native script even in English text (e.g. वाराणसी instead of Varanasi).
+  2. In English text write only names of people and places in India in native script (e.g. वाराणसी instead of Varanasi). Every other name stays in English letters (Mount Everest, Paris).
   3. Write dates, years, and numbers as spoken words (e.g. "twenty twenty-six", "3 November", not "3/11").
   4. Never output Markdown (**bold**, *italic*, headings, backticks), SSML, HTML, stage directions like (whispering), or unsupported tags like [YAWN] or [/LAUGH]."""
 
@@ -204,7 +206,7 @@ def sanitize_for_tts(text: str) -> str:
     """Remove malformed/unsupported stage directions, closed sound tags, and
     Markdown, and calibrate years/dates/numbers into natural spoken words while
     preserving the 12 official expression tags verbatim."""
-    text = _BAD_SOUND_CLOSE.sub("", text)
+    text = _NOT_MARKS.sub("", _BAD_SOUND_CLOSE.sub("", text))
     text = _BAD_STAGE_DIR.sub("", text)
     # Split on valid MARKS so tags like <happy> and [LAUGH] stay 100% untouched
     out: list[str] = []
@@ -277,7 +279,7 @@ def split_marked_pieces(text: str, limit: int = 500) -> list[str]:
 
 
 def clean(text: str) -> str:
-    return MARKS.sub("", text)
+    return _NOT_MARKS.sub("", MARKS.sub("", text))
 
 
 def _key(text: str) -> str:
@@ -363,8 +365,13 @@ class Script:
     def __init__(self, most: int = 20):
         self._most = most
         self._marked: dict[str, str] = {}
+        self._now = ""              # the reply still being written
+
+    def writing(self, marked: str) -> None:
+        self._now = marked if MARKS.search(marked) else ""
 
     def remember(self, marked: str) -> None:
+        self._now = ""
         if MARKS.search(marked):
             self._marked[_key(marked)] = marked
             while len(self._marked) > self._most:
@@ -375,7 +382,9 @@ class Script:
         if key in self._marked:
             return self._marked[key]
         # Support sentence-chunked streaming: locate this chunk inside recent replies
-        for marked in reversed(tuple(self._marked.values())):
+        for marked in (self._now, *reversed(tuple(self._marked.values()))):
+            if not marked:
+                continue
             sliced = _extract_marked_slice(marked, key)
             if sliced is not None:
                 return sliced

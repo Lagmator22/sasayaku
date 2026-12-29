@@ -39,3 +39,6 @@ __pycache__/
 .playwright-mcp/
 work/
 .venv-*/
+
+# what was done on this machine
+enterprise_audit.jsonl

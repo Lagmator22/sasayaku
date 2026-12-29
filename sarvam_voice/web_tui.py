@@ -60,6 +60,8 @@ from sarvam_voice.prism import PrismClient
 from sarvam_voice.speech import SarvamSpeech, early_voice
 from sarvam_voice.swarm_voice import ReminderWatcher, VoiceEventBus
 from sarvam_voice.translate import Translator
+from sarvam_voice.workspaces import (COOKIE, TOKEN, Shared, TooManyVisitors,
+                                     Workspace, Workspaces, start_workspace)
 
 STATIC_DIR = Path(__file__).parent / "static"
 VENDOR_DIR = STATIC_DIR / "vendor"
@@ -70,7 +72,8 @@ CLASSIC_PAGE = STATIC_DIR / "index.html"
 DEFAULT_PORT = 8792
 DEFAULT_INTERNAL_VOICE_PORT = 8793
 DEFAULT_DAILY_CAP = 0.0         # 0 = no extra daily demo limit (global ledger cap still applies)
-MAX_SESSIONS = 4
+MAX_SESSIONS = 10
+MAX_JOBS = 256
 IDLE_TIMEOUT_S = 1800
 MAX_AUDIO_BYTES = 2_000_000
 MAX_UPLOAD_BYTES = 250_000_000  # Supports 1,000-5,000+ page medical textbooks & PDFs
@@ -99,7 +102,8 @@ def _is_public_sandbox() -> bool:
 
 
 def _build_runtime_workflow(base_workflow: Path, voice_server: str,
-                            dest_dir: Path, custom_instructions: str = "") -> Path:
+                            dest_dir: Path, custom_instructions: str = "",
+                            env: dict[str, str] | None = None) -> Path:
     """Create a session-local workflow YAML pointing ovms_url and every
     mcp_stdio tool's SARVAM_VOICE_SERVER env var at voice_server.
     When PUBLIC_SANDBOX=1, removes host desktop control tools and adds sandbox boundaries."""
@@ -116,6 +120,8 @@ def _build_runtime_workflow(base_workflow: Path, voice_server: str,
                   "CHROME_CDP_URL", "DESKTOP_CONTROL", "PUBLIC_SANDBOX", "SASAYAKU_DATA_DIR")
         if os.environ.get(k)
     }
+    own = env or {}
+    passthrough.update(own)
     if sandbox:
         passthrough["DESKTOP_CONTROL"] = "0"
     filtered_tools = []
@@ -126,6 +132,9 @@ def _build_runtime_workflow(base_workflow: Path, voice_server: str,
             env = dict(tool.get("env") or {})
             env.update(passthrough)
             env["SARVAM_VOICE_SERVER"] = srv
+            # A visitor's terminal does not run in this folder, and the tools
+            # are started with only the variables named here.
+            env["PYTHONPATH"] = str(ROOT)
             tool["env"] = env
         filtered_tools.append(tool)
     cfg["tools"] = filtered_tools
@@ -152,8 +161,10 @@ class PtySession:
 
     def __init__(self, sid: str, voice_server: str, bridge_base_url: str,
                  base_workflow: Path, custom_instructions: str = "",
-                 cols: int = 100, rows: int = 32):
+                 cols: int = 100, rows: int = 32,
+                 workspace: Workspace | None = None):
         self.sid = sid
+        self.workspace = workspace
         self.token = secrets.token_urlsafe(18)
         self.voice_server = voice_server.rstrip("/")
         self.bridge_base_url = bridge_base_url.rstrip("/")
@@ -292,9 +303,14 @@ class PtySession:
         wf = _build_runtime_workflow(
             self.base_workflow, self.voice_server, self.tempdir,
             self.custom_instructions,
+            env=self.workspace.env if self.workspace else None,
         )
         sandbox = _is_public_sandbox()
-        if sandbox:
+        if self.workspace is not None:
+            # Kept between visits, so /resume lists this person's own chats.
+            work_cwd = self.workspace.folder / "terminal"
+            work_cwd.mkdir(exist_ok=True)
+        elif sandbox:
             work_cwd = self.tempdir / "workspace"
             work_cwd.mkdir(exist_ok=True)
         else:
@@ -320,6 +336,8 @@ class PtySession:
             "OVAT_WEB_AUDIO_TOKEN": self.token,
             "PATH": f"{Path(sys.executable).parent}{os.pathsep}{env.get('PATH', '')}",
         })
+        if self.workspace is not None:
+            env.update(self.workspace.env)
         if sandbox:
             env["DESKTOP_CONTROL"] = "0"
             env["PUBLIC_SANDBOX"] = "1"
@@ -468,17 +486,25 @@ class SessionManager:
         self._sessions: dict[str, PtySession] = {}
 
     def create(self, custom_instructions: str = "", cols: int = 100,
-               rows: int = 32) -> PtySession:
+               rows: int = 32, workspace: Workspace | None = None) -> PtySession:
         self.prune_idle()
+        if workspace is not None:       # one terminal for each person
+            for sid in [k for k, v in self._sessions.items() if v.workspace is workspace]:
+                self.remove(sid)
         while len(self._sessions) >= self.max_sessions:
-            oldest_id = min(self._sessions, key=lambda k: self._sessions[k].last_active)
+            # Leave the terminals people are looking at for last.
+            oldest_id = min(self._sessions, key=lambda k: (
+                self._sessions[k].ws is not None, self._sessions[k].last_active))
             self.remove(oldest_id)
         sid = secrets.token_hex(12)
         sess = PtySession(
-            sid, self.voice_server, self.bridge_base_url,
+            sid, workspace.url if workspace else self.voice_server,
+            self.bridge_base_url,
             self.base_workflow, custom_instructions=custom_instructions,
-            cols=cols, rows=rows,
+            cols=cols, rows=rows, workspace=workspace,
         )
+        if workspace is not None:
+            workspace.busy += 1
         self._sessions[sid] = sess
         return sess
 
@@ -488,6 +514,9 @@ class SessionManager:
     def remove(self, sid: str) -> None:
         sess = self._sessions.pop(sid, None)
         if sess is not None:
+            if sess.workspace is not None:
+                sess.workspace.busy -= 1
+                sess.workspace.touch()
             sess.close()
 
     def prune_idle(self) -> None:
@@ -502,7 +531,8 @@ class SessionManager:
             self.remove(sid)
 
 
-def _start_embedded_voice_server(port: int, forced_offline: bool = False) -> tuple[ThreadingHTTPServer, Ledger, ModeState, ReminderWatcher]:
+def _start_embedded_voice_server(port: int, forced_offline: bool = False,
+                                 remind: bool = True) -> tuple[ThreadingHTTPServer, Ledger, ModeState, ReminderWatcher]:
     """Start the internal sarvam_voice.server on 127.0.0.1:<port>."""
     from sarvam_voice.agent import VoiceAgent
     from sarvam_voice.gateway import Gateway
@@ -549,7 +579,8 @@ def _start_embedded_voice_server(port: int, forced_offline: bool = False) -> tup
     bus = VoiceEventBus(speech)
     swarm = server_mod._build_swarm(voice, books, bus)
     watcher = ReminderWatcher(voice.store, bus, interval_s=5.0)
-    watcher.start()
+    if remind:
+        watcher.start()
 
     handler = server_mod.make_handler(
         voice, gate, mode=mode,
@@ -561,12 +592,17 @@ def _start_embedded_voice_server(port: int, forced_offline: bool = False) -> tup
     return httpd, ledger, mode, watcher
 
 
+class NoWorkspace(Exception):
+    """The request has no visitor cookie."""
+
+
 def create_app(voice_server: str, bridge_base_url: str,
                base_workflow: Path, ledger: Ledger,
                daily_cap_inr: float = DEFAULT_DAILY_CAP,
                visitor_turns: int = 0,
                trust_proxy: bool = False,
-               local_available: bool = False) -> tuple[Starlette, SessionManager]:
+               local_available: bool = False,
+               workspaces: Workspaces | None = None) -> tuple[Starlette, SessionManager]:
     sessions = SessionManager(voice_server, bridge_base_url, base_workflow)
     http_client = httpx.AsyncClient(
         base_url=voice_server.rstrip("/"),
@@ -584,6 +620,54 @@ def create_app(voice_server: str, bridge_base_url: str,
     event_ring: list[tuple[int, dict]] = []
     event_seq = 0
     sse_pump_task: asyncio.Task | None = None
+
+    def _set_cookie(req: Request, resp: Response, token: str) -> None:
+        host = (req.headers.get("Host") or "").split(":")[0]
+        secure = (req.headers.get("X-Forwarded-Proto", req.url.scheme) == "https"
+                  or host not in ("localhost", "127.0.0.1", "testserver"))
+        # A Hugging Face Space is shown inside another site's page.
+        framed = os.environ.get("HF_SPACE") == "1"
+        resp.set_cookie(COOKIE, token, max_age=180 * 86400, httponly=True, path="/",
+                        secure=secure or framed, samesite="none" if framed else "lax")
+
+    def _page(req: Request, path: Path) -> Response:
+        resp = _sec_headers(FileResponse(path, media_type="text/html; charset=utf-8"))
+        if workspaces is not None and not TOKEN.fullmatch(req.cookies.get(COOKIE, "")):
+            _set_cookie(req, resp, workspaces.new_token())
+        return resp
+
+    async def _workspace(req: Request | WebSocket) -> Workspace | None:
+        """The visitor's own workspace. None when there is only one for all."""
+        if workspaces is None:
+            return None
+        token = req.cookies.get(COOKIE, "")
+        if not TOKEN.fullmatch(token):
+            raise NoWorkspace
+        return await asyncio.to_thread(workspaces.of, token)
+
+    async def _no_workspace(req: Request, exc: Exception) -> Response:
+        """A page from before the last update, or a browser without cookies."""
+        if isinstance(exc, TooManyVisitors):
+            return JSONResponse({"message": str(exc)}, status_code=503)
+        resp = JSONResponse({"message": "Please reload the page to continue."},
+                            status_code=401)
+        if workspaces is not None:
+            _set_cookie(req, resp, workspaces.new_token())
+        return resp
+
+    def _new_job(owner: Workspace | None, path: str) -> tuple[str, dict]:
+        now_t = time.monotonic()
+        for old_id in [k for k, j in async_jobs.items() if j["done"] and now_t - j["at"] > 300]:
+            del async_jobs[old_id]
+        while len(async_jobs) >= MAX_JOBS:
+            _, old = async_jobs.popitem(last=False)
+            if old["task"] and not old["task"].done():
+                old["task"].cancel()
+        jid = secrets.token_urlsafe(12)
+        job = {"at": now_t, "events": [], "done": False, "notify": asyncio.Event(),
+               "task": None, "owner": owner, "path": path}
+        async_jobs[jid] = job
+        return jid, job
 
     async def _pump_voice_events():
         nonlocal event_seq
@@ -618,6 +702,14 @@ def create_app(voice_server: str, bridge_base_url: str,
             after = int(req.query_params.get("after", "-1"))
         except ValueError:
             after = -1
+        if ws := await _workspace(req):
+            ws.polled = time.monotonic()
+            if after < 0:
+                return _sec_headers(JSONResponse({"events": [], "seq": ws.bus.pos}))
+            batch = ws.bus.after(after)
+            seq = max([e["pos"] for e in batch], default=min(after, ws.bus.pos))
+            return _sec_headers(JSONResponse(
+                {"events": [_compact_event_dict(e) for e in batch], "seq": seq}))
         if after < 0:
             return _sec_headers(JSONResponse({"events": [], "seq": event_seq}))
         batch = [ev for seq_id, ev in event_ring if seq_id > after]
@@ -631,7 +723,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         if not raw:
             return None
         now_t = time.monotonic()
-        while audio_clips and (len(audio_clips) >= 64 or (now_t - next(iter(audio_clips.values()))[0]) > 300.0):
+        while audio_clips and (len(audio_clips) >= 300 or (now_t - next(iter(audio_clips.values()))[0]) > 300.0):
             audio_clips.popitem(last=False)
         cid = secrets.token_urlsafe(12)
         audio_clips[cid] = (now_t, raw)
@@ -699,6 +791,14 @@ def create_app(voice_server: str, bridge_base_url: str,
                 t.cancel()
             job["done"] = True
             job["notify"].set()
+            if job["path"] == "/api/turn":
+                # Closing the connection is noticed only when the agent next
+                # says something; this stops the model now.
+                base = job["owner"].url if job["owner"] else ""
+                try:
+                    await http_client.post(base + "/api/turn/cancel", json={"turn": jid}, timeout=5)
+                except httpx.HTTPError:
+                    pass
         return _sec_headers(JSONResponse({"ok": True}))
 
     def _visitor_id(req: Request) -> str:
@@ -753,14 +853,13 @@ def create_app(voice_server: str, bridge_base_url: str,
         return resp
 
     async def index_page(req: Request) -> Response:
-        page = APP_PAGE if APP_PAGE.is_file() else TERMINAL_PAGE
-        return _sec_headers(FileResponse(page, media_type="text/html; charset=utf-8"))
+        return _page(req, APP_PAGE if APP_PAGE.is_file() else TERMINAL_PAGE)
 
     async def terminal_page(req: Request) -> Response:
-        return _sec_headers(FileResponse(TERMINAL_PAGE, media_type="text/html; charset=utf-8"))
+        return _page(req, TERMINAL_PAGE)
 
     async def classic_page(req: Request) -> Response:
-        return _sec_headers(FileResponse(CLASSIC_PAGE, media_type="text/html; charset=utf-8"))
+        return _page(req, CLASSIC_PAGE)
 
     async def duplex_asset(req: Request) -> Response:
         return FileResponse(STATIC_DIR / "duplex.js", media_type="application/javascript; charset=utf-8")
@@ -791,16 +890,35 @@ def create_app(voice_server: str, bridge_base_url: str,
         return FileResponse(VENDOR_DIR / name, media_type=ctype)
 
     async def ws_terminal(ws: WebSocket) -> None:
+        # Browsers let any site open a WebSocket here, with this site's cookies.
+        origin = ws.headers.get("Origin")
+        ours = {ws.headers.get("Host"),
+                ws.headers.get("X-Forwarded-Host", "").split(",")[0].strip()}
+        if origin and urlparse(origin).netloc not in ours:
+            return await ws.close(code=4403)
         await ws.accept()
-        cols = int(ws.query_params.get("cols", 100))
-        rows = int(ws.query_params.get("rows", 32))
+        try:
+            own = await _workspace(ws)
+        except (NoWorkspace, TooManyVisitors) as exc:
+            await ws.send_json({"type": "out", "data":
+                                (str(exc) or "Please reload the page to continue.") + "\r\n"})
+            return await ws.close(code=4401)
+
+        def number(name: str, usual: int) -> int:
+            try:
+                return max(10, min(400, int(ws.query_params.get(name, usual))))
+            except ValueError:
+                return usual
+
+        cols, rows = number("cols", 100), number("rows", 32)
         custom = ws.query_params.get("custom", "")[:4000]
         req_sid = ws.query_params.get("sid", "").strip()
         loop = asyncio.get_running_loop()
 
         reattached = False
         sess = sessions.get(req_sid) if req_sid else None
-        if sess is not None and not sess._closed and not sess.exited:
+        if (sess is not None and not sess._closed and not sess.exited
+                and sess.workspace is own):
             reattached = True
             if sess._detach_timer is not None:
                 sess._detach_timer.cancel()
@@ -808,7 +926,8 @@ def create_app(voice_server: str, bridge_base_url: str,
             sess.ws = ws
             sess.last_active = time.monotonic()
         else:
-            sess = sessions.create(custom_instructions=custom, cols=cols, rows=rows)
+            sess = sessions.create(custom_instructions=custom, cols=cols, rows=rows,
+                                   workspace=own)
             sess.ws = ws
             sess.start_reader(loop, on_exit=lambda sid: sessions.remove(sid))
 
@@ -907,11 +1026,15 @@ def create_app(voice_server: str, bridge_base_url: str,
         return JSONResponse({"ok": True})
 
     # --- Browser Voice & Upload Endpoints for the OVAT Terminal ---
+    def _terminal(req: Request, own: Workspace | None) -> PtySession | None:
+        sess = sessions.get(req.headers.get("X-Session-Id", "").strip())
+        return sess if sess is not None and sess.workspace is own else None
+
     async def api_tui_listen(req: Request) -> Response:
         if not _same_origin(req):
             return JSONResponse({"message": "Not allowed"}, status_code=403)
-        sid = req.headers.get("X-Session-Id", "").strip()
-        sess = sessions.get(sid)
+        own = await _workspace(req)
+        sess = _terminal(req, own)
         if sess is None:
             return JSONResponse({"message": "Terminal session not connected."}, status_code=400)
         err = _check_daily_cap(0.5, req=req)
@@ -921,7 +1044,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         if not 0 < len(wav) <= MAX_AUDIO_BYTES:
             return JSONResponse({"message": "Recording too long or empty."}, status_code=413)
         try:
-            r = await http_client.post("/api/listen", content=wav)
+            r = await http_client.post((own.url if own else "") + "/api/listen", content=wav)
         except httpx.HTTPError:
             return JSONResponse({"message": "Voice server unreachable."}, status_code=503)
         if r.status_code != 200:
@@ -960,8 +1083,8 @@ def create_app(voice_server: str, bridge_base_url: str,
     async def api_tui_upload(req: Request) -> Response:
         if not _same_origin(req):
             return JSONResponse({"message": "Not allowed"}, status_code=403)
-        sid = req.headers.get("X-Session-Id", "").strip()
-        sess = sessions.get(sid) if sid else None
+        own = await _workspace(req)
+        sess = _terminal(req, own)
         data = await req.body()
         if not 0 < len(data) <= MAX_UPLOAD_BYTES:
             return JSONResponse({"message": "File must be under 250 MB."}, status_code=413)
@@ -973,7 +1096,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         # Works even if mobile backgrounded the WebSocket while picking a file!
         try:
             r = await http_client.post(
-                "/api/upload",
+                (own.url if own else "") + "/api/upload",
                 content=data,
                 headers={"X-Upload-Filename": filename, "Content-Type": mime},
             )
@@ -1000,8 +1123,8 @@ def create_app(voice_server: str, bridge_base_url: str,
     async def api_tui_inject(req: Request) -> Response:
         if not _same_origin(req):
             return JSONResponse({"message": "Not allowed"}, status_code=403)
-        sid = req.headers.get("X-Session-Id", "").strip()
-        sess = sessions.get(sid)
+        own = await _workspace(req)
+        sess = _terminal(req, own)
         if sess is None:
             return JSONResponse({"message": "Terminal session not connected."}, status_code=400)
         body = await req.json()
@@ -1028,14 +1151,17 @@ def create_app(voice_server: str, bridge_base_url: str,
     async def api_tui_upload_clear(req: Request) -> Response:
         if not _same_origin(req):
             return JSONResponse({"message": "Not allowed"}, status_code=403)
-        sess = sessions.get(req.headers.get("X-Session-Id", "").strip())
+        sess = _terminal(req, await _workspace(req))
         if sess:
             sess.pending_images.clear()
         return JSONResponse({"ok": True})
 
     async def api_status(req: Request) -> Response:
         try:
-            r = await http_client.get("/api/status")
+            token = req.cookies.get(COOKIE, "")
+            own = (await _workspace(req) if TOKEN.fullmatch(token)
+                   and req.headers.get("X-Voice-Agent") == "1" else None)
+            r = await http_client.get((own.url if own else "") + "/api/status")
             data = r.json()
         except Exception:
             data = {"model": "sarvam-105b", "mode": "online"}
@@ -1047,20 +1173,36 @@ def create_app(voice_server: str, bridge_base_url: str,
 
     async def api_events(req: Request) -> Response:
         """Proxy SSE stream from internal voice server so proactive reminders speak live."""
+        own = await _workspace(req)
+        base = own.url if own else voice_server.rstrip("/")
+
         async def _gen():
             try:
                 async with httpx.AsyncClient(timeout=None) as stream_client:
                     async with stream_client.stream(
-                        "GET", f"{voice_server.rstrip('/')}/api/events",
+                        "GET", f"{base}/api/events",
                         headers={"X-Voice-Agent": "1"},
                     ) as resp:
                         async for chunk in resp.aiter_bytes():
+                            if own:
+                                own.polled = time.monotonic()
                             yield chunk
             except Exception:
                 return
         return StreamingResponse(_gen(), media_type="text/event-stream", headers={
             "Cache-Control": "no-store",
         })
+
+    async def _ask(own: Workspace | None, method: str, url: str, body: bytes,
+                   headers: dict) -> httpx.Response:
+        if own is None:
+            return await http_client.request(method, url, content=body, headers=headers)
+        own.busy += 1                   # not closed while it works
+        try:
+            return await http_client.request(method, url, content=body, headers=headers)
+        finally:
+            own.busy -= 1
+            own.touch()
 
     async def api_proxy(req: Request) -> Response:
         """Proxy safe endpoints for Scan Bill and the backup /classic UI."""
@@ -1078,6 +1220,8 @@ def create_app(voice_server: str, bridge_base_url: str,
                   "X-Thinking-Mode", "X-Language"):
             if h in req.headers:
                 fwd_headers[h] = req.headers[h]
+        own = await _workspace(req)
+        base = own.url if own else voice_server.rstrip("/")
         body = await req.body()
         qs = f"?{req.url.query}" if req.url.query else ""
 
@@ -1085,19 +1229,11 @@ def create_app(voice_server: str, bridge_base_url: str,
         # (/api/vault/chat, /api/tasks/ai, /api/bill, /api/translate, /api/vision):
         # returns {job_id} in <15ms so Serveo NEVER 502-kills calls taking >5s!
         if req.headers.get("X-Async-Job") == "1":
-            now_t = time.monotonic()
-            while async_jobs and (len(async_jobs) >= 32 or (now_t - next(iter(async_jobs.values()))["at"]) > 300.0):
-                _, old = async_jobs.popitem(last=False)
-                ot = old.get("task")
-                if ot and not ot.done():
-                    ot.cancel()
-            jid = secrets.token_urlsafe(12)
-            job = {"at": now_t, "events": [], "done": False, "notify": asyncio.Event(), "task": None}
-            async_jobs[jid] = job
+            jid, job = _new_job(own, path)
 
             async def _run_proxy_job():
                 try:
-                    r = await http_client.request(req.method, path + qs, content=body, headers=fwd_headers)
+                    r = await _ask(own, req.method, base + path + qs, body, fwd_headers)
                     try:
                         data = r.json()
                     except Exception:
@@ -1114,7 +1250,7 @@ def create_app(voice_server: str, bridge_base_url: str,
             job["task"] = asyncio.create_task(_run_proxy_job())
             return _sec_headers(JSONResponse({"job_id": jid}))
 
-        r = await http_client.request(req.method, path + qs, content=body, headers=fwd_headers)
+        r = await _ask(own, req.method, base + path + qs, body, fwd_headers)
         resp_headers = {}
         if "content-disposition" in r.headers:
             resp_headers["Content-Disposition"] = r.headers["content-disposition"]
@@ -1140,6 +1276,8 @@ def create_app(voice_server: str, bridge_base_url: str,
         for h in ("Content-Type", "X-Custom-Instructions-B64", "X-Mute-TTS", "X-Language", "X-Skydive-Target", "X-Thinking-Mode"):
             if h in req.headers:
                 fwd_headers[h] = req.headers[h]
+        own = await _workspace(req)
+        base = own.url if own else voice_server.rstrip("/")
         body = await req.body()
         qs = f"?{req.url.query}" if req.url.query else ""
 
@@ -1148,21 +1286,17 @@ def create_app(voice_server: str, bridge_base_url: str,
         # so the browser polls tiny fixed-length JSON batches via `/api/jobs/<jid>?after=N`
         # — 100% immune to Serveo/proxy chunked-stream drops and timeouts!
         if req.headers.get("X-Async-Job") == "1":
-            now_t = time.monotonic()
-            while async_jobs and (len(async_jobs) >= 32 or (now_t - next(iter(async_jobs.values()))["at"]) > 300.0):
-                _, old = async_jobs.popitem(last=False)
-                ot = old.get("task")
-                if ot and not ot.done():
-                    ot.cancel()
-            jid = secrets.token_urlsafe(12)
-            job = {"at": now_t, "events": [], "done": False, "notify": asyncio.Event(), "task": None}
-            async_jobs[jid] = job
+            jid, job = _new_job(own, path)
+
+            fwd_headers["X-Turn-Id"] = jid
 
             async def _run_job():
+                if own:
+                    own.busy += 1
                 try:
                     async with httpx.AsyncClient(timeout=None) as sc:
                         async with sc.stream(
-                            req.method, f"{voice_server.rstrip('/')}{path}{qs}",
+                            req.method, f"{base}{path}{qs}",
                             content=body, headers=fwd_headers,
                         ) as resp:
                             if resp.status_code >= 400:
@@ -1190,6 +1324,9 @@ def create_app(voice_server: str, bridge_base_url: str,
                 except Exception as exc:
                     job["events"].append({"type": "error", "message": str(exc)})
                 finally:
+                    if own:
+                        own.busy -= 1
+                        own.touch()
                     job["done"] = True
                     job["notify"].set()
 
@@ -1215,7 +1352,7 @@ def create_app(voice_server: str, bridge_base_url: str,
                 try:
                     async with httpx.AsyncClient(timeout=None) as sc:
                         async with sc.stream(
-                            req.method, f"{voice_server.rstrip('/')}{path}{qs}",
+                            req.method, f"{base}{path}{qs}",
                             content=body, headers=fwd_headers,
                         ) as resp:
                             async for line in resp.aiter_lines():
@@ -1330,6 +1467,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/api/remind/{rid:int}", api_proxy, methods=["POST"]),
         Route("/api/turn", api_stream_proxy, methods=["POST"]),
         Route("/api/reset", api_proxy, methods=["POST"]),
+        Route("/api/context", api_proxy, methods=["POST"]),
         Route("/api/upload", api_proxy, methods=["POST"]),
         Route("/api/upload/clear", api_proxy, methods=["POST"]),
     ]
@@ -1337,7 +1475,8 @@ def create_app(voice_server: str, bridge_base_url: str,
     @asynccontextmanager
     async def _lifespan(_app):
         nonlocal sse_pump_task
-        sse_pump_task = asyncio.create_task(_pump_voice_events())
+        if workspaces is None:
+            sse_pump_task = asyncio.create_task(_pump_voice_events())
         try:
             yield
         finally:
@@ -1346,7 +1485,8 @@ def create_app(voice_server: str, bridge_base_url: str,
             sessions.close_all()
             await http_client.aclose()
 
-    app = Starlette(routes=routes, lifespan=_lifespan)
+    app = Starlette(routes=routes, lifespan=_lifespan, exception_handlers={
+        NoWorkspace: _no_workspace, TooManyVisitors: _no_workspace})
     return app, sessions
 
 
@@ -1374,6 +1514,7 @@ def main() -> None:
 
     embedded_httpd = None
     watcher = None
+    workspaces = None
     if external_server:
         voice_server = external_server
         ledger_path = os.environ.get("SARVAM_LEDGER_PATH", "").strip()
@@ -1383,9 +1524,18 @@ def main() -> None:
         voice_port = int(os.environ.get("WEB_TUI_VOICE_PORT", DEFAULT_INTERNAL_VOICE_PORT))
         embedded_httpd, ledger, _, watcher = _start_embedded_voice_server(
             voice_port, forced_offline=is_offline_forced(sys.argv[1:]),
+            remind=not _is_public_sandbox(),
         )
         voice_server = f"http://127.0.0.1:{voice_port}"
         local_available = (ROOT / "models" / "sarvam-30b-int4-ov").is_dir()
+
+        if _is_public_sandbox():        # strangers: a workspace for each
+            key, shared = os.environ["SARVAM_API_KEY"].strip(), Shared()
+            workspaces = Workspaces(
+                Path(data_dir or ROOT / "work" / "public-data") / "workspaces",
+                lambda wid, folder: start_workspace(
+                    wid, folder, key, ledger, shared, base_workflow,
+                    _build_runtime_workflow))
 
     bridge_base = f"http://127.0.0.1:{port}"
     app, sessions = create_app(
@@ -1397,6 +1547,7 @@ def main() -> None:
         visitor_turns=visitor_turns,
         trust_proxy=trust_proxy,
         local_available=local_available,
+        workspaces=workspaces,
     )
     cap_label = f"daily cap Rs {daily_cap:.0f}" if daily_cap > 0 else f"ledger cap Rs {ledger.cap:.0f}"
     print(
@@ -1409,6 +1560,8 @@ def main() -> None:
         uvicorn.run(app, host=host, port=port, log_level="warning")
     finally:
         sessions.close_all()
+        if workspaces is not None:
+            workspaces.close()
         if watcher is not None:
             watcher.stop()
         if embedded_httpd is not None:

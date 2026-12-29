@@ -5,19 +5,21 @@ from concurrent.futures import ThreadPoolExecutor
 import base64
 import os
 import queue
+import re
 import sys
 import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
 
-from ovat.agent.events import TOOL_ENDED, TOOL_STARTED
+from ovat.agent.events import ANSWER_DELTA, TOOL_ENDED, TOOL_STARTED
 from ovat.agent.factory import build_agent, close_agent
 from ovat.config.workflow import load_workflow
 
 from sarvam_voice.ledger import ROOT, Ledger, llm_cost
 from sarvam_voice.local_speech import ModeState, OfflineTTSRequired
-from sarvam_voice.speech import SarvamSpeech, SpeechError, spoken_language
+from sarvam_voice.speech import (SarvamSpeech, SpeechError, speakable,
+                                 spoken_language)
 from sarvam_voice.tasks import TaskStore, now
 
 # Room kept under the cap for one answer: far above what a turn really uses.
@@ -27,8 +29,10 @@ TURN_RESERVE_INR = 0.50
 REMINDER_INTRO = {"hi-IN": "याद दिला रही हूँ: ", "en-IN": "Reminder: "}
 
 CLOCK = "Current time in India: "
-CUSTOM_MARK = "User custom instructions: "
+CUSTOM_MARK = ("ACTIVE ROLE. The user chose it, so stay in it for every reply. "
+               "Where it differs from the general style above, it wins:\n")
 EMO_MARK = "Voice delivery mode: "
+NEUTRAL = EMO_MARK + "NEUTRAL"
 THINK_MARK = "Thinking & retrieval depth: "
 MEMORY_MARK = "Persistent user memory (reference automatically; never claim you lack memory):\n"
 LANG_MARK = "MANDATORY reply language for THIS turn: "
@@ -72,7 +76,7 @@ def with_clock(prompt: str, custom_instructions: str = "",
     emo = (emotion_level or "").strip().lower()
     if emo == "off":
         base += (
-            f"\n\n{EMO_MARK}NEUTRAL. Do NOT emit any emotion or sound tags. "
+            f"\n\n{NEUTRAL}. Do NOT emit any emotion or sound tags. "
             "Speak in clean, poised, natural prose."
         )
     elif emo == "warm":
@@ -85,7 +89,7 @@ def with_clock(prompt: str, custom_instructions: str = "",
         base += (
             f"\n\n{EMO_MARK}EXPRESSIVE. Perform lines vividly using ONLY the 12 "
             "supported English tags — emotions (<happy>, <sad>, <angry>, <fear>, <confused>, "
-            "<lust>, <whisper>, <shout>, closed with </tag> when returning to normal voice) and "
+            "<lust>, <whisper>, <shout>, closed with e.g. </happy> when returning to normal voice) and "
             "unclosed sounds ([LAUGH], [SIGH], [CRY], [COUGH]) at pauses. At most 1 emotion and "
             "1-2 sounds per sentence; match wording to the feeling; use native script for Indic "
             "words/places and spoken words for dates/numbers."
@@ -132,7 +136,6 @@ def with_clock(prompt: str, custom_instructions: str = "",
 def _split_speech_chunks(text: str) -> list[str]:
     """Split a multi-sentence reply into an ultra-short first chunk (lowest TTFA)
     followed by larger ~440-char parallel-prefetched chunks for gapless playback."""
-    import re
     clean_text = text.strip()
     if len(clean_text) <= 95:
         return [clean_text] if clean_text else []
@@ -162,14 +165,128 @@ def _split_speech_chunks(text: str) -> list[str]:
     return chunks
 
 
+# A sentence that is finished: its end mark, then a space or a new line.
+SENTENCE_END = re.compile(r"[.!?।…]+[\"'”’)\]]*\s")
+NOT_AN_END = re.compile(r"(?:\b(?:Mr|Mrs|Ms|Dr|Prof|St|vs|etc|No|Rs|e\.g|i\.e)|\b[A-Z]|(?:^|\s)\d+)\.\s$")
+
+
+def first_sentences(text: str, least: int) -> str:
+    """The finished sentences at the start of `text`, once there are `least`
+    characters of them. "" when there is nothing to say yet."""
+    for end in SENTENCE_END.finditer(text):
+        if end.end() >= least and not NOT_AN_END.search(text[:end.end()]):
+            return text[:end.end()]
+    return ""
+
+
+class SpokenReply:
+    """Says a reply while it is still being written.
+
+    The first finished sentence goes to Bulbul at once and the rest follows in
+    larger parts, made in parallel and handed out in order."""
+
+    def __init__(self, speech, language: str, aloud: bool = True):
+        self._speech, self._language, self._aloud = speech, language, aloud
+        self._pool: ThreadPoolExecutor | None = None
+        self._parts: list = []              # (text, future), in speaking order
+        self._written = ""                  # this model reply so far
+        self._taken = 0                     # how much of it is being said
+        self._count = 0
+        self._local = False
+        self._started = time.monotonic()
+        self.rest = ""                      # what could not be said online
+
+    @property
+    def waiting(self) -> bool:
+        return bool(self._parts)
+
+    def write(self, piece: str) -> None:
+        if not self._aloud:
+            return
+        self._written += piece
+        open_part = self._written[self._taken:]
+        if part := first_sentences(open_part, 12 if not self._taken else 220):
+            self._taken += len(part)
+            self._send(part)
+
+    def next_reply(self) -> None:
+        """A tool runs now, and the model starts a new reply after it."""
+        left = self._written[self._taken:].strip()
+        if left and self._taken:
+            self._send(left)
+        self._written, self._taken = "", 0
+
+    def go_local(self) -> None:
+        self._aloud = False
+        self._local = True
+
+    def finish(self, answer: str) -> None:
+        """The final answer is known: say what of it was not said yet."""
+        if self._local:
+            self.rest = ""
+            raise OfflineTTSRequired(answer, spoken_language(answer, self._language))
+        said = self._written[:self._taken].strip()
+        answer = answer.strip()
+        left = answer[len(said):] if said and answer.startswith(said) else answer
+        for part in _split_speech_chunks(left):
+            if speakable(part):
+                self._send(part)
+
+    def _send(self, text: str) -> None:
+        if self._pool is None:
+            self._pool = ThreadPoolExecutor(max_workers=3)
+        self._parts.append((text, self._pool.submit(self.say, text)))
+
+    def say(self, text: str) -> dict | None:
+        for _ in range(2):
+            try:
+                return self._speech.speak(text, self._language)
+            except OfflineTTSRequired:
+                raise
+            except SpeechError:
+                continue
+        return None
+
+    def ready_now(self, wait: float = 0) -> Iterator[dict]:
+        """The parts that can be played, never out of order."""
+        while self._parts:
+            text, future = self._parts[0]
+            try:
+                spoken = future.result(timeout=wait)
+            except TimeoutError:
+                return
+            except OfflineTTSRequired:
+                self.rest = " ".join(t for t, _ in self._parts)
+                self._parts.clear()
+                raise
+            self._parts.pop(0)
+            if spoken:
+                yield {"type": "audio", "wav": base64.b64encode(spoken["audio"]).decode(),
+                       "language": spoken["language"], "chunk": self._count,
+                       "seconds": round(time.monotonic() - self._started, 2)}
+                self._count += 1
+
+    def close(self) -> None:
+        self._parts.clear()
+        if self._pool is not None:
+            self._pool.shutdown(wait=False, cancel_futures=True)
+            self._pool = None
+
+
+class TurnCancelled(RuntimeError):
+    """The person interrupted, or closed the page."""
+
+
 class VoiceAgent:
     def __init__(self, speech: SarvamSpeech, ledger: Ledger,
                  workflow: Path = ROOT / "workflow.yml",
                  store: TaskStore | None = None,
                  mode: ModeState | None = None,
                  get_local_llm=None,
-                 extra_env: dict[str, str] | None = None):
+                 extra_env: dict[str, str] | None = None,
+                 vault=None):
         self.speech = speech
+        self.vault = vault          # () -> what documents there are, in words
         self.ledger = ledger
         self.mode = mode
         self._get_local_llm = get_local_llm
@@ -188,11 +305,15 @@ class VoiceAgent:
         self.agent = build_agent(self.config)
         self._cloud_llm = self.agent.llm
         self._used: list[str] = []
+        self._was: tuple[str, str] | None = None    # role and language so far
         self._step_q: queue.Queue | None = None
+        self._stopped = threading.Event()
         self.agent.events.subscribe(self._note_tool)
 
     def _note_tool(self, event) -> None:
-        if event.type == TOOL_STARTED and self._step_q is not None:
+        if event.type == ANSWER_DELTA and self._step_q is not None:
+            self._step_q.put({"type": "_said", "text": event.data.get("text") or ""})
+        elif event.type == TOOL_STARTED and self._step_q is not None:
             args = event.data.get("arguments") or {}
             self._step_q.put({
                 "type": "tool_start",
@@ -217,6 +338,40 @@ class VoiceAgent:
         keep = 1 if self.config.agent.system_prompt else 0
         self.agent.session.replace(self.agent.session.snapshot()[:keep])
 
+    def seed(self, messages: list[dict], only_if_empty: bool = False) -> bool:
+        """Continue a saved chat: the page keeps the chats, the agent only the
+        one it is in. False if it was left as it is."""
+        if only_if_empty and any(m.get("role") == "user"
+                                 for m in self.agent.session.snapshot()):
+            return False
+        turns: list[dict] = []
+        for m in messages[-16:]:
+            role, text = m.get("role"), str(m.get("text") or m.get("content") or "").strip()
+            if role not in ("user", "assistant") or not text:
+                continue
+            if turns and turns[-1]["role"] == role:
+                turns[-1]["content"] += "\n" + text[:2000]
+            else:
+                turns.append({"role": role, "content": text[:2000]})
+        while turns and turns[0]["role"] != "user":
+            turns.pop(0)
+        if turns and turns[-1]["role"] == "user":
+            turns.pop()             # nobody answered it
+        self.reset()
+        self._was = ("", "")            # say both again: these replies are old
+        self.agent.session.replace([*self.agent.session.snapshot(), *turns])
+        return True
+
+    def cancel(self) -> None:
+        """End the turn in progress at once. Safe from any thread."""
+        self._stopped.set()
+        self.agent.events.stop.set()
+
+    def ready(self) -> None:
+        """The next turn may run (after `cancel`)."""
+        self._stopped.clear()
+        self.agent.events.stop.clear()
+
     def _use_offline_llm(self) -> bool:
         return bool(self.mode is not None and self.mode.offline
                     and self._get_local_llm is not None)
@@ -240,7 +395,8 @@ class VoiceAgent:
         first["content"] = with_clock(
             first["content"],
             custom_instructions,
-            memory_block=self.store.memory_prompt_block(),
+            memory_block="\n\n".join(filter(None, (
+                self.store.memory_prompt_block(), self.vault() if self.vault else ""))),
             reply_language=reply_language,
             emotion_level=emo,
             explicit_language=explicit_language,
@@ -250,6 +406,17 @@ class VoiceAgent:
         if explicit_language and reply_language and reply_language != "auto":
             lbl = LANG_LABELS.get(reply_language, reply_language)
             llm_input = f"[Mandatory output language: {lbl} ({reply_language})]\n{text}"
+        # The model copies the style of its earlier replies. When the person has
+        # just changed the role or the language, the prompt alone loses to them.
+        role, chat = custom_instructions.strip(), before > 1
+        if chat and self._was is not None:
+            if reply_language != self._was[1] and not explicit_language:
+                llm_input = (f"[Reply in {LANG_LABELS.get(reply_language or '', 'the language of this message')}]"
+                             f"\n{llm_input}")
+            if role != self._was[0]:
+                now_be = ("From now on follow ACTIVE ROLE." if role
+                          else "Drop it and speak in your own usual way again.")
+                llm_input = f"[Your role has changed. {now_be}]\n{llm_input}"
         used_offline = offline
         try:
             answer = self._run_llm(llm_input, offline)
@@ -272,6 +439,10 @@ class VoiceAgent:
                     got = turn.get("completion_tokens") or 0
                     self.ledger.record(f"LLM ({model})", f"{sent} in / {got} out",
                                        llm_cost(model, sent, got))
+        self._was = (role, reply_language or "")
+        if self._stopped.is_set():
+            self.agent.session.truncate(before)
+            raise TurnCancelled("Stopped.")
         if self.agent.last_trace["totals"].get("failed"):
             self.agent.session.truncate(before)
             raise SpeechError(answer.removeprefix("Error: "))
@@ -340,6 +511,8 @@ class VoiceAgent:
             explicit_lang = False
 
         mark = time.monotonic()
+        voice = SpokenReply(self.speech, target_lang,
+                            aloud=speak_reply and stream_steps)
         batch = list(images or [])
         if not batch and image_bytes:
             batch = [(image_bytes, image_mime, "")]
@@ -381,16 +554,34 @@ class VoiceAgent:
             self._step_q = step_q
             worker = threading.Thread(target=_run, daemon=True)
             worker.start()
+            finished = False
             try:
                 while True:
-                    ev = step_q.get()
+                    try:
+                        ev = step_q.get(timeout=0.05 if voice.waiting else None)
+                    except queue.Empty:
+                        ev = {"type": "_tick"}
                     if ev is None:
                         break
-                    yield ev
-                worker.join()
+                    if ev["type"] == "_said":
+                        voice.write(ev["text"])
+                    elif ev["type"] != "_tick":
+                        if ev["type"] == "tool_start":
+                            voice.next_reply()
+                        yield ev
+                    try:
+                        yield from voice.ready_now()
+                    except OfflineTTSRequired:
+                        voice.go_local()    # said by the page, once it is whole
+                finished = True
             finally:
+                if not finished:            # the page went away
+                    self.cancel()
+                    voice.close()
+                worker.join(timeout=30)
                 self._step_q = None
             if "error" in box:
+                voice.close()
                 raise box["error"]
             answer = box["answer"]
         else:
@@ -408,46 +599,25 @@ class VoiceAgent:
 
         if speak_reply:
             mark = time.monotonic()
-            chunks = [c for c in (_split_speech_chunks(answer) if stream_steps else [answer]) if c.strip()]
-            def _synth(piece: str) -> dict | None:
-                try:
-                    return self.speech.speak(piece, target_lang)
-                except OfflineTTSRequired:
-                    raise
-                except SpeechError:
-                    try:
-                        return self.speech.speak(piece, target_lang)
-                    except OfflineTTSRequired:
-                        raise
-                    except SpeechError:
-                        return None
             try:
-                if len(chunks) <= 1:
-                    for idx, piece in enumerate(chunks):
-                        spoken = _synth(piece)
-                        if not spoken:
-                            continue
-                        yield {"type": "audio", "wav": base64.b64encode(spoken["audio"]).decode(),
-                               "language": spoken["language"],
-                               "chunk": idx,
-                               "seconds": round(time.monotonic() - mark, 2)}
+                if stream_steps:
+                    voice.finish(answer)
+                    while voice.waiting:
+                        if self._stopped.is_set():
+                            raise TurnCancelled("Stopped.")
+                        yield from voice.ready_now(wait=0.1)
                 else:
-                    # Prefetch chunks 2+ in parallel while chunk 1 starts playing immediately
-                    # so multi-sentence / multi-paragraph replies play seamlessly with ~0 gap!
-                    with ThreadPoolExecutor(max_workers=min(3, len(chunks))) as pool:
-                        futs = [pool.submit(_synth, p) for p in chunks]
-                        for idx, fut in enumerate(futs):
-                            spoken = fut.result()
-                            if not spoken:
-                                continue
-                            yield {"type": "audio", "wav": base64.b64encode(spoken["audio"]).decode(),
-                                   "language": spoken["language"],
-                                   "chunk": idx,
-                                   "seconds": round(time.monotonic() - mark, 2)}
+                    spoken = voice.say(answer)
+                    if spoken:
+                        yield {"type": "audio", "wav": base64.b64encode(spoken["audio"]).decode(),
+                               "language": spoken["language"], "chunk": 0,
+                               "seconds": round(time.monotonic() - mark, 2)}
             except OfflineTTSRequired as local_tts:
-                yield {"type": "audio_local", "text": answer,
+                yield {"type": "audio_local", "text": voice.rest or answer,
                        "language": local_tts.language,
                        "seconds": round(time.monotonic() - mark, 2)}
+            finally:
+                voice.close()
         mode_name = "offline" if (self.mode and self.mode.offline) else "online"
         yield {"type": "done", "seconds": round(time.monotonic() - started, 2),
                "spent": round(self.ledger.spent(), 2), "cap": self.ledger.cap,

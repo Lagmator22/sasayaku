@@ -687,7 +687,7 @@
 <script src="/static/vendor/xterm.js"></script>
 <script src="/static/vendor/addon-fit.js"></script>
 <script src="/static/vendor/addon-unicode11.js"></script>
-<script src="/static/duplex.js?v=20261228j"></script>
+<script src="/static/duplex.js?v=20261229i"></script>
 <script>
 const $ = id => document.getElementById(id);
 const HEADERS = { "X-Voice-Agent": "1" };
@@ -757,6 +757,9 @@ function unlockAudio() {
   }).catch(() => {});
 }
 function routeToLoudspeaker() {
+  // Android answers through the earpiece while the mic is on. Everywhere else
+  // the system has chosen the right output, headphones included.
+  if (!/Android/i.test(navigator.userAgent)) return;
   if (!navigator.mediaDevices?.enumerateDevices || typeof audioEl.setSinkId !== "function") return;
   navigator.mediaDevices.enumerateDevices().then(devs => {
     const outs = devs.filter(d => d.kind === "audiooutput");
@@ -855,12 +858,45 @@ function drainAudioQueue() {
     }
   });
 }
+// Set when Voice, Skydive or another tab has taken over. OVAT may still be
+// writing an answer then: it is shown, and not spoken on top of the other one.
+let voiceElsewhere = false;
+const voiceTabs = "BroadcastChannel" in window ? new BroadcastChannel("sasayaku-voice") : null;
+const voiceTabId = Math.random().toString(36).slice(2);
+function claimVoice() {
+  voiceElsewhere = false;
+  if (isEmbeddedFrame) {
+    try { window.parent.postMessage({ type: "sasayaku-voice-claim", owner: "terminal" }, location.origin); } catch {}
+  } else voiceTabs?.postMessage({ tab: voiceTabId });
+}
+function yieldVoice() {
+  voiceElsewhere = true;
+  startVoiceOnSession = false;
+  try { duplex.stop(); } catch {}
+  try { stopPlayback(); } catch {}
+}
+if (voiceTabs) voiceTabs.onmessage = ev => {
+  // Inside the app, the page around this one answers for it.
+  if (!isEmbeddedFrame && ev.data?.tab && ev.data.tab !== voiceTabId) yieldVoice();
+};
+async function sayFromApp({ url, wav, text, lang }) {
+  if (wav) return playWavBase64(wav, text);
+  if (!url) return speakLocal(text, lang);
+  try {
+    const bytes = new Uint8Array(await (await fetch(url, { headers: HEADERS })).arrayBuffer());
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
+    playWavBase64(btoa(bin), text);
+  } catch {}
+}
 function playWavBase64(b64, spokenText = "") {
+  if (voiceElsewhere) return;
   if (spokenText) showCaption("Sasayaku", spokenText);
   audioQueue.push(b64);
   drainAudioQueue();
 }
 function speakLocal(text, lang) {
+  if (voiceElsewhere) return;
   stopPlayback();
   if (!("speechSynthesis" in window) || !text) return;
   showCaption("Sasayaku", text);
@@ -890,6 +926,7 @@ function showBanner(content, { persist = false } = {}) {
 let attachedImage = null;
 async function askOvatToDescribe(promptText) {
   if (!sessionId) return;
+  claimVoice();
   setStatus("Describing…", "go");
   await fetch("/api/tui/inject", {
     method: "POST",
@@ -1112,7 +1149,11 @@ function connectTerminal({ autoStartVoice = false, reattachSid = null } = {}) {
     if (!tuiExited && !manualClose) scheduleReconnect();
   };
 }
-term.onData(data => sendWs({ type: "in", data }));
+term.onData(data => {
+  // A question typed here is answered here, aloud.
+  if (data === "\r" && voiceElsewhere) claimVoice();
+  sendWs({ type: "in", data });
+});
 
 // Instant mobile resume when returning from My Files / WhatsApp / screen lock
 document.addEventListener("visibilitychange", () => {
@@ -1202,8 +1243,9 @@ window.addEventListener("message", (ev) => {
       try { if (isEmbeddedFrame) window.parent.postMessage({ type: "sasayaku-term-ready" }, location.origin); } catch {}
     }, 120);
   } else if (ev.data.type === "sasayaku-voice-stop") {
-    try { if (duplex.isActive()) duplex.stop(); } catch {}
-    try { stopPlayback(); } catch {}
+    yieldVoice();
+  } else if (ev.data.type === "sasayaku-say") {
+    sayFromApp(ev.data);
   }
 });
 window.addEventListener("resize", syncViewport);
@@ -1653,13 +1695,13 @@ const duplex = window.createDuplexEngine({
 function toggleVoice() {
   unlockAudio();
   if (tuiExited || !sessionId) {
-    try { if (isEmbeddedFrame) window.parent.postMessage({ type: "sasayaku-voice-claim", owner: "terminal" }, location.origin); } catch {}
+    claimVoice();
     connectTerminal({ autoStartVoice: true });
     toast("Starting OVAT & listening");
     return;
   }
   if (!duplex.isActive()) {
-    try { if (isEmbeddedFrame) window.parent.postMessage({ type: "sasayaku-voice-claim", owner: "terminal" }, location.origin); } catch {}
+    claimVoice();
     duplex.start();
   } else {
     if (duplex.isSpeaking()) duplex.flush();
@@ -1858,8 +1900,7 @@ if (!isEmbeddedFrame) {
       for (const ev of (d.events || [])) {
         if (ev.type === "reminder_due") {
           showCaption("Reminder", ev.text);
-          if (ev.wav) playWavBase64(ev.wav, ev.text);
-          else if (ev.speak_local) speakLocal(ev.text, ev.language);
+          sayFromApp({ url: ev.audio_url, wav: ev.wav, text: ev.text, lang: ev.language });
         }
       }
     } catch {}

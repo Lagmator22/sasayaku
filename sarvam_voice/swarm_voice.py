@@ -66,6 +66,7 @@ class VoiceEventBus:
         self._max_history = max_history
         self._lock = threading.Lock()
         self._seq = 0
+        self._pos = 0               # of the newest event a page can read
         self._history: list[dict] = []
         self._subs: list[queue.Queue] = []
 
@@ -112,6 +113,10 @@ class VoiceEventBus:
             event["language"] = language
         event = self._attach_audio(event, speak=speak)
         with self._lock:
+            # Counted here, not above: the sound of an earlier event can take
+            # longer, and a page that asks for "after 6" would never get 5.
+            self._pos += 1
+            event["pos"] = self._pos
             self._history.append(event)
             if len(self._history) > self._max_history:
                 self._history = self._history[-self._max_history:]
@@ -122,6 +127,18 @@ class VoiceEventBus:
             except queue.Full:
                 pass
         return event
+
+    @property
+    def pos(self) -> int:
+        with self._lock:
+            return self._pos
+
+    def after(self, pos: int) -> list[dict]:
+        """Events a page has not read. A page that is ahead of us read them
+        from a server that has restarted since: it gets them all."""
+        with self._lock:
+            start = 0 if pos > self._pos else pos
+            return [e for e in self._history if e["pos"] > start]
 
     def recent(self, limit: int = 20) -> list[dict]:
         with self._lock:
@@ -263,8 +280,11 @@ class SubagentSwarm:
 class ReminderWatcher:
     """Polls `TaskStore.due()` and proactively speaks due reminders over `VoiceEventBus`."""
 
-    def __init__(self, store, bus: VoiceEventBus, interval_s: float = 5.0):
+    def __init__(self, store, bus: VoiceEventBus, interval_s: float = 5.0,
+                 someone_there: Callable[[], bool] | None = None):
         self.store = store
+        # A reminder said to an empty room is lost: it waits for the person.
+        self.someone_there = someone_there or (lambda: True)
         self.bus = bus
         self.interval_s = interval_s
         self._stop = threading.Event()
@@ -281,6 +301,8 @@ class ReminderWatcher:
 
     def check_once(self) -> list[dict]:
         fired = []
+        if not self.someone_there():
+            return fired
         for due in self.store.due():
             taken = self.store.take(due["id"])
             if taken is None:

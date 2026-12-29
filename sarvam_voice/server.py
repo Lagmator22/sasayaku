@@ -31,6 +31,7 @@ from sarvam_voice.export_doc import export_document, safe_slug
 from sarvam_voice.ledger import ROOT, BudgetExceeded, Ledger
 from sarvam_voice.local_speech import (ModeState, OfflineAwareSpeech,
                                        OfflineTTSRequired, is_offline_forced)
+from sarvam_voice.agent import TurnCancelled
 from sarvam_voice.prism import PrismClient, PrismError
 from sarvam_voice.speech import SarvamSpeech, SpeechError, early_voice
 from sarvam_voice.swarm_voice import (ReminderWatcher, SubagentSwarm,
@@ -44,6 +45,43 @@ PAGE = Path(__file__).parent / "static" / "index.html"
 LOCAL_HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
 
 
+# There is one desktop and one phone behind this server, however many people use
+# it. Whoever drives keeps it until a moment after their last action.
+SKYDIVE_LOCK = threading.Lock()
+_LEASE_S = 45.0
+
+
+class Lease:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._who: object = None
+        self._until = 0.0
+
+    def take(self, who: object, seconds: float = _LEASE_S) -> bool:
+        with self._lock:
+            now = time.monotonic()
+            if self._who is not who and now < self._until:
+                return False
+            self._who, self._until = who, now + seconds
+            return True
+
+    def held_by_other(self, who: object) -> int:
+        """Seconds until it is free, 0 if this person may use it."""
+        with self._lock:
+            left = self._until - time.monotonic()
+            return 0 if self._who is who or left <= 0 else int(left) + 1
+
+    def drop(self, who: object) -> None:
+        with self._lock:
+            if self._who is who:
+                self._until = 0.0
+
+
+DESKTOP, PHONE = Lease(), Lease()
+PREFS = ("emotion_level", "pace", "pitch", "loudness", "voice_preset",
+         "speaker_override", "language_override")
+
+
 def make_handler(voice, gateway, mode: ModeState | None = None,
                  bill_extractor: BillExtractor | None = None,
                  translator: Translator | None = None,
@@ -52,9 +90,15 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                  bus: VoiceEventBus | None = None,
                  swarm: SubagentSwarm | None = None,
                  prism: PrismClient | None = None,
-                 audit: EnterpriseAuditLog | None = None):
+                 audit: EnterpriseAuditLog | None = None,
+                 data_dir: Path | None = None, shared: bool = False):
+    """`data_dir`: where this person's own files are. `shared`: other people
+    have a server like this one on the same machine."""
+    me = object()                   # who holds the desktop or the phone
+    turns = {"newest": 0, "id": ""}
+    turns_lock = threading.Lock()
     one_turn = threading.Lock()     # one conversation, one turn at a time
-    skydive_lock = threading.Lock() # single-flight Skydive execution (prevents overlapping loops)
+    skydive_lock = SKYDIVE_LOCK     # one desktop, one Skydive run at a time
     last_skydive = {"goal": "", "at": 0.0, "reply": "", "ended_at": 0.0}
     skydive_memory: list[dict] = [] # Multi-turn Skydive context (last 8 turns: goal, app, tab, summary)
     state = mode or getattr(gateway, "mode", None) or ModeState()
@@ -63,6 +107,19 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
     audit_log = audit or EnterpriseAuditLog()
     pending_images: list[dict] = []  # [{"bytes": ..., "mime": ..., "name": ..., "path": ...}]
     desktop_mcp.prewarm_helpers()
+    prefs_file = data_dir / "prefs.json" if data_dir else None
+    if prefs_file is not None and prefs_file.is_file():
+        # The voice a person chose outlives a restart of this server.
+        try:
+            kept = json.loads(prefs_file.read_text(encoding="utf-8"))
+            for name in PREFS:
+                if name in kept:
+                    setattr(getattr(voice.speech, "online", voice.speech), name, kept[name])
+        except (ValueError, OSError, AttributeError):
+            pass
+
+    def _phone_is_mine() -> bool:
+        return not shared or (PHONE._who is me and not PHONE.held_by_other(me))
 
     def _decode_custom(headers) -> str:
         raw = headers.get("X-Custom-Instructions-B64", "").strip()
@@ -154,13 +211,20 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 snap["host_os"] = "macOS" if sys.platform == "darwin" else ("Windows" if sys.platform == "win32" else platform.system())
                 snap["host_name"] = platform.node()
                 snap["android"] = android_mcp.android_status()
+                if not _phone_is_mine():
+                    snap["android"] = {**snap["android"], "connected": False,
+                                       "active_device": None, "devices": [], "front_app": ""}
+                snap["busy_for"] = DESKTOP.held_by_other(me) if shared else 0
                 self._json(200, snap)
             elif self.path == "/api/desktop/tabs" and self._allowed():
                 self._json(200, {"tabs": desktop_mcp.list_browser_tabs()})
             elif self.path == "/api/android/status" and self._allowed():
-                self._json(200, android_mcp.android_status())
+                self._json(200, android_mcp.android_status() if _phone_is_mine()
+                           else {"connected": False, "devices": []})
             elif self.path.split("?", 1)[0] == "/api/android/screen" and self._allowed():
                 try:
+                    if not _phone_is_mine():
+                        raise RuntimeError("Connect your Android phone first (tap Connect Device).")
                     jpg = android_mcp.android_capture_jpeg(max_side=1024, quality=72)
                     self.send_response(200)
                     self.send_header("Content-Type", "image/jpeg")
@@ -195,6 +259,9 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 })
             elif self.path.split("?", 1)[0] == "/api/desktop/screen" and self._allowed():
                 try:
+                    if wait := (DESKTOP.held_by_other(me) if shared else 0):
+                        raise RuntimeError("Someone else is using the shared demo "
+                                           f"computer. It is free in about {wait} s.")
                     with_grid = "grid=1" in self.path
                     jpg = desktop_mcp.capture_screen_jpeg(max_side=1120, quality=74, with_grid=with_grid)
                     self.send_response(200)
@@ -346,6 +413,10 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                             sp.speaker_override = spk
                     if "language" in body:
                         sp.language_override = str(body["language"]).strip() or "auto"
+                    if prefs_file is not None:
+                        prefs_file.write_text(json.dumps(
+                            {name: getattr(sp, name) for name in PREFS if hasattr(sp, name)}),
+                            encoding="utf-8")
                 return self._json(200, {
                     "emotion_level": getattr(sp, "emotion_level", "expressive"),
                     "pace": getattr(sp, "pace", 1.0),
@@ -410,7 +481,17 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 confirmed = bool(body.get("confirmed", False))
                 if not action:
                     return self._json(400, {"message": "Action is required."})
+                if shared and not DESKTOP.take(me):
+                    return self._json(200, {"ok": False, "message":
+                        "Someone else is using the shared demo computer. It is free in "
+                        f"about {DESKTOP.held_by_other(me)} s."})
                 prism_res = None
+                # A finger on the live screen is the person's own decision, like
+                # a click on their own computer. Asking Prism first made every
+                # tap slow, and one it doubted was dropped without a word.
+                by_hand = bool(body.get("by_hand")) and kind == "mouse"
+                if by_hand:
+                    confirmed, value = True, ""
                 if not confirmed and not state.offline and prism is not None and kind in ("click", "visual_click", "mouse", "type"):
                     try:
                         prism_res = prism.assess_action(f"{kind}: {action} {value}")
@@ -460,7 +541,9 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 )
                 return self._json(200, {"ok": True, "result": out, "prism": prism_res})
             if self.path == "/api/desktop/stop":
-                desktop_mcp.request_stop()
+                if not (shared and DESKTOP.held_by_other(me)):
+                    desktop_mcp.request_stop()
+                    DESKTOP.drop(me)
                 return self._json(200, {"ok": True, "stopped": True})
             if self.path == "/api/desktop/speed":
                 body = json.loads(self.rfile.read(size) or b"{}")
@@ -486,11 +569,20 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 return self._skydive_loop(size)
             if self.path == "/api/android/connect":
                 body = json.loads(self.rfile.read(size) or b"{}")
+                if shared and PHONE.held_by_other(me):
+                    return self._json(409, {"ok": False, "message":
+                        "Another person's phone is connected right now. Please try again later."})
+                if shared and PHONE._who is not me:
+                    android_mcp.forget_devices()
                 res = android_mcp.android_connect(
                     str(body.get("host_port") or ""),
                     str(body.get("pair_code") or ""),
                 )
+                if res.get("ok"):
+                    PHONE.take(me, 1800)
                 return self._json(200 if res.get("ok") else 400, res)
+            if self.path == "/api/android/action" and not _phone_is_mine():
+                return self._json(400, {"ok": False, "message": "Connect your Android phone first."})
             if self.path == "/api/android/action":
                 body = json.loads(self.rfile.read(size) or b"{}")
                 kind = str(body.get("kind") or "tap").strip().lower()
@@ -592,9 +684,9 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 act = body.get("action")
                 if act:
                     event_bus.publish(
-                        "task_confirm_needed", from_agent="tasks", to_agent="user",
+                        "task_confirm_needed", from_agent="planner", to_agent="user",
                         text=act.get("summary", "Confirm task change"),
-                        meta=act, speak=False,
+                        extra={"meta": act}, speak=False,
                     )
                 return self._json(200, {"ok": True})
             if self.path.startswith("/api/tasks/pending/") and self.path.endswith("/confirm"):
@@ -727,7 +819,23 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 if not uid or not book_lib.delete_upload(uid):
                     return self._json(404, {"message": "File not found."})
                 return self._json(200, {"ok": True})
+            if self.path == "/api/turn/cancel":
+                body = json.loads(self.rfile.read(size) or b"{}")
+                with turns_lock:
+                    mine = bool(turns["id"]) and turns["id"] == body.get("turn")
+                    if mine and hasattr(voice, "cancel"):
+                        voice.cancel()
+                return self._json(200, {"ok": mine})
+            if self.path == "/api/context":
+                # The page opens a saved chat, or finds this server restarted.
+                body = json.loads(self.rfile.read(size) or b"{}")
+                self._newest_turn()
+                with one_turn:
+                    changed = voice.seed(list(body.get("messages") or []),
+                                         only_if_empty=bool(body.get("only_if_empty")))
+                return self._json(200, {"ok": True, "changed": changed})
             if self.path == "/api/reset":
+                self._newest_turn()
                 with one_turn:
                     pending_images.clear()
                     skydive_memory.clear()
@@ -759,7 +867,14 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             self.send_header("Content-Type", "application/x-ndjson")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
+            number = self._newest_turn()
             with one_turn:
+                with turns_lock:
+                    if turns["newest"] != number:
+                        return self._line({"type": "stopped"})
+                    turns["id"] = self.headers.get("X-Turn-Id") or ""
+                    if hasattr(voice, "ready"):
+                        voice.ready()
                 imgs = list(pending_images)
                 pending_images.clear()
                 img = imgs[0]["bytes"] if len(imgs) == 1 else None
@@ -793,15 +908,28 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         gen = voice.turn(raw_body, **turn_kwargs)
                     for event in gen:
                         self._line(event)
+                except TurnCancelled:
+                    try:
+                        self._line({"type": "stopped"})
+                    except ConnectionError:
+                        pass
                 except (SpeechError, BudgetExceeded) as exc:
                     self._line({"type": "error", "message": str(exc)})
                 except ConnectionError:
-                    pass                    # the page was closed
+                    gen.close()             # the page was closed: stop paying
                 except Exception as exc:
                     print(f"turn failed: {type(exc).__name__}: {exc}",
                           file=sys.stderr)
                     self._line({"type": "error", "message":
                                 f"The agent failed: {type(exc).__name__}"})
+
+        def _newest_turn(self) -> int:
+            """This request goes first: a turn still running is ended."""
+            with turns_lock:
+                turns["newest"] += 1
+                if one_turn.locked() and hasattr(voice, "cancel"):
+                    voice.cancel()
+                return turns["newest"]
 
         def _bill(self, size: int) -> None:
             """Smart Scan: read a bill (Document AI) OR describe any image/diagram/document
@@ -1099,7 +1227,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             asks_docs_explicit = bool(selected_book or is_summary_intent or re.search(
                 r"\b(doc|docs|document|documents|pdf|pdfs|file|files|book|books|page|pages|"
                 r"chapter|section|module|notes|report|slide|slides|vault|uploaded|upload|"
-                r"quote|cite|passage|curriculum|syllabus|assessment)\b",
+                r"quote|cite|passage|curriculum|syllabus|assessment|policy|policies|contract|"
+                r"agreement|clause|terms|manual|invoice|compare|both|these|summari[sz]e)\b",
                 question, re.I,
             ))
 
@@ -1144,6 +1273,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 "Answer clearly, accurately, and naturally using clean Markdown (concise headings, bold key terms, bullet lists, tables, or fenced code blocks whenever helpful).",
                 "CITATION RULE: ONLY include inline citations like [Document Title, p. N] when actually drawing facts from the retrieved document passages below.",
                 "NEVER cite, bracket, or echo internal system headers such as [USER PERSISTENT MEMORY], [Memory], or profile — when answering from user memory or general knowledge, speak naturally without artificial brackets.",
+                "If the answer is in neither the passages nor what you remember, say so in one plain sentence and offer a next step. Never mention passages, context, retrieval or prompts.",
                 "NEVER refuse or give a vague one-liner when document pages are provided — synthesize real facts, concepts, figures, and takeaways directly.",
             ]
             if thinking == "fast":
@@ -1776,7 +1906,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
 
             if public_sandbox:
                 import shlex as _shlex
-                data_root = Path(os.environ.get("SASAYAKU_DATA_DIR") or (ROOT / "work" / "public-data"))
+                data_root = data_dir or Path(os.environ.get("SASAYAKU_DATA_DIR") or (ROOT / "work" / "public-data"))
                 sandbox_dir = (data_root / "sandbox").resolve()
                 sandbox_dir.mkdir(parents=True, exist_ok=True)
                 # Reject shell chaining, pipes, redirections, subshells, env dumps, or path traversal
@@ -2091,6 +2221,14 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
 
             low_goal = _re.sub(r"[.!?।]+$", "", goal.strip()).strip().lower()
             _ensure_stream()
+            if target == "android" and not _phone_is_mine():
+                self._line({"type": "error", "message": "Connect your Android phone first (tap Connect Device)."})
+                return
+            if target == "desktop" and shared and not DESKTOP.take(me, 90):
+                self._line({"type": "error", "message":
+                            "Someone else is using the shared demo computer. It is free in "
+                            f"about {DESKTOP.held_by_other(me)} s."})
+                return
 
             # Tight echo & duplicate-transcript guard (blocks speaker bleed, NEVER drops real Turn 2 follow-ups!)
             now_mono = _time.monotonic()
@@ -3072,8 +3210,11 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
     return Handler
 
 
-def _build_swarm(voice, books: BookLibrary, bus: VoiceEventBus) -> SubagentSwarm:
+def _build_swarm(voice, books: BookLibrary, bus: VoiceEventBus,
+                 chrome_profile: Path | None = None) -> SubagentSwarm:
     """Build specialist subagent runners (`scholar`, `chrome`, `planner`)."""
+    chrome: dict = {}
+
     def run_scholar(task: str) -> str:
         hits = books.search(task, top_k=3)
         if not hits:
@@ -3087,7 +3228,11 @@ def _build_swarm(voice, books: BookLibrary, bus: VoiceEventBus) -> SubagentSwarm
     def run_chrome(task: str) -> str:
         # Uses ChromeController directly if Playwright/Chrome is available on this host.
         try:
-            from sarvam_voice.chrome_mcp import _controller
+            from sarvam_voice.chrome_mcp import ChromeController, _controller
+            if chrome_profile is not None:      # this person's own tabs
+                if "own" not in chrome:
+                    chrome["own"] = ChromeController(profile_dir=chrome_profile)
+                _controller = chrome["own"]
             import re as _re
             urls = _re.findall(r"https?://\S+", task)
             if urls:

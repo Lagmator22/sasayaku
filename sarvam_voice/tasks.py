@@ -88,11 +88,17 @@ class TaskStore:
                 db.execute("ALTER TABLE todos ADD COLUMN priority INTEGER NOT NULL DEFAULT 10")
             if "created_at" not in cols:
                 db.execute("ALTER TABLE todos ADD COLUMN created_at TEXT NOT NULL DEFAULT ''")
+            if "place" not in cols:      # moved by hand; 0: by its priority
+                db.execute("ALTER TABLE todos ADD COLUMN place INTEGER NOT NULL DEFAULT 0")
             rcols = {r["name"] for r in db.execute("PRAGMA table_info(reminders)").fetchall()}
             if "created_at" not in rcols:
                 db.execute("ALTER TABLE reminders ADD COLUMN created_at TEXT NOT NULL DEFAULT ''")
             if "priority" not in rcols:
                 db.execute("ALTER TABLE reminders ADD COLUMN priority INTEGER NOT NULL DEFAULT 10")
+            if "done" not in rcols:
+                # Until now "was spoken" also meant "is done".
+                db.execute("ALTER TABLE reminders ADD COLUMN done INTEGER NOT NULL DEFAULT 0")
+                db.execute("UPDATE reminders SET done = fired")
             dcols = {r["name"] for r in db.execute("PRAGMA table_info(drafts)").fetchall()}
             if "created_at" not in dcols:
                 db.execute("ALTER TABLE drafts ADD COLUMN created_at TEXT NOT NULL DEFAULT ''")
@@ -175,7 +181,7 @@ class TaskStore:
             datetime.strptime(due_str, WHEN)
             sets.append("due = ?")
             vals.append(due_str)
-            sets.append("fired = 0")
+            sets.append("fired = 0, done = 0")
         if priority is not None:
             sets.append("priority = ?")
             vals.append(_priority_rank(priority))
@@ -278,7 +284,7 @@ class TaskStore:
         return self._write("DELETE FROM todos WHERE id = ?", todo_id).rowcount == 1
 
     def move_todo(self, todo_id: int, direction: str) -> bool:
-        """Reorder an open/done to-do up or down by swapping normalized priority ranks."""
+        """Move a to-do one place up or down. Its priority stays what it is."""
         rows = self.todos()
         idx = next((i for i, r in enumerate(rows) if r["id"] == todo_id), None)
         if idx is None:
@@ -290,15 +296,20 @@ class TaskStore:
         if rows[idx]["done"] != rows[target]["done"]:
             return True
         rows[idx], rows[target] = rows[target], rows[idx]
-        total = len(rows)
         with closing(self._open()) as db, db:
-            for rank, row in enumerate(rows):
-                db.execute("UPDATE todos SET priority = ? WHERE id = ?", (total - rank, row["id"]))
+            for place, row in enumerate(rows, 1):
+                db.execute("UPDATE todos SET place = ? WHERE id = ?", (place, row["id"]))
         return True
 
     def set_reminder_done(self, reminder_id: int, done: bool = True) -> bool:
-        return self._write("UPDATE reminders SET fired = ? WHERE id = ?",
-                           int(done), reminder_id).rowcount == 1
+        """Ticked by a person. A ticked reminder is never spoken; an unticked
+        one is spoken only if its time is still to come."""
+        if done:
+            return self._write("UPDATE reminders SET done = 1 WHERE id = ?",
+                               reminder_id).rowcount == 1
+        return self._write(
+            "UPDATE reminders SET done = 0, fired = (due <= ?) WHERE id = ?",
+            now().strftime(WHEN), reminder_id).rowcount == 1
 
     def delete_reminder(self, reminder_id: int) -> bool:
         return self._write("DELETE FROM reminders WHERE id = ?", reminder_id).rowcount == 1
@@ -307,7 +318,7 @@ class TaskStore:
         return self._write("DELETE FROM drafts WHERE id = ?", draft_id).rowcount == 1
 
     def todos(self) -> list[dict]:
-        return self._all("SELECT * FROM todos ORDER BY done, priority DESC, id")
+        return self._all("SELECT * FROM todos ORDER BY done, place, priority DESC, id")
 
     def add_reminder(self, text: str, due: datetime, priority: str | int = "normal") -> int:
         """Its id. The model sometimes asks twice; that is one reminder."""
@@ -323,8 +334,9 @@ class TaskStore:
 
     def reminders(self, include_done: bool = False) -> list[dict]:
         if include_done:
-            return self._all("SELECT * FROM reminders ORDER BY fired, priority DESC, due")
-        return self._all("SELECT * FROM reminders WHERE fired = 0 ORDER BY priority DESC, due")
+            return self._all("SELECT * FROM reminders ORDER BY done, due, priority DESC")
+        return self._all("SELECT * FROM reminders WHERE done = 0 AND fired = 0 "
+                         "ORDER BY due, priority DESC")
 
     def due(self) -> list[dict]:
         return [r for r in self.reminders() if r["due"] <= now().strftime(WHEN)]
@@ -332,7 +344,7 @@ class TaskStore:
     def take(self, reminder_id: int) -> dict | None:
         """The reminder, once: a second caller gets None."""
         if not self._write("UPDATE reminders SET fired = 1 WHERE id = ? "
-                           "AND fired = 0", reminder_id).rowcount:
+                           "AND fired = 0 AND done = 0", reminder_id).rowcount:
             return None
         return self._all("SELECT * FROM reminders WHERE id = ?", reminder_id)[0]
 
@@ -424,15 +436,17 @@ def add_todos(items: list[str], priority: str = "normal") -> str:
 
 @mcp.tool
 def list_tasks() -> str:
-    """List all to-dos (with ids and priorities) and upcoming reminders (with ids)."""
+    """List all to-dos (with ids and priorities) and reminders (with ids).
+    Do not read out finished ones unless the user asks for them."""
     store = TaskStore()
     lines = [
         f"[todo #{t['id']}] {'done' if t['done'] else 'open'} ({_priority_label(int(t.get('priority') or 0))}): {t['text']}"
         for t in store.todos()
     ]
     lines += [
-        f"[reminder #{r['id']}] ({_priority_label(int(r.get('priority') or 10))}) at {r['due']}: {r['text']}"
-        for r in store.reminders()
+        f"[reminder #{r['id']}] {'done' if r['done'] else 'already said, not done' if r['fired'] else 'upcoming'} "
+        f"({_priority_label(int(r['priority']))}) at {r['due']}: {r['text']}"
+        for r in store.reminders(include_done=True)
     ]
     return "\n".join(lines) or "Nothing is saved yet."
 
@@ -478,7 +492,7 @@ def edit_todo(todo_id: int, text: str, priority: str = "", confirmed: bool = Fal
         act = store.queue_pending_action(
             "edit_todo", todo_id,
             f"Update to-do #{todo_id}: '{cur['text']}' -> '{clean}'",
-            before={"text": cur["text"], "priority": _priority_label(int(cur.get("priority") or 10))},
+            before={"text": cur["text"], "priority": _priority_label(int(cur["priority"]))},
             after=after,
         )
         _notify_pending(act)
@@ -549,6 +563,15 @@ def set_reminder(text: str, when: str, priority: str = "normal") -> str:
 
 
 @mcp.tool
+def complete_reminder(reminder_id: int, done: bool = True) -> str:
+    """Tick a reminder as done, or untick it with done=False. A done reminder
+    is not spoken. Get its id from list_tasks first."""
+    if TaskStore().set_reminder_done(reminder_id, done=done):
+        return f"Reminder {reminder_id} is {'done' if done else 'open again'}."
+    return f"Error: there is no reminder {reminder_id}. Call list_tasks for the ids."
+
+
+@mcp.tool
 def edit_reminder(reminder_id: int, text: str = "", when: str = "", priority: str = "", confirmed: bool = False) -> str:
     """Edit an existing reminder's text, time (`when` as YYYY-MM-DD HH:MM IST),
     and/or priority ('urgent', 'high', 'normal', 'low'). Unless confirmed=True,
@@ -559,7 +582,7 @@ def edit_reminder(reminder_id: int, text: str = "", when: str = "", priority: st
         return f"Error: there is no reminder #{reminder_id}. Call list_tasks first."
     new_text = text.strip() or cur["text"]
     new_when = when.strip() or cur["due"]
-    cur_prio = _priority_label(int(cur.get("priority") or 10))
+    cur_prio = _priority_label(int(cur["priority"]))
     new_prio = _priority_label(_priority_rank(priority)) if priority.strip() else cur_prio
     try:
         due = datetime.strptime(new_when, WHEN).replace(tzinfo=IST)
@@ -698,7 +721,10 @@ def read_bill(image_path: str = "latest", language: str = "en-IN") -> str:
         if latest and Path(latest["path"]).is_file():
             path = Path(latest["path"])
     else:
+        from sarvam_voice.sandbox import NOT_YOURS, may_read
         cand = Path(path_str).expanduser()
+        if not may_read(cand):
+            return NOT_YOURS
         if cand.is_file():
             path = cand
     if path is None or not path.is_file():

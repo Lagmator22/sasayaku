@@ -14,7 +14,8 @@ from collections.abc import Iterator
 
 import httpx
 
-from sarvam_voice.agent import TURN_RESERVE_INR, with_clock
+from sarvam_voice.agent import (CLOCK, NEUTRAL, THINK_MARK, TURN_RESERVE_INR,
+                                with_clock)
 from sarvam_voice.expression import HOW_TO_ACT, Cleaner, Script
 from sarvam_voice.ledger import ROOT, Ledger, llm_cost
 from sarvam_voice.local_speech import ModeState
@@ -35,12 +36,27 @@ def has_picture(messages: list[dict]) -> bool:
                if isinstance(m.get("content"), list) for part in m["content"])
 
 
+def effort(messages: list[dict]) -> str:
+    """How long the model may think before it answers, for a spoken turn.
+
+    Thinking is on by default and cost a "how are you" four seconds of silence
+    (measured 2026-12-29: first word after 1.7 to 5.3 s, and after 1.0 to 1.4 s
+    without, with the same tools called)."""
+    if f"{THINK_MARK}DEEP" in str(messages[0].get("content")):
+        return "medium"
+    asked = next((m for m in reversed(messages) if m.get("role") == "user"), {})
+    return "low" if len(str(asked.get("content") or "")) > 280 else "none"
+
+
 class Gateway:
     def __init__(self, api_key: str, ledger: Ledger, load_local=None,
                  client: httpx.Client | None = None,
                  script: Script | None = None,
-                 mode: ModeState | None = None):
+                 mode: ModeState | None = None,
+                 store=None, vault=None):
         self._key, self.ledger = api_key, ledger
+        self.store = store              # whose memories go into the prompt
+        self.vault = vault              # and which documents they have
         self._load_local = load_local or self._load
         self._local = None
         self.script = script            # set when the voice can act
@@ -61,7 +77,19 @@ class Gateway:
         body = {**body, "messages": [dict(m) for m in body["messages"]]}
         if body["messages"] and body["messages"][0]["role"] == "system":
             first = body["messages"][0]
-            first["content"] = with_clock(first["content"] or "")
+            # The voice agent has already added the role, the voice, the memory
+            # and the reply language, and ends its prompt with the clock. Doing
+            # it again would cut all of those off.
+            if f"\n\n{CLOCK}" in (first["content"] or ""):
+                body.setdefault("reasoning_effort", effort(body["messages"]))
+            else:
+                body.setdefault("reasoning_effort", "low")      # the terminal
+                first["content"] = with_clock(
+                    first["content"] or "",
+                    memory_block="\n\n".join(filter(None, (
+                        self.store.memory_prompt_block(),
+                        self.vault() if self.vault else "")))
+                    if self.store is not None else None)
         if body.get("model") == LOCAL:
             return self._here(body)
         if body.get("model") == CLOUD:
@@ -88,13 +116,16 @@ class Gateway:
     def _cloud(self, body: dict, model: str) -> Iterator[bytes]:
         self.ledger.check(TURN_RESERVE_INR)
         messages = body["messages"]
-        if self.script is not None and messages[0]["role"] == "system":
+        if (self.script is not None and messages[0]["role"] == "system"
+                and NEUTRAL not in messages[0]["content"]):
             # A copy: if this call fails, the local model gets the original.
             messages = [{**messages[0], "content":
                          messages[0]["content"] + HOW_TO_ACT}, *messages[1:]]
             body = {**body, "messages": messages}
         cleaner = Cleaner()
         asked = {k: body[k] for k in PASSED_ON if body.get(k) is not None}
+        if model != CLOUD:
+            asked.pop("reasoning_effort", None)
         asked |= {"model": model, "stream": True,
                   "stream_options": {"include_usage": True}}
         with self.client.stream("POST", API, json=asked, headers={
@@ -112,6 +143,9 @@ class Gateway:
                         usage = json.loads(line[5:]).get("usage") or usage
                     if self.script is not None:
                         line = self._cleaned(line, cleaner)
+                        # Known at once: the first sentence is spoken while
+                        # the rest is still being written.
+                        self.script.writing(cleaner.marked)
                     yield line.encode() + b"\n\n"
             finally:
                 if self.script is not None:

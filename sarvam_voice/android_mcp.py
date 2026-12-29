@@ -244,6 +244,16 @@ def android_status() -> dict:
     }
 
 
+def forget_devices() -> None:
+    """Let go of the last person's phone, and of its last picture."""
+    global _LAST_GOOD_SCREEN
+    _LAST_GOOD_SCREEN = None
+    try:
+        _run_adb(["disconnect"], timeout=5.0)
+    except Exception:
+        pass            # no adb here: nothing is connected
+
+
 def android_connect(host_port: str, pair_code: str = "") -> dict:
     """Pair (if pair_code given) and connect to an Android device over Wireless ADB."""
     hp = (host_port or "").strip()

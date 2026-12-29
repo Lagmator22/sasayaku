@@ -26,6 +26,7 @@ from urllib.parse import quote_plus, urlparse
 from fastmcp import FastMCP
 
 from sarvam_voice.ledger import ROOT
+from sarvam_voice.sandbox import is_public, why_not_url
 
 PROFILE_DIR = Path(os.environ.get("CHROME_PROFILE_DIR") or (ROOT / ".chrome_profile"))
 DEFAULT_CDP = os.environ.get("CHROME_CDP_URL", "http://127.0.0.1:9222")
@@ -268,6 +269,20 @@ class ChromeController:
             )
         except Exception:
             self._context = self._pw.chromium.launch_persistent_context(**launch_kw)
+        if is_public():
+            # Links, scripts and forms on a page can also point at this host.
+            seen: dict[str, bool] = {}
+
+            def guard(route):
+                url = route.request.url
+                host = urlparse(url).netloc
+                if url.startswith(("data:", "blob:", "about:")):
+                    return route.continue_()
+                if host not in seen:
+                    seen[host] = why_not_url(url) is None
+                return route.continue_() if seen[host] else route.abort()
+
+            self._context.route("**/*", guard)
         for page in self._context.pages:
             self._register_page(page)
         return self._context
@@ -324,6 +339,11 @@ class ChromeController:
                 page.wait_for_timeout(400)
         except Exception:
             pass
+        if page.url.startswith("http"):
+            blocked = why_not_url(page.url)     # where the redirects ended
+            if blocked:
+                page.goto("about:blank")
+                raise ValueError(blocked.removeprefix("Error: "))
         info = page.evaluate(INSPECT_JS)
         status = response.status if response is not None else 200
         looks_broken = (
@@ -341,7 +361,16 @@ class ChromeController:
             "preview": info["text"][:600],
         }
 
+    @staticmethod
+    def _check_url(url: str) -> None:
+        """On a shared host, never open the host itself or its network."""
+        blocked = why_not_url(url)
+        if blocked:
+            raise ValueError(blocked.removeprefix("Error: "))
+
     def open_tab(self, url: str) -> dict:
+        self._check_url(url)
+
         def _do():
             ctx = self._ensure_context()
             # Reuse an existing blank tab instead of piling up empty tabs
@@ -362,6 +391,8 @@ class ChromeController:
         return self._call(_do)
 
     def navigate(self, tab_id: str, url: str) -> dict:
+        self._check_url(url)
+
         def _do():
             page = self._get_page(tab_id)
             resp = page.goto(url, wait_until="domcontentloaded", timeout=30000)
@@ -384,6 +415,7 @@ class ChromeController:
         home = site.strip()
         if not home.startswith(("http://", "https://")):
             home = "https://" + (home if "." in home else f"www.{home}.com")
+        self._check_url(home)
 
         def _do():
             ctx = self._ensure_context()
@@ -846,19 +878,26 @@ def web_fetch(url: str) -> str:
     parsed = urlparse(url.strip())
     if parsed.scheme not in ("http", "https"):
         return "Error: URL must start with http:// or https://."
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Accept-Language": "en-IN,en;q=0.9",
+    }
     try:
-        r = httpx.get(
-            url.strip(),
-            headers={
-                "User-Agent": (
-                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-                ),
-                "Accept-Language": "en-IN,en;q=0.9",
-            },
-            follow_redirects=True,
-            timeout=15,
-        )
+        # Redirects are followed one by one: each stop is checked too.
+        target = url.strip()
+        for _ in range(8):
+            blocked = why_not_url(target)
+            if blocked:
+                return blocked
+            r = httpx.get(target, headers=headers, timeout=15)
+            if not r.has_redirect_location:
+                break
+            target = str(r.next_request.url)
+        else:
+            return f"Could not fetch {url} (too many redirects)."
     except httpx.HTTPError as exc:
         return f"Could not fetch {url} ({type(exc).__name__}). Use chrome_open_tab('{url}') instead."
     if r.status_code >= 400:

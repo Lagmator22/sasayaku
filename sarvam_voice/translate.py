@@ -89,6 +89,14 @@ class Translator:
                       if source_language in ("", "auto")
                       else normalize_language(source_language))
 
+        out = self._ask(text, source, target, model, mode)
+        if model == "mayura:v1" and out["translated_text"].casefold() == text.casefold():
+            # Everyday Hindi says "good morning" too, but whoever asks for a
+            # translation wants to see one.
+            out = self._ask(text, source, target, model, "formal")
+        return out
+
+    def _ask(self, text: str, source: str, target: str, model: str, mode: str) -> dict:
         cost = translate_cost(len(text))
         self.ledger.check(cost)
         try:

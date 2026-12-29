@@ -54,6 +54,7 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
   let muted = false;
   let userStopped = false;
   let starting = false;
+  let epoch = 0;              // goes up with every start and stop
   let stream = null;
   let ctx = null;
   let srcNode = null;
@@ -307,6 +308,16 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
       return true;
     }
     starting = true;
+    const mine = ++epoch;
+    // Stopped (or started again) while we waited for the browser: let go of
+    // this microphone. Going on would leave a mic open that nobody can see,
+    // and a second voice answering.
+    const outdated = (mic, context) => {
+      if (mine === epoch) return false;
+      try { mic?.getTracks().forEach(t => t.stop()); } catch {}
+      try { context?.close(); } catch {}
+      return true;
+    };
 
     // 1. Tell iPadOS/iOS Safari we want simultaneous mic + speaker BEFORE opening streams
     setAppleAudioSession("play-and-record");
@@ -335,13 +346,15 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
           },
         };
 
+    let mic = null;
     try {
-      stream = await navigator.mediaDevices.getUserMedia(constraints);
+      mic = await navigator.mediaDevices.getUserMedia(constraints);
     } catch {
       // Fallback to plain `{ audio: true }` if strict constraints rejected
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mic = await navigator.mediaDevices.getUserMedia({ audio: true });
       } catch {
+        if (outdated(null, freshCtx)) return false;
         starting = false;
         try { freshCtx?.close(); } catch {}
         opts.onError?.("Allow microphone access for hands-free Full-Duplex voice.");
@@ -349,10 +362,13 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
       }
     }
 
-    ctx = freshCtx || new Ctx();
-    if (ctx.state !== "running") {
-      try { await Promise.race([ctx.resume(), new Promise(r => setTimeout(r, 450))]); } catch {}
+    const context = freshCtx || new Ctx();
+    if (context.state !== "running") {
+      try { await Promise.race([context.resume(), new Promise(r => setTimeout(r, 450))]); } catch {}
     }
+    if (outdated(mic, context)) return false;
+    stream = mic;
+    ctx = context;
     ctx.onstatechange = () => {
       if (active && !userStopped && ctx && ctx.state !== "running") {
         ctx.resume().catch(() => {});
@@ -374,7 +390,8 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
     if (ctx.audioWorklet && typeof AudioWorkletNode !== "undefined") {
       try {
         workletUrl = URL.createObjectURL(new Blob([WORKLET_CODE], { type: "application/javascript" }));
-        await ctx.audioWorklet.addModule(workletUrl);
+        await context.audioWorklet.addModule(workletUrl);
+        if (outdated(mic, context)) return false;
         const node = new AudioWorkletNode(ctx, "sasayaku-mic");
         node.port.onmessage = ev => handleAudioFrame(ev.data);
         srcNode.connect(node);
@@ -387,6 +404,7 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
       }
     }
 
+    if (outdated(mic, context)) return false;
     if (!wiredWorklet) {
       const node = ctx.createScriptProcessor(2048, 1, 1);
       node.onaudioprocess = ev => {
@@ -434,6 +452,7 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
   }
 
   function stop() {
+    epoch++;
     userStopped = true;
     active = false;
     muted = false;
@@ -494,6 +513,7 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
     autoEnable,
     flush: () => flushUtterance(true),
     isActive: () => active,
+    isStarting: () => starting,
     isSpeaking: () => speaking,
   };
 };

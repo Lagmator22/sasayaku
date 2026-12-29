@@ -24,6 +24,7 @@ import httpx
 from fastmcp import FastMCP
 
 from sarvam_voice.ledger import IST, ROOT, Ledger, llm_cost
+from sarvam_voice.sandbox import NOT_YOURS, may_read
 
 BOOKS_DB = ROOT / "books.db"
 BOOKS_DIR = ROOT / "books_data"
@@ -62,6 +63,26 @@ def normalize_image_bytes(data: bytes, filename: str = "image.png",
         ext = Path(filename).suffix.lower() or ".png"
         mime = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}.get(ext, "image/png")
         return data, mime, ext
+
+
+def _word(token: str) -> str:
+    """An FTS5 term that also finds other forms: policies, policy, policy's."""
+    stem = token.lower()
+    if stem.isascii() and stem.isalpha() and len(stem) > 4:
+        for ending in ("ies", "ing", "es", "ed", "s", "y"):
+            if stem.endswith(ending) and len(stem) - len(ending) >= 4:
+                stem = stem[:-len(ending)]
+                break
+    return f'"{stem}"*' if len(stem) >= 4 else f'"{token}"'
+
+
+def shelf(books: list[dict]) -> str:
+    """What the agent is told about the Vault, so that it knows to look."""
+    if not books:
+        return ""
+    names = "; ".join(f"{b['title'][:80]} ({b['pages_total']} pages)" for b in books[:12])
+    return ("Documents in the user's Vault: " + names + ". When a question may be "
+            "about one of them, call `search_books` first, then answer from what it finds.")
 
 
 class BookLibrary:
@@ -399,8 +420,8 @@ class BookLibrary:
                 cand_k = min(30, k_limit * 4)
                 fts_queries = []
                 if len(tokens) >= 2:
-                    fts_queries.append(" AND ".join(f'"{t}"' for t in tokens[:8]))
-                fts_queries.append(" OR ".join(f'"{t}"' for t in tokens[:14]))
+                    fts_queries.append(" AND ".join(map(_word, tokens[:8])))
+                fts_queries.append(" OR ".join(map(_word, tokens[:14])))
                 seen_keys: set[tuple[str, int]] = set()
                 for fts_expr in fts_queries:
                     sql = (
@@ -755,6 +776,8 @@ def list_books() -> str:
 @mcp.tool
 def add_book(file_path: str, title: str = "") -> str:
     """Index a local PDF or text textbook page by page for fast offline search and citations."""
+    if not may_read(file_path):
+        return NOT_YOURS
     try:
         info = BookLibrary().ingest_file(file_path, title=title or None)
     except Exception as exc:
@@ -853,6 +876,8 @@ def explain_image_file(image_path: str = "latest", question: str = "Describe and
         label = latest["filename"]
     else:
         cand = Path(path_str).expanduser()
+        if not may_read(cand):
+            return NOT_YOURS
         if cand.is_file():
             path = cand
             label = cand.name
@@ -911,7 +936,7 @@ def explain_multiple_images(question: str = "Compare and explain these uploaded 
     if paths:
         for p in paths[:6]:
             cp = Path(p).expanduser()
-            if cp.is_file():
+            if may_read(cp) and cp.is_file():
                 chosen.append((cp, cp.name))
     else:
         for u in reversed(lib.recent_uploads(kind="image", limit=max(1, min(int(count), 6)))):
