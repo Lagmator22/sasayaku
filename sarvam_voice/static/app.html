@@ -872,34 +872,55 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   background:#0c0d11;
 }
 
-/* Claude-Projects-Style Knowledge Vault Workspace */
+/* Claude-Projects + WhatsApp-Style Knowledge Vault Workspace */
 .vault-wrap{
-  flex:1;overflow-y:auto;padding:20px 26px 88px;
-  max-width:1160px;width:100%;margin:0 auto;
+  flex:1;min-height:0;overflow-y:auto;padding:20px 26px 88px;
+  max-width:1180px;width:100%;margin:0 auto;display:flex;flex-direction:column;
 }
+.vault-wrap.in-chat{padding:14px 26px 20px;overflow:hidden}
 .vault-grid{
-  display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:24px;align-items:start;
+  display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:24px;align-items:start;flex:1;min-height:0;
 }
-.vault-main{display:flex;flex-direction:column;gap:16px;min-width:0}
-.vault-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.vault-wrap.in-chat .vault-grid{align-items:stretch;height:100%}
+.vault-main{display:flex;flex-direction:column;gap:16px;min-width:0;min-height:0}
+.vault-wrap.in-chat .vault-main{height:100%;gap:10px}
+.vault-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;flex-shrink:0}
 .vault-title{font-family:var(--font-display);font-size:28px;font-weight:500;letter-spacing:-0.025em;line-height:1.15}
+.vault-chat-bar{
+  display:none;align-items:center;justify-content:space-between;gap:10px;
+  padding-bottom:10px;border-bottom:1px solid var(--border);flex-shrink:0;
+}
+.vault-wrap.in-chat .vault-chat-bar{display:flex}
+.vault-wrap.in-chat .vault-home-head,
+.vault-wrap.in-chat #vaultRecentsWrap{display:none}
+.vault-chat-title{
+  font-family:var(--font-display);font-size:18px;font-weight:600;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;
+}
+.vault-thread{
+  display:none;flex:1;min-height:0;overflow-y:auto;
+  flex-direction:column;gap:14px;padding:12px 6px 14px;scroll-behavior:smooth;
+}
+.vault-wrap.in-chat .vault-thread{display:flex}
 .vault-composer{
   background:var(--surface);border:1px solid var(--border-strong);border-radius:22px;
-  padding:14px 16px 12px;display:flex;flex-direction:column;gap:10px;
+  padding:14px 16px 12px;display:flex;flex-direction:column;gap:10px;flex-shrink:0;
   box-shadow:0 12px 32px rgba(0,0,0,0.18),inset 0 1px 0 rgba(255,255,255,0.06);
-  transition:border-color 200ms var(--ease),box-shadow 220ms var(--ease);
+  transition:border-color 200ms var(--ease),box-shadow 220ms var(--ease),transform 220ms var(--spring);
 }
 .vault-composer:focus-within{border-color:var(--border-hover);box-shadow:0 16px 38px rgba(0,0,0,0.24),0 0 0 3px var(--accent-soft)}
 .vault-textarea{
-  width:100%;min-height:54px;max-height:180px;resize:none;border:none;outline:none;
+  width:100%;min-height:50px;max-height:170px;resize:none;border:none;outline:none;
   background:transparent;color:var(--ink);font:inherit;font-size:14.5px;line-height:1.55;
 }
 .vault-textarea::placeholder{color:var(--muted)}
 .vault-comp-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .vault-comp-left,.vault-comp-right{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.vault-thread{
-  display:flex;flex-direction:column;gap:14px;padding:6px 2px;
+#vaultMicBtn.recording{
+  background:var(--accent) !important;color:var(--accent-ink) !important;border-color:transparent !important;
+  box-shadow:0 0 0 4px var(--accent-soft);animation:micPulse 1.2s var(--ease) infinite;
 }
+@keyframes micPulse{0%,100%{box-shadow:0 0 0 2px var(--accent-soft)}50%{box-shadow:0 0 0 7px var(--accent-soft)}}
 .vault-cites{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .vault-cite-chip{
   font-family:var(--mono);font-size:11px;padding:3px 9px;border-radius:999px;
@@ -914,30 +935,87 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .vault-recents{display:flex;flex-direction:column;border-top:1px solid var(--border)}
 .vault-rec-row{
   display:flex;align-items:center;justify-content:space-between;gap:12px;
-  padding:13px 6px;border-bottom:1px solid var(--border);cursor:pointer;
-  transition:background-color 160ms var(--ease),padding-left 180ms var(--ease);
+  padding:13px 10px;border-bottom:1px solid var(--border);cursor:pointer;border-radius:12px;
+  transition:background-color 160ms var(--ease),transform 200ms var(--spring),box-shadow 200ms var(--ease);
 }
-.vault-rec-row:hover{background:var(--surface-hover);padding-left:12px;border-radius:12px}
-.vault-rec-title{font-size:14px;font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vault-rec-row:hover{background:var(--surface-hover);transform:translateY(-1px);box-shadow:0 6px 16px rgba(0,0,0,0.14)}
+.vault-rec-title{font-size:14px;font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
 .vault-rec-time{font-size:12px;color:var(--muted);flex-shrink:0}
-.vault-side{display:flex;flex-direction:column;gap:12px;min-width:0}
+.vault-side{display:flex;flex-direction:column;gap:12px;min-width:0;overflow-y:auto;max-height:100%}
 .vault-side-card{
   background:var(--surface);border:1px solid var(--border);border-radius:20px;
-  padding:14px 16px;display:flex;flex-direction:column;gap:10px;
+  padding:12px 14px;display:flex;flex-direction:column;gap:6px;
+  box-shadow:0 8px 24px rgba(0,0,0,0.14),inset 0 1px 0 rgba(255,255,255,0.05);
 }
 .vault-side-row{
   display:flex;align-items:center;justify-content:space-between;gap:10px;
-  padding:8px 4px;border-bottom:1px solid var(--border);
+  padding:10px 10px;border-radius:14px;cursor:pointer;
+  border:1px solid transparent;
+  transition:background-color 180ms var(--ease),border-color 180ms var(--ease),transform 220ms var(--spring),box-shadow 220ms var(--ease);
 }
-.vault-side-row:last-child{border-bottom:none}
-.vault-side-lbl{display:flex;align-items:center;gap:9px;min-width:0}
+.vault-side-row:hover{
+  background:var(--surface-hover);border-color:var(--border-hover);
+  transform:translateY(-2px);box-shadow:0 8px 18px rgba(0,0,0,0.16);
+}
+.vault-side-row:active{transform:translateY(0) scale(0.985)}
+.vault-side-lbl{display:flex;align-items:center;gap:10px;min-width:0}
 .vault-side-lbl strong{font-size:13.5px;font-weight:600;color:var(--ink)}
 .vault-side-lbl span{font-size:12px;color:var(--muted)}
-.vault-mini-dz{padding:16px 14px !important;border-radius:16px !important;gap:6px !important}
+.vault-mini-dz{padding:18px 14px !important;border-radius:18px !important;gap:6px !important;cursor:pointer}
+.ic-spin{transition:transform 520ms var(--ease)}
+.spinning .ic-spin{animation:spin360 650ms cubic-bezier(0.32,0.72,0,1) infinite}
+@keyframes spin360{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 @media (max-width:960px){
   .vault-grid{grid-template-columns:1fr}
   .vault-wrap{padding:14px 14px 86px}
+  .vault-wrap.in-chat{padding:10px 12px 14px}
+  .vault-wrap.in-chat .vault-side{display:none}
 }
+
+/* Colored 3D Priority Badges & Tactile Priority Segmented Buttons */
+.prio-badge{
+  display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;
+  font-size:11px;font-weight:600;letter-spacing:0.01em;cursor:pointer;flex-shrink:0;
+  border:1px solid transparent;
+  box-shadow:0 3px 8px rgba(0,0,0,0.16),inset 0 1px 0 rgba(255,255,255,0.16);
+  transition:transform 200ms var(--spring),box-shadow 200ms var(--ease),filter 180ms var(--ease);
+}
+.prio-badge:hover{transform:translateY(-1.5px) scale(1.04);filter:brightness(1.08)}
+.prio-badge:active{transform:translateY(0) scale(0.95)}
+.prio-badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.prio-badge.p-low{background:rgba(96,165,250,0.15);border-color:rgba(96,165,250,0.42);color:#60a5fa}
+.prio-badge.p-normal{background:rgba(52,211,153,0.15);border-color:rgba(52,211,153,0.42);color:#34d399}
+.prio-badge.p-high{background:rgba(245,158,11,0.17);border-color:rgba(245,158,11,0.48);color:#f59e0b}
+.prio-badge.p-urgent{background:rgba(244,63,94,0.18);border-color:rgba(244,63,94,0.52);color:#f43f5e}
+:root[data-theme="alpine"] .prio-badge.p-low,:root[data-theme="sage"] .prio-badge.p-low{color:#1d4ed8;background:rgba(37,99,235,0.12)}
+:root[data-theme="alpine"] .prio-badge.p-normal,:root[data-theme="sage"] .prio-badge.p-normal{color:#047857;background:rgba(5,150,105,0.12)}
+:root[data-theme="alpine"] .prio-badge.p-high,:root[data-theme="sage"] .prio-badge.p-high{color:#b45309;background:rgba(217,119,6,0.14)}
+:root[data-theme="alpine"] .prio-badge.p-urgent,:root[data-theme="sage"] .prio-badge.p-urgent{color:#be123c;background:rgba(225,29,72,0.14)}
+.prio-seg button[data-prio="low"]{color:#60a5fa}
+.prio-seg button[data-prio="normal"]{color:#34d399}
+.prio-seg button[data-prio="high"]{color:#f59e0b}
+.prio-seg button[data-prio="urgent"]{color:#f43f5e}
+.prio-seg[data-active-prio="low"] .seg-mask{background:#2563eb !important}
+.prio-seg[data-active-prio="normal"] .seg-mask{background:#059669 !important}
+.prio-seg[data-active-prio="high"] .seg-mask{background:#d97706 !important}
+.prio-seg[data-active-prio="urgent"] .seg-mask{background:#e11d48 !important}
+.prio-seg .seg-mask-lbl{color:#ffffff !important}
+
+/* Skydive Fullscreen Mode (Native + CSS Fallback for Safari / Mobile!) */
+body.sky-fs .sidebar,body.sky-fs .topbar,body.sky-fs .float-orb{display:none !important}
+body.sky-fs #view-skydive{position:fixed;inset:0;z-index:90;background:#050608;padding:12px}
+body.sky-fs .sky-stage{max-width:none;height:100%;gap:10px}
+body.sky-fs .screen-frame{flex:1;aspect-ratio:auto;min-height:0;height:100%;border-radius:14px}
+#skyStage:fullscreen{background:#050608;padding:14px;width:100vw;height:100vh;max-width:none;display:flex;flex-direction:column}
+#skyStage:fullscreen .screen-frame{flex:1;aspect-ratio:auto;min-height:0;height:100%}
+
+/* Top-Layer Popover Toasts (Always Above Open <dialog> Modals!) */
+.toasts[popover]{
+  margin:0;padding:0;border:none;background:transparent;overflow:visible;
+  position:fixed;top:64px;right:18px;left:auto;bottom:auto;z-index:999;
+  display:flex;flex-direction:column;gap:8px;pointer-events:none;max-width:min(90vw,360px);
+}
+.toasts[popover]:not(:popover-open){display:none}
 
 /* Task Composer, Edit, Confirm & Vault Dialogs */
 #taskComposerDialog{width:min(94vw,620px);max-height:min(86dvh,660px);overflow:hidden}
@@ -1430,6 +1508,10 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   <symbol id="ic-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></symbol>
   <symbol id="ic-activity" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></symbol>
   <symbol id="ic-list" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></symbol>
+  <symbol id="ic-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><polyline points="21 3 21 8 16 8"/></symbol>
+  <symbol id="ic-back" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></symbol>
+  <symbol id="ic-expand" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></symbol>
+  <symbol id="ic-compress" viewBox="0 0 24 24"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></symbol>
   <symbol id="ic-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
   <symbol id="ic-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
   <symbol id="ic-x" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
@@ -1632,9 +1714,14 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
             <button type="button" class="active" data-target="desktop" id="skyDeskBtn" data-i18n="computer">Computer</button>
             <button type="button" data-target="android" id="skyAndBtn" data-i18n="android">Android</button>
           </div>
-          <button type="button" class="pill pill-sm" id="connectDevBtn">
-            <svg class="ic ic-sm"><use href="#ic-link"/></svg><span data-i18n="connect_device">Connect Device</span>
-          </button>
+          <div style="display:flex;align-items:center;gap:6px">
+            <button type="button" class="pill pill-sm" id="skyFsBtn" data-tip="Fullscreen" aria-label="Toggle fullscreen">
+              <svg class="ic ic-sm" id="skyFsIc"><use href="#ic-expand"/></svg>
+            </button>
+            <button type="button" class="pill pill-sm" id="connectDevBtn">
+              <svg class="ic ic-sm"><use href="#ic-link"/></svg><span data-i18n="connect_device">Connect Device</span>
+            </button>
+          </div>
         </div>
 
         <div class="screen-frame" id="screenFrame">
@@ -1678,16 +1765,23 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
       </div>
     </section>
 
-    <!-- VIEW 3: CLAUDE-PROJECTS-STYLE KNOWLEDGE VAULT (Text + Voice + Deep Thinking + Files) -->
+    <!-- VIEW 3: CLAUDE-PROJECTS + WHATSAPP-STYLE KNOWLEDGE VAULT -->
     <section class="view" id="view-books">
-      <div class="vault-wrap">
+      <div class="vault-wrap" id="vaultStage">
         <div class="vault-grid">
-          <div class="vault-main">
-            <div class="vault-head">
-              <div>
-                <h1 class="vault-title" data-i18n="vault_title">Knowledge Vault</h1>
-              </div>
-              <div style="display:flex;align-items:center;gap:6px">
+          <div class="vault-main" id="vaultMainCol">
+            <!-- Home Header -->
+            <div class="vault-head vault-home-head">
+              <h1 class="vault-title" data-i18n="vault_title">Knowledge Vault</h1>
+            </div>
+
+            <!-- Active Chat Header (Only visible when chatting!) -->
+            <div class="vault-chat-bar">
+              <button type="button" class="pill pill-ghost pill-sm" id="vaultBackBtn">
+                <svg class="ic ic-sm"><use href="#ic-back"/></svg><span data-i18n="back_vault">Vault</span>
+              </button>
+              <div class="vault-chat-title" id="vaultActiveTitle">Vault Chat</div>
+              <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
                 <button type="button" class="pill pill-sm" id="vaultNewChatBtn">
                   <svg class="ic ic-sm"><use href="#ic-plus"/></svg><span data-i18n="new_chat">New chat</span>
                 </button>
@@ -1705,17 +1799,24 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
               </div>
             </div>
 
-            <div class="vault-composer">
-              <textarea id="vaultChatInput" class="vault-textarea" rows="2" placeholder="Ask Sasayaku about your books, PDFs, bills, or images…" data-i18n-ph="vault_ph"></textarea>
+            <!-- Scrollable WhatsApp-Style Top-to-Bottom Chat Thread -->
+            <div class="vault-thread" id="vaultChatThread"></div>
+
+            <!-- Single Smart Composer (Centered on Home, Pinned at Bottom in Chat!) -->
+            <div class="vault-composer" id="vaultComposerBox">
+              <textarea id="vaultChatInput" class="vault-textarea" rows="2" placeholder="Ask Sasayaku about your PDFs, DOCX, notes, bills, or images…" data-i18n-ph="vault_ph"></textarea>
               <div class="vault-comp-bar">
                 <div class="vault-comp-left">
-                  <button type="button" class="pill pill-ghost pill-icon pill-sm" id="booksPickBtn" data-tip="Upload Files" aria-label="Upload files">
-                    <svg class="ic ic-sm"><use href="#ic-plus"/></svg>
-                  </button>
-                  <button type="button" class="pill pill-ghost pill-sm" id="booksScanBtn">
-                    <svg class="ic ic-sm"><use href="#ic-scan"/></svg><span data-i18n="scan_invoice">Scan</span>
-                  </button>
-                  <div class="act-dd left" id="vaultThinkDD">
+                  <div class="act-dd left up" id="vaultPlusDD">
+                    <button type="button" class="pill pill-ghost pill-icon pill-sm" id="vaultPlusBtn" data-tip="Attach or Scan" aria-label="Attach or scan">
+                      <svg class="ic ic-sm"><use href="#ic-plus"/></svg>
+                    </button>
+                    <div class="act-dd-pop" role="menu">
+                      <button type="button" class="act-dd-item" id="booksPickBtn"><span data-i18n="attach_files">Attach Files</span><span class="tag">PDF/IMG</span></button>
+                      <button type="button" class="act-dd-item" id="booksScanBtn"><span data-i18n="scan_invoice">Scan Invoice / Photo</span><span class="tag">OCR</span></button>
+                    </div>
+                  </div>
+                  <div class="act-dd left up" id="vaultThinkDD">
                     <button type="button" class="pill pill-sm" id="vaultThinkBtn" aria-haspopup="listbox" aria-expanded="false">
                       <span id="vaultThinkLbl">Balanced</span><svg class="ic ic-sm"><use href="#ic-chevron"/></svg>
                     </button>
@@ -1727,7 +1828,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
                   </div>
                 </div>
                 <div class="vault-comp-right">
-                  <button type="button" class="pill pill-ghost pill-icon pill-sm" id="vaultMicBtn" data-tip="Voice question" aria-label="Voice question">
+                  <button type="button" class="pill pill-ghost pill-icon pill-sm" id="vaultMicBtn" data-tip="Dictate prompt" aria-label="Dictate prompt">
                     <svg class="ic ic-sm"><use href="#ic-mic"/></svg>
                   </button>
                   <button type="button" class="pill pill-pri pill-sm" id="vaultSendBtn" data-i18n="ask">Ask</button>
@@ -1735,8 +1836,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
               </div>
             </div>
 
-            <div class="vault-thread" id="vaultChatThread"></div>
-
+            <!-- Recents List (Home View Only — Never Congested with Active Chat!) -->
             <div id="vaultRecentsWrap">
               <div class="vault-recents-head" data-i18n="recents">Recents</div>
               <div class="vault-recents" id="vaultRecentsList"></div>
@@ -1745,40 +1845,19 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 
           <aside class="vault-side">
             <div class="vault-side-card">
-              <div class="vault-side-row">
-                <div class="vault-side-lbl">
-                  <svg class="ic ic-sm"><use href="#ic-sliders"/></svg>
-                  <div><strong data-i18n="instructions">Instructions</strong><span id="vaultInstMeta" style="display:block">Project guidance</span></div>
-                </div>
-                <button type="button" class="pill pill-ghost pill-sm" id="vaultInstEditBtn" data-i18n="edit">Edit</button>
-              </div>
-              <div class="vault-side-row">
-                <div class="vault-side-lbl">
-                  <svg class="ic ic-sm"><use href="#ic-book"/></svg>
-                  <div><strong data-i18n="context">Context</strong><span id="vaultCtxCount" style="display:block">0 files</span></div>
-                </div>
-                <button type="button" class="pill pill-ghost pill-sm" id="vaultCtxAddBtn" data-i18n="add">Add</button>
-              </div>
-              <div class="vault-side-row">
+              <div class="vault-side-row" id="vaultMemRow" role="button" tabindex="0">
                 <div class="vault-side-lbl">
                   <svg class="ic ic-sm"><use href="#ic-shield"/></svg>
                   <div><strong data-i18n="memory">Memory</strong><span id="vaultMemCount" style="display:block">0 saved</span></div>
                 </div>
-                <button type="button" class="pill pill-ghost pill-sm" id="vaultMemViewBtn" data-i18n="view">View</button>
-              </div>
-              <div class="vault-side-row">
-                <div class="vault-side-lbl">
-                  <svg class="ic ic-sm"><use href="#ic-list"/></svg>
-                  <div><strong data-i18n="scheduled">Scheduled</strong><span id="vaultSchedCount" style="display:block">0 upcoming</span></div>
-                </div>
-                <button type="button" class="pill pill-ghost pill-sm" id="vaultSchedAddBtn" data-i18n="add">Add</button>
+                <span class="pill pill-ghost pill-sm" data-i18n="view">View</span>
               </div>
             </div>
 
-            <div class="dropzone vault-mini-dz" id="bookDropzone">
+            <div class="dropzone vault-mini-dz" id="bookDropzone" role="button" tabindex="0" aria-label="Click or drop files to upload">
               <span class="dz-ic"><svg class="ic ic-out"><use href="#ic-book"/></svg><svg class="ic ic-fill"><use href="#ic-book-fill"/></svg></span>
-              <div style="font-size:13px;font-weight:600" data-i18n="drop_files">Drop PDFs, bills, or images</div>
-              <div class="sub-text" style="font-size:11.5px" data-i18n="drop_files_sub">Up to 250 MB · Hybrid BM25 + RRF search</div>
+              <div style="font-size:13px;font-weight:600" data-i18n="drop_files">Click or drop PDFs, DOCX, bills, or images</div>
+              <div class="sub-text" style="font-size:11.5px" data-i18n="drop_files_sub">Up to 250 MB · Enterprise Hybrid RAG + Vision</div>
             </div>
 
             <div class="vault-side-card">
@@ -1788,7 +1867,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
                   <button type="button" data-vtab="imgs" data-i18n="images">Images</button>
                 </div>
                 <button type="button" class="pill pill-ghost pill-icon pill-sm" id="refreshVaultBtn" data-tip="Refresh" aria-label="Refresh">
-                  <svg class="ic ic-sm"><use href="#ic-plus" style="transform:rotate(45deg);display:none"/><use href="#ic-list"/></svg>
+                  <svg class="ic ic-sm ic-spin"><use href="#ic-refresh"/></svg>
                 </button>
               </div>
               <div class="list-stack" id="booksList"></div>
@@ -1804,12 +1883,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
       <div class="page-wrap">
         <div class="card">
           <div class="card-head">
-            <div style="display:flex;align-items:center;gap:10px">
-              <div class="card-title" data-i18n="tasks">Tasks</div>
-              <button type="button" class="pill pill-pri pill-sm" id="openTaskStudioBtn">
-                <svg class="ic ic-sm"><use href="#ic-plus"/></svg><span data-i18n="create_ai">New / AI</span>
-              </button>
-            </div>
+            <div class="card-title" data-i18n="tasks">Tasks</div>
             <div class="seg" id="taskTabSeg">
               <button type="button" class="active" data-ttab="todos" data-i18n="todos">To-Dos</button>
               <button type="button" data-ttab="reminders" data-i18n="reminders">Reminders</button>
@@ -1950,11 +2024,46 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
     </div>
 
     <div class="set-pane" id="spane-prompt">
-      <div class="sub-text" data-i18n="prompt_desc">Enterprise voice system prompt applied automatically for the active role. Customize freely or reset anytime.</div>
-      <textarea id="customInst" rows="12" class="field" style="border-radius:18px;height:auto;padding:14px;line-height:1.55;font-size:12.5px"></textarea>
-      <div style="display:flex;gap:8px;justify-content:flex-end">
-        <button type="button" class="pill" id="resetPromptBtn" data-i18n="reset_default">Reset to Role Default</button>
-        <button type="button" class="pill pill-pri" id="savePromptBtn" data-i18n="save_prompt">Save Prompt</button>
+      <!-- Box 1: Voice Assistant System Prompt -->
+      <div style="display:flex;flex-direction:column;gap:10px;padding-bottom:16px;border-bottom:1px solid var(--border)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <div>
+            <strong style="font-size:14px">Voice Assistant System Prompt</strong>
+            <div class="sub-text" data-i18n="prompt_desc">Enterprise voice system prompt applied automatically for the active role.</div>
+          </div>
+          <div class="seg" id="voiceStyleSeg">
+            <button type="button" class="active" data-vstyle="default">Default</button>
+            <button type="button" data-vstyle="concise">Concise</button>
+            <button type="button" data-vstyle="points">In Points</button>
+            <button type="button" data-vstyle="expressive">Expressive</button>
+          </div>
+        </div>
+        <textarea id="customInst" rows="8" class="field" style="border-radius:16px;height:auto;padding:12px 14px;line-height:1.52;font-size:12.5px;flex:0 0 auto;width:100%"></textarea>
+        <div style="display:flex;gap:8px;justify-content:flex-end">
+          <button type="button" class="pill pill-sm" id="resetPromptBtn" data-i18n="reset_default">Reset Default</button>
+          <button type="button" class="pill pill-pri pill-sm" id="savePromptBtn" data-i18n="save_prompt">Save Voice Prompt</button>
+        </div>
+      </div>
+
+      <!-- Box 2: Knowledge Vault LLM Text System Prompt -->
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <div>
+            <strong style="font-size:14px">Knowledge Vault (Text LLM) System Prompt</strong>
+            <div class="sub-text" data-i18n="vault_inst_sub">Applied by default to all Knowledge Vault document &amp; image chats.</div>
+          </div>
+          <div class="seg" id="vaultStyleSeg">
+            <button type="button" class="active" data-kstyle="default">Default</button>
+            <button type="button" data-kstyle="concise">Concise</button>
+            <button type="button" data-kstyle="points">In Points</button>
+            <button type="button" data-kstyle="expressive">Expressive</button>
+          </div>
+        </div>
+        <textarea id="vaultSysPrompt" rows="8" class="field" style="border-radius:16px;height:auto;padding:12px 14px;line-height:1.52;font-size:12.5px;flex:0 0 auto;width:100%"></textarea>
+        <div style="display:flex;gap:8px;justify-content:flex-end">
+          <button type="button" class="pill pill-sm" id="resetVaultPromptBtn">Reset Default</button>
+          <button type="button" class="pill pill-pri pill-sm" id="saveVaultPromptBtn">Save Vault Prompt</button>
+        </div>
       </div>
     </div>
 
@@ -2141,7 +2250,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
         <input type="text" class="field" id="tcTodoText" placeholder="What needs to get done?" data-i18n-ph="todo_ph">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
           <span class="sub-text" data-i18n="priority">Priority</span>
-          <div class="seg" id="tcPrioSeg">
+          <div class="seg prio-seg" id="tcPrioSeg" data-active-prio="normal">
             <button type="button" data-prio="low" data-i18n="low">Low</button>
             <button type="button" class="active" data-prio="normal" data-i18n="normal">Normal</button>
             <button type="button" data-prio="high" data-i18n="high">High</button>
@@ -2155,6 +2264,15 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
         <div style="display:flex;align-items:center;gap:10px">
           <span class="sub-text" style="white-space:nowrap" data-i18n="date_time">Date &amp; Time</span>
           <input type="datetime-local" class="field" id="tcRemWhen">
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+          <span class="sub-text" data-i18n="priority">Priority</span>
+          <div class="seg prio-seg" id="tcRemPrioSeg" data-active-prio="normal">
+            <button type="button" data-prio="low" data-i18n="low">Low</button>
+            <button type="button" class="active" data-prio="normal" data-i18n="normal">Normal</button>
+            <button type="button" data-prio="high" data-i18n="high">High</button>
+            <button type="button" data-prio="urgent" data-i18n="urgent">Urgent</button>
+          </div>
         </div>
       </div>
 
@@ -2203,7 +2321,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
     </div>
     <div id="tePrioWrap" style="display:none;align-items:center;justify-content:space-between;gap:10px">
       <span class="sub-text" data-i18n="priority">Priority</span>
-      <div class="seg" id="tePrioSeg">
+      <div class="seg prio-seg" id="tePrioSeg" data-active-prio="normal">
         <button type="button" data-prio="low" data-i18n="low">Low</button>
         <button type="button" data-prio="normal" data-i18n="normal">Normal</button>
         <button type="button" data-prio="high" data-i18n="high">High</button>
@@ -2295,10 +2413,11 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   </button>
 </div>
 
-<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="toasts" id="toasts" popover="manual" aria-live="polite"></div>
 
 <script src="/static/duplex.js?v=20261229c"></script>
 <script src="/static/neural-orb.js?v=20261229a"></script>
+<script src="/static/i18n.js?v=20261229d"></script>
 <script>
 (()=>{
 'use strict';
@@ -2444,11 +2563,83 @@ const state = {
 if (window.matchMedia('(max-width: 860px)').matches) $('#shell').classList.add('nav-collapsed');
 
 function toast(msg) {
+  const box = $('#toasts');
+  if (!box) return;
+  try { if (typeof box.showPopover === 'function') { box.hidePopover?.(); box.showPopover(); } } catch {}
   const el = document.createElement('div');
   el.className = 'toast';
   el.textContent = msg;
-  $('#toasts').appendChild(el);
-  setTimeout(() => { el.style.opacity='0'; el.style.transition='opacity 200ms'; setTimeout(() => el.remove(), 220); }, 3200);
+  box.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transition = 'opacity 200ms';
+    setTimeout(() => {
+      el.remove();
+      if (!box.children.length) {
+        try { box.hidePopover?.(); } catch {}
+      }
+    }, 220);
+  }, 3400);
+}
+
+/* Tunnel-Proof Async JSON Fetcher (100% Immune to Serveo 5s Proxy 502 Drops!) */
+async function fetchJsonTunnelSafe(url, fetchOpts = {}, timeoutMs = 95000) {
+  const hdrs = {...(fetchOpts.headers || {}), 'X-Async-Job': '1'};
+  let resp = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      resp = await fetch(url, {...fetchOpts, headers: hdrs});
+      if (resp.status >= 500 && attempt === 0) {
+        await new Promise(r => setTimeout(r, 350));
+        continue;
+      }
+      break;
+    } catch (err) {
+      if (attempt === 1) throw err;
+      await new Promise(r => setTimeout(r, 350));
+    }
+  }
+  if (!resp) throw new Error('Network unavailable');
+  const txt = await resp.text();
+  let data = {};
+  try { data = txt ? JSON.parse(txt) : {}; } catch { data = {message: txt.slice(0, 200) || `HTTP ${resp.status}`}; }
+  if (!resp.ok) return {ok: false, status: resp.status, data};
+  if (!data.job_id) return {ok: true, status: resp.status, data};
+
+  const jid = data.job_id;
+  const deadline = Date.now() + timeoutMs;
+  let cursor = 0;
+  let failStreak = 0;
+  while (Date.now() < deadline) {
+    try {
+      const pr = await fetch(`/api/jobs/${encodeURIComponent(jid)}?after=${cursor}`, {headers: H, cache: 'no-store'});
+      if (!pr.ok) {
+        if (pr.status === 404) throw new Error('Request expired — please try again');
+        failStreak++;
+        if (failStreak >= 4) throw new Error(`Server error (${pr.status})`);
+        await new Promise(r => setTimeout(r, 400));
+        continue;
+      }
+      failStreak = 0;
+      const pd = await pr.json();
+      cursor = typeof pd.cursor === 'number' ? pd.cursor : cursor;
+      for (const ev of (pd.events || [])) {
+        if (ev.type === 'result') {
+          const st = Number(ev.status || 200);
+          return {ok: st >= 200 && st < 300, status: st, data: ev.data || {}};
+        }
+        if (ev.type === 'error') {
+          return {ok: false, status: 500, data: {message: ev.message || 'Request failed'}};
+        }
+      }
+      if (pd.done) break;
+    } catch (err) {
+      failStreak++;
+      if (failStreak >= 4) throw err;
+      await new Promise(r => setTimeout(r, 450));
+    }
+  }
+  throw new Error('Request timed out — please try again');
 }
 
 function btnFlash(btn, kind='done', ms=900) {
@@ -4047,13 +4238,13 @@ function pushTranscript(role, text) {
 }
 
 async function translateSingleText(text, targetLang) {
-  const r = await fetch('/api/translate', {
+  const res = await fetchJsonTunnelSafe('/api/translate', {
     method:'POST', headers:{...H, 'Content-Type':'application/json'},
     body: JSON.stringify({text: String(text || '').slice(0, 1800), target_language: targetLang, source_language: 'auto'}),
   });
-  const d = await r.json().catch(() => ({}));
+  const d = res.data || {};
   const out = d.translated_text || d.translated || d.text || '';
-  if (!r.ok || !out) throw new Error(d.message || 'Translate failed');
+  if (!res.ok || !out) throw new Error(d.message || 'Translate failed');
   return out;
 }
 
@@ -4224,72 +4415,7 @@ const UI_LANGS = [
   {code:'uk', name:'Ukrainian', native:'Українська', grp:'Global', rtl:false},
   {code:'ur', name:'Urdu', native:'اردو', grp:'Global', rtl:true},
 ];
-const UI_DICT = {
-  en:{
-    new_s:'New session',voice:'Voice',skydive:'Skydive',vault:'Vault',tasks:'Tasks',terminal:'Terminal',history:'History',theme:'Theme',settings:'Settings',ready:'Ready',speak:'Speak',attach:'Attach',scan:'Scan',transcript:'Transcript',general:'General',voice_tone:'Voice & Tone',sys_prompt:'System Prompt',safety:'Safety & Audit',
-    appearance:'Appearance',appearance_sub:'Switch between Obsidian Red, Intel White, and Sage Ink',ui_lang:'Interface Language',ui_lang_sub:'Translate the entire app UI (Indian + global languages)',search_langs:'Search 29 languages…',inference_engine:'Inference Engine',inference_sub:'Cloud for full speed, Private Local for on-device privacy',cloud:'Cloud',private_local:'Private Local',live_captions:'Live Captions',live_captions_sub:'Show spoken words and replies beneath the orb',skydive_speed:'Skydive Cursor Speed',skydive_speed_sub:'How fast Skydive glides across your screen',slow:'Slow',normal:'Normal',fast:'Fast',session_budget:'Session Budget',
-    expressive_delivery:'Expressive Delivery',expressive_sub:'Control emotional warmth and inflection',neutral:'Neutral',warm:'Warm',expressive:'Expressive',voice_persona:'Voice Persona',voice_persona_sub:'Quick speaking style',default_lbl:'Default',soft:'Soft',tutor:'Tutor',casual:'Casual',speaker_voice:'Speaker Voice',speaker_voice_sub:'Switch across all 59 Bulbul v4 voices',search_voices:'Search voices…',pace:'Pace',pitch:'Pitch',loudness:'Loudness',save_voice:'Save Voice',
-    prompt_desc:'Enterprise voice system prompt applied automatically for the active role. Customize freely or reset anytime.',reset_default:'Reset to Role Default',save_prompt:'Save Prompt',
-    approval_gate:'Human Approval Gate',approval_gate_sub:'Pause before destructive or external actions',safety_thresh:'Safety Threshold',prism_test_ph:'Test action risk (e.g. Delete all files in Downloads)…',test:'Test',save_policy:'Save Policy',col_time:'Time',col_action:'Action',col_decision:'Decision',col_risk:'Risk',
-    vault_title:'Knowledge Vault',new_chat:'New chat',export:'Export',copy_export:'Copy / Export',copy_md:'Copy Markdown',export_md:'Export Markdown',export_docx:'Export Word',export_pdf:'Export PDF',share:'Share',vault_ph:'Ask Sasayaku about your books, PDFs, bills, or images…',scan_invoice:'Scan',think_fast:'Fast',think_balanced:'Balanced',think_deep:'Deep Thinking',ask:'Ask',recents:'Recents',instructions:'Instructions',context:'Context',memory:'Memory',scheduled:'Scheduled',edit:'Edit',add:'Add',view:'View',drop_files:'Drop PDFs, bills, or images',drop_files_sub:'Up to 250 MB · Hybrid BM25 + RRF search',documents:'Documents',images:'Images',
-    create_ai:'New / AI',todos:'To-Dos',reminders:'Reminders',drafts:'Drafts',task_quick_ph:'Quick add a task, or click + to create Reminders & AI Drafts…',task_studio:'Tasks & Drafts Studio',ai_assistant:'AI Assistant',manual:'Manual',tc_ai_sub:'Chat naturally to create To-Dos, timed Reminders, and WhatsApp / Email / Slack Drafts in one shot.',tc_ai_ph:'e.g. Remind me to call Priya at 6 PM, add a high-priority task, and write a WhatsApp draft to Raj…',custom_inst_opt:'Custom Instructions & Context (optional)',tc_inst_ph:'e.g. Keep WhatsApp drafts concise in Hinglish; use formal English for emails…',create_with_ai:'Create with AI',item_type:'Type',todo_ph:'What needs to get done?',priority:'Priority',low:'Low',high:'High',urgent:'Urgent',rem_ph:'What should I remind you about?',date_time:'Date & Time',rec_ph:'Recipient (e.g. Raj, HR Team…)',draft_ph:'Write message or click Draft with AI below…',draft_with_ai:'Write Draft with AI',save:'Save',edit_item:'Edit Item',recipient:'Recipient',content:'Content',cancel:'Cancel',save_changes:'Save Changes',confirm_change:'Confirm Change',confirm:'Confirm',vault_inst_title:'Vault Instructions',vault_inst_sub:'Custom system instructions applied automatically to every Knowledge Vault chat.',clear:'Clear',command:'Command',cmd_ph:'Type / for commands or ask anything…',translate:'Translate',ts_empty:'Your voice conversation appears here.',translating:'Translating',you:'You',copy:'Copy',copied:'Copied',computer:'Computer',android:'Android',connect_device:'Connect Device',thinking_summary:'Thinking process',no_tasks:'No tasks yet.',no_rems:'No reminders scheduled.',no_drafts:'No drafts yet.',no_docs:'No documents indexed yet.',no_imgs:'No images uploaded yet.',
-  },
-  hi:{
-    new_s:'नया सत्र',voice:'वॉइस',skydive:'स्काईडाइव',vault:'वॉल्ट',tasks:'कार्य',terminal:'टर्मिनल',history:'इतिहास',theme:'थीम',settings:'सेटिंग्स',ready:'तैयार',speak:'बोलें',attach:'अटैच',scan:'स्कैन',transcript:'ट्रांसक्रिप्ट',general:'सामान्य',voice_tone:'आवाज़ और टोन',sys_prompt:'सिस्टम प्रॉम्प्ट',safety:'सुरक्षा और ऑडिट',
-    appearance:'रूप और थीम',appearance_sub:'ओब्सीडियन रेड, इंटेल व्हाइट और सेज इंक बदलें',ui_lang:'इंटरफ़ेस भाषा',ui_lang_sub:'पूरे ऐप की भाषा बदलें (भारतीय + वैश्विक भाषाएँ)',search_langs:'29 भाषाएँ खोजें…',inference_engine:'इंफ़रेंस इंजन',inference_sub:'तेज़ गति के लिए क्लाउड, गोपनीयता के लिए प्राइवेट लोकल',cloud:'क्लाउड',private_local:'प्राइवेट लोकल',live_captions:'लाइव कैप्शन',live_captions_sub:'ऑर्ब के नीचे बोले गए शब्द और उत्तर दिखाएँ',skydive_speed:'स्काईडाइव कर्सर गति',skydive_speed_sub:'कर्सर स्क्रीन पर कितनी तेज़ी से चले',slow:'धीमा',normal:'सामान्य',fast:'तेज़',session_budget:'सत्र बजट',
-    expressive_delivery:'भावपूर्ण वाणी',expressive_sub:'आवाज़ की भावना और उतार-चढ़ाव नियंत्रित करें',neutral:'सामान्य',warm:'सौम्य',expressive:'भावपूर्ण',voice_persona:'आवाज़ शैली',voice_persona_sub:'बोलने की त्वरित शैली',default_lbl:'डिफ़ॉल्ट',soft:'मृदु',tutor:'शिक्षक',casual:'सहज',speaker_voice:'वक्ता की आवाज़',speaker_voice_sub:'सभी 59 बुलबुल v4 आवाज़ों में से चुनें',search_voices:'आवाज़ खोजें…',pace:'गति',pitch:'स्वर (पिच)',loudness:'आवाज़ स्तर',save_voice:'आवाज़ सहेजें',
-    prompt_desc:'सक्रिय भूमिका के लिए एंटरप्राइज़ वॉइस सिस्टम प्रॉम्प्ट। आवश्यकतानुसार बदलें या रीसेट करें।',reset_default:'डिफ़ॉल्ट पर रीसेट करें',save_prompt:'प्रॉम्प्ट सहेजें',
-    approval_gate:'मानव स्वीकृति गेट',approval_gate_sub:'संवेदनशील या बाहरी क्रियाओं से पहले रोकें',safety_thresh:'सुरक्षा सीमा',prism_test_ph:'जोखिम जाँचें (जैसे सभी फ़ाइलें हटाएँ)…',test:'जाँचें',save_policy:'नीति सहेजें',col_time:'समय',col_action:'क्रिया',col_decision:'निर्णय',col_risk:'जोखिम',
-    vault_title:'नॉलेज वॉल्ट',new_chat:'नई चैट',export:'निर्यात',copy_export:'कॉपी / निर्यात',copy_md:'मार्कडाउन कॉपी करें',export_md:'मार्कडाउन डाउनलोड (.md)',export_docx:'वर्ड डाउनलोड (.docx)',export_pdf:'पीडीएफ डाउनलोड (.pdf)',share:'साझा करें',vault_ph:'अपनी किताबों, पीडीएफ, बिल या छवियों के बारे में पूछें…',scan_invoice:'स्कैन',think_fast:'तेज़',think_balanced:'संतुलित',think_deep:'गहन चिंतन',ask:'पूछें',recents:'हाल की चैट',instructions:'निर्देश',context:'संदर्भ फ़ाइलें',memory:'स्मृति',scheduled:'निर्धारित',edit:'संपादित करें',add:'जोड़ें',view:'देखें',drop_files:'पीडीएफ, बिल या छवियाँ यहाँ डालें',drop_files_sub:'250 MB तक · हाइब्रिड BM25 + RRF खोज',documents:'दस्तावेज़',images:'छवियाँ',
-    create_ai:'नया / AI',todos:'कार्य-सूची',reminders:'रिमाइंडर',drafts:'ड्राफ़्ट',task_quick_ph:'तुरंत कार्य जोड़ें, या रिमाइंडर और AI ड्राफ़्ट के लिए + दबाएँ…',task_studio:'कार्य और ड्राफ़्ट स्टूडियो',ai_assistant:'AI सहायक',manual:'मैनुअल',tc_ai_sub:'एक ही बार में कार्य, समयबद्ध रिमाइंडर और व्हाट्सएप / ईमेल ड्राफ़्ट बनाएँ।',tc_ai_ph:'जैसे शाम 6 बजे प्रिया को कॉल करने का रिमाइंडर सेट करें और राज के लिए व्हाट्सएप ड्राफ़्ट लिखें…',custom_inst_opt:'कस्टम निर्देश और संदर्भ (वैकल्पिक)',tc_inst_ph:'जैसे व्हाट्सएप ड्राफ़्ट संक्षिप्त और विनम्र रखें…',create_with_ai:'AI से बनाएँ',item_type:'प्रकार',todo_ph:'क्या करना है?',priority:'प्राथमिकता',low:'कम',high:'उच्च',urgent:'तत्काल',rem_ph:'क्या याद दिलाना है?',date_time:'तारीख और समय',rec_ph:'प्राप्तकर्ता (जैसे राज, एचआर टीम)…',draft_ph:'संदेश लिखें या नीचे AI से लिखवाएँ…',draft_with_ai:'AI से ड्राफ़्ट लिखें',save:'सहेजें',edit_item:'संपादित करें',recipient:'प्राप्तकर्ता',content:'विवरण',cancel:'रद्द करें',save_changes:'परिवर्तन सहेजें',confirm_change:'परिवर्तन की पुष्टि करें',confirm:'पुष्टि करें',vault_inst_title:'वॉल्ट निर्देश',vault_inst_sub:'हर नॉलेज वॉल्ट चैट में अपने आप लागू होने वाले निर्देश।',clear:'साफ़ करें',command:'कमांड',cmd_ph:'कमांड के लिए / लिखें या कुछ भी पूछें…',translate:'अनुवाद करें',ts_empty:'आपकी बातचीत यहाँ दिखाई देगी।',translating:'अनुवाद हो रहा है',you:'आप',copy:'कॉपी',copied:'कॉपी किया गया',computer:'कंप्यूटर',android:'एंड्रॉइड',connect_device:'डिवाइस जोड़ें',thinking_summary:'विचार प्रक्रिया',no_tasks:'अभी कोई कार्य नहीं है।',no_rems:'कोई रिमाइंडर निर्धारित नहीं है।',no_drafts:'अभी कोई ड्राफ़्ट नहीं है।',no_docs:'अभी कोई दस्तावेज़ नहीं है।',no_imgs:'अभी कोई छवि नहीं है।',
-  },
-  pa:{
-    new_s:'ਨਵਾਂ ਸੈਸ਼ਨ',voice:'ਆਵਾਜ਼',skydive:'ਸਕਾਈਡਾਈਵ',vault:'ਵਾਲਟ',tasks:'ਕੰਮ',terminal:'ਟਰਮੀਨਲ',history:'ਇਤਿਹਾਸ',theme:'ਥੀਮ',settings:'ਸੈਟਿੰਗਾਂ',ready:'ਤਿਆਰ',speak:'ਬੋਲੋ',attach:'ਨੱਥੀ ਕਰੋ',scan:'ਸਕੈਨ',transcript:'ਟ੍ਰਾਂਸਕ੍ਰਿਪਟ',general:'ਆਮ',voice_tone:'ਆਵਾਜ਼ ਅਤੇ ਟੋਨ',sys_prompt:'ਸਿਸਟਮ ਪ੍ਰੋਂਪਟ',safety:'ਸੁਰੱਖਿਆ',
-    appearance:'ਦਿੱਖ',appearance_sub:'ਥੀਮ ਬਦਲੋ',ui_lang:'ਇੰਟਰਫੇਸ ਭਾਸ਼ਾ',ui_lang_sub:'ਪੂਰੇ ਐਪ ਦੀ ਭਾਸ਼ਾ ਬਦਲੋ',inference_engine:'ਇੰਜਣ',cloud:'ਕਲਾਊਡ',private_local:'ਪ੍ਰਾਈਵੇਟ ਲੋਕਲ',live_captions:'ਲਾਈਵ ਕੈਪਸ਼ਨ',skydive_speed:'ਕਰਸਰ ਗਤੀ',slow:'ਹੌਲੀ',normal:'ਆਮ',fast:'ਤੇਜ਼',session_budget:'ਸੈਸ਼ਨ ਬਜਟ',
-    expressive_delivery:'ਭਾਵਪੂਰਨ ਆਵਾਜ਼',neutral:'ਆਮ',warm:'ਨਰਮ',expressive:'ਭਾਵਪੂਰਨ',voice_persona:'ਆਵਾਜ਼ ਸ਼ੈਲੀ',speaker_voice:'ਬੁਲਾਰੇ ਦੀ ਆਵਾਜ਼',pace:'ਗਤੀ',pitch:'ਪਿੱਚ',loudness:'ਆਵਾਜ਼',save_voice:'ਆਵਾਜ਼ ਸੰਭਾਲੋ',save_prompt:'ਪ੍ਰੋਂਪਟ ਸੰਭਾਲੋ',reset_default:'ਰੀਸੈਟ',approval_gate:'ਮਨਜ਼ੂਰੀ ਗੇਟ',safety_thresh:'ਸੁਰੱਖਿਆ ਸੀਮਾ',test:'ਜਾਂਚ',save_policy:'ਨੀਤੀ ਸੰਭਾਲੋ',
-    vault_title:'ਨਾਲੇਜ ਵਾਲਟ',new_chat:'ਨਵੀਂ ਚੈਟ',export:'ਐਕਸਪੋਰਟ',copy_export:'ਕਾਪੀ / ਐਕਸਪੋਰਟ',copy_md:'ਮਾਰਕਡਾਊਨ ਕਾਪੀ',export_md:'ਐਕਸਪੋਰਟ .md',export_docx:'ਐਕਸਪੋਰਟ .docx',export_pdf:'ਐਕਸਪੋਰਟ .pdf',share:'ਸਾਂਝਾ ਕਰੋ',ask:'ਪੁੱਛੋ',recents:'ਹਾਲੀਆ',instructions:'ਹਦਾਇਤਾਂ',context:'ਸੰਦਰਭ',memory:'ਯਾਦਦਾਸ਼ਤ',scheduled:'ਨਿਰਧਾਰਤ',edit:'ਸੋਧੋ',add:'ਜੋੜੋ',view:'ਵੇਖੋ',documents:'ਦਸਤਾਵੇਜ਼',images:'ਤਸਵੀਰਾਂ',
-    create_ai:'ਨਵਾਂ / AI',todos:'ਕੰਮ',reminders:'ਰਿਮਾਈਂਡਰ',drafts:'ਡਰਾਫਟ',task_studio:'ਕੰਮ ਅਤੇ ਡਰਾਫਟ ਸਟੂਡੀਓ',ai_assistant:'AI ਸਹਾਇਕ',manual:'ਮੈਨੁਅਲ',create_with_ai:'AI ਨਾਲ ਬਣਾਓ',save:'ਸੰਭਾਲੋ',cancel:'ਰੱਦ ਕਰੋ',confirm:'ਪੁਸ਼ਟੀ ਕਰੋ',confirm_change:'ਤਬਦੀਲੀ ਦੀ ਪੁਸ਼ਟੀ',translate:'ਅਨੁਵਾਦ',you:'ਤੁਸੀਂ',copy:'ਕਾਪੀ',copied:'ਕਾਪੀ ਹੋ ਗਿਆ',computer:'ਕੰਪਿਊਟਰ',android:'ਐਂਡਰਾਇਡ',connect_device:'ਡਿਵਾਈਸ ਜੋੜੋ',
-  },
-  mr:{
-    new_s:'नवीन सत्र',voice:'आवाज',skydive:'स्कायडाइव्ह',vault:'व्हॉल्ट',tasks:'कामे',terminal:'टर्मिनल',history:'इतिहास',theme:'थीम',settings:'सेटिंग्ज',ready:'तयार',speak:'बोला',attach:'जोडा',scan:'स्कॅन',transcript:'प्रतिलेख',general:'सामान्य',voice_tone:'आवाज व टोन',sys_prompt:'सिस्टम प्रॉम्प्ट',safety:'सुरक्षा',
-    appearance:'दिसणे',ui_lang:'इंटरफेस भाषा',inference_engine:'इंजिन',cloud:'क्लाउड',private_local:'लोकल',live_captions:'लाइव्ह कॅप्शन',skydive_speed:'कर्सर वेग',slow:'हळू',normal:'सामान्य',fast:'वेगवान',session_budget:'बजेट',expressive_delivery:'अभिव्यक्ती',neutral:'सामान्य',warm:'सौम्य',expressive:'भावपूर्ण',speaker_voice:'वक्ता आवाज',pace:'वेग',pitch:'पिच',loudness:'आवाज',save_voice:'जतन करा',save_prompt:'जतन करा',approval_gate:'मानवी मान्यता',safety_thresh:'सुरक्षा मर्यादा',save_policy:'धोरण जतन करा',
-    vault_title:'नॉलेज व्हॉल्ट',new_chat:'नवीन चॅट',export:'निर्यात',copy_export:'कॉपी / निर्यात',ask:'विचारा',recents:'अलीकडील',instructions:'सूचना',context:'संदर्भ',memory:'स्मृती',scheduled:'नियोजित',edit:'संपादित करा',add:'जोडा',view:'पहा',documents:'दस्तऐवज',images:'प्रतिमा',todos:'कामे',reminders:'रिमाइंडर',drafts:'मसुदे',task_studio:'कार्य स्टुडिओ',ai_assistant:'AI सहाय्यक',manual:'मॅन्युअल',save:'जतन करा',cancel:'रद्द करा',confirm:'पुष्टी करा',translate:'भाषांतर',you:'तुम्ही',copy:'कॉपी',copied:'कॉपी झाले',computer:'संगणक',android:'अँड्रॉइड',connect_device:'डिव्हाइस जोडा',
-  },
-  ta:{
-    new_s:'புதிய அமர்வு',voice:'குரல்',skydive:'ஸ்கைடைவ்',vault:'வால்ட்',tasks:'பணிகள்',terminal:'டெர்மினல்',history:'வரலாறு',theme:'தீம்',settings:'அமைப்புகள்',ready:'தயார்',speak:'பேசு',attach:'இணை',scan:'ஸ்கேன்',transcript:'உரையாடல்',general:'பொது',voice_tone:'குரல் & தொனி',sys_prompt:'சிஸ்டம் ப்ராம்ட்',safety:'பாதுகாப்பு',
-    appearance:'தோற்றம்',ui_lang:'இடைமுக மொழி',inference_engine:'இயந்திரம்',cloud:'கிளவுட்',private_local:'லோக்கல்',live_captions:'நேரடி வசனம்',session_budget:'பட்ஜெட்',save_voice:'சேமி',save_prompt:'சேமி',save_policy:'சேமி',vault_title:'அறிவு வால்ட்',new_chat:'புதிய அரட்டை',export:'ஏற்றுமதி',copy_export:'நகலெடு / ஏற்றுமதி',ask:'கேள்',recents:'சமீபத்தியவை',instructions:'வழிகாட்டி',context:'கோப்புகள்',memory:'நினைவகம்',scheduled:'திட்டமிட்டவை',edit:'திருத்து',add:'சேர்',view:'பார்',documents:'ஆவணங்கள்',images:'படங்கள்',todos:'பணிகள்',reminders:'நினைவூட்டல்',drafts:'வரைவுகள்',save:'சேமி',cancel:'ரத்து',confirm:'உறுதி',translate:'மொழிபெயர்',you:'நீங்கள்',copy:'நகலெடு',copied:'நகலெடுக்கப்பட்டது',computer:'கணினி',android:'ஆண்ட்ராய்டு',connect_device:'சாதனம் இணை',
-  },
-  te:{
-    new_s:'కొత్త సెషన్',voice:'వాయిస్',skydive:'స్కైడైవ్',vault:'వాల్ట్',tasks:'పనులు',terminal:'టెర్మినల్',history:'చరిత్ర',theme:'థీమ్',settings:'సెట్టింగ్స్',ready:'సిద్ధం',speak:'మాట్లాడండి',attach:'జతచేయి',scan:'స్కాన్',transcript:'ట్రాన్స్క్రిప్ట్',general:'సాధారణం',voice_tone:'వాయిస్ & టోన్',sys_prompt:'సిస్టమ్ ప్రాంప్ట్',safety:'భద్రత',
-    appearance:'రూపం',ui_lang:'భాష',cloud:'క్లౌడ్',private_local:'లోకల్',live_captions:'లైవ్ క్యాప్షన్స్',save_voice:'సేవ్',vault_title:'నాలెడ్జ్ వాల్ట్',new_chat:'కొత్త చాట్',copy_export:'కాపీ / ఎగుమతి',ask:'అడగండి',recents:'ఇటీవలి',instructions:'సూచనలు',context:'ఫైళ్లు',memory:'మెమరీ',scheduled:'షెడ్యూల్',edit:'సవరించు',add:'జోడించు',view:'చూడు',documents:'పత్రాలు',images:'చిత్రాలు',todos:'పనులు',reminders:'రిమైండర్లు',drafts:'డ్రాఫ్ట్లు',save:'సేవ్',cancel:'రద్దు',confirm:'నిర్ధారించు',translate:'అనువదించు',you:'మీరు',copy:'కాపీ',copied:'కాపీ అయింది',
-  },
-  bn:{
-    new_s:'নতুন সেশন',voice:'ভয়েস',skydive:'স্কাইডাইভ',vault:'ভল্ট',tasks:'কাজ',terminal:'টার্মিনাল',history:'ইতিহাস',theme:'থিম',settings:'সেটিংস',ready:'প্রস্তুত',speak:'বলুন',attach:'সংযুক্ত',scan:'স্ক্যান',transcript:'ট্রান্সক্রিপ্ট',general:'সাধারণ',voice_tone:'ভয়েস ও টোন',sys_prompt:'সিস্টেম প্রম্পট',safety:'নিরাপত্তা',
-    appearance:'চেহারা',ui_lang:'ইন্টারফেস ভাষা',cloud:'ক্লাউড',private_local:'লোকাল',live_captions:'লাইভ ক্যাপশন',save_voice:'সংরক্ষণ',vault_title:'নলেজ ভল্ট',new_chat:'নতুন চ্যাট',copy_export:'কপি / এক্সপোর্ট',ask:'জিজ্ঞাসা করুন',recents:'সাম্প্রতিক',instructions:'নির্দেশনা',context:'ফাইল',memory:'মেমোরি',scheduled:'নির্ধারিত',edit:'সম্পাদনা',add:'যোগ করুন',view:'দেখুন',documents:'নথি',images:'ছবি',todos:'কাজ',reminders:'রিমাইন্ডার',drafts:'খসড়া',save:'সংরক্ষণ',cancel:'বাতিল',confirm:'নিশ্চিত করুন',translate:'অনুবাদ',you:'আপনি',copy:'কপি',copied:'কপি হয়েছে',
-  },
-  kn:{new_s:'ಹೊಸ ಸೆಷನ್',voice:'ಧ್ವನಿ',skydive:'ಸ್ಕೈಡೈವ್',vault:'ವಾಲ್ಟ್',tasks:'ಕಾರ್ಯಗಳು',terminal:'ಟರ್ಮಿನಲ್',history:'ಇತಿಹಾಸ',theme:'ಥೀಮ್',settings:'ಸೆಟ್ಟಿಂಗ್‌ಗಳು',ready:'ಸಿದ್ಧ',speak:'ಮಾತನಾಡಿ',attach:'ಲಗತ್ತಿಸಿ',scan:'ಸ್ಕ್ಯಾನ್',transcript:'ಪ್ರತಿಲಿಪಿ',general:'ಸಾಮಾನ್ಯ',voice_tone:'ಧ್ವನಿ & ಟೋನ್',sys_prompt:'ಸಿಸ್ಟಮ್ ಪ್ರಾಂಪ್ಟ್',safety:'ಸುರಕ್ಷತೆ',ui_lang:'ಭಾಷೆ',vault_title:'ಜ್ಞಾನ ವಾಲ್ಟ್',ask:'ಕೇಳಿ',todos:'ಕಾರ್ಯಗಳು',reminders:'ಜ್ಞಾಪನೆಗಳು',drafts:'ಕರಡುಗಳು',add:'ಸೇರಿಸಿ',edit:'ತಿದ್ದು',save:'ಉಳಿಸಿ',cancel:'ರದ್ದು',confirm:'ದೃಢೀಕರಿಸಿ',translate:'ಅನುವಾದ',copy:'ನಕಲಿಸಿ',you:'ನೀವು'},
-  gu:{new_s:'નવું સત્ર',voice:'વૉઇસ',skydive:'સ્કાયડાઇવ',vault:'વૉલ્ટ',tasks:'કાર્યો',terminal:'ટર્મિનલ',history:'ઇતિહાસ',theme:'થીમ',settings:'સેટિંગ્સ',ready:'તૈયાર',speak:'બોલો',attach:'જોડો',scan:'સ્કેન',transcript:'ટ્રાન્સક્રિપ્ટ',general:'સામાન્ય',voice_tone:'અવાજ અને ટોન',sys_prompt:'સિસ્ટમ પ્રોમ્પ્ટ',safety:'સુરક્ષા',ui_lang:'ભાષા',vault_title:'નોલેજ વૉલ્ટ',ask:'પૂછો',todos:'કાર્યો',reminders:'રિમાઇન્ડર',drafts:'ડ્રાફ્ટ',add:'ઉમેરો',edit:'સંપાદિત કરો',save:'સાચવો',cancel:'રદ કરો',confirm:'પુષ્ટિ કરો',translate:'અનુવાદ',copy:'કૉપિ',you:'તમે'},
-  ml:{new_s:'പുതിയ സെഷൻ',voice:'വോയിസ്',skydive:'സ്കൈഡൈവ്',vault:'വോൾട്ട്',tasks:'ജോലികൾ',terminal:'ടെർമിനൽ',history:'ചരിത്രം',theme:'തീം',settings:'ക്രമീകരണങ്ങൾ',ready:'തയ്യാർ',speak:'സംസാരിക്കുക',attach:'ചേർക്കുക',scan:'സ്കാൻ',transcript:'ട്രാൻസ്ക്രിപ്റ്റ്',general:'പൊതുവായത്',voice_tone:'ശബ്ദവും ടോണും',sys_prompt:'സിസ്റ്റം പ്രോംപ്റ്റ്',safety:'സുരക്ഷ',ui_lang:'ഭാഷ',vault_title:'നോളജ് വോൾട്ട്',ask:'ചോദിക്കുക',todos:'ജോലികൾ',reminders:'ഓർമ്മപ്പെടുത്തൽ',drafts:'ഡ്രാഫ്റ്റുകൾ',add:'ചേർക്കുക',edit:'തിരുത്തുക',save:'സേവ്',cancel:'റദ്ദാക്കുക',confirm:'ഉറപ്പിക്കുക',translate:'വിവർത്തനം',copy:'കോപ്പി',you:'നിങ്ങൾ'},
-  od:{new_s:'ନୂତନ ଅଧିବେଶନ',voice:'ଭଏସ୍',skydive:'ସ୍କାଇଡାଇଭ୍',vault:'ଭଲ୍ଟ',tasks:'କାର୍ଯ୍ୟ',terminal:'ଟର୍ମିନାଲ୍',history:'ଇତିହାସ',theme:'ଥିମ୍',settings:'ସେଟିଂସ୍',ready:'ପ୍ରସ୍ତୁତ',speak:'କୁହନ୍ତୁ',attach:'ସଂଲଗ୍ନ',scan:'ସ୍କ୍ୟାନ୍',transcript:'ଟ୍ରାନ୍ସକ୍ରିପ୍ଟ',general:'ସାଧାରଣ',voice_tone:'ସ୍ୱର',sys_prompt:'ସିଷ୍ଟମ୍ ପ୍ରମ୍ପ୍ଟ',safety:'ସୁରକ୍ଷା',ui_lang:'ଭାଷା',vault_title:'ନଲେଜ୍ ଭଲ୍ଟ',ask:'ପଚାରନ୍ତୁ',todos:'କାର୍ଯ୍ୟ',reminders:'ରିମାଇଣ୍ଡର୍',drafts:'ଡ୍ରାଫ୍ଟ',add:'ଯୋଡନ୍ତୁ',edit:'ସମ୍ପାଦନା',save:'ସେଭ୍',cancel:'ବାତିଲ୍',confirm:'ନିଶ୍ଚିତ କରନ୍ତୁ',translate:'ଅନୁବାଦ',copy:'କପି',you:'ଆପଣ'},
-  es:{new_s:'Nueva sesión',voice:'Voz',skydive:'Skydive',vault:'Bóveda',tasks:'Tareas',terminal:'Terminal',history:'Historial',theme:'Tema',settings:'Ajustes',ready:'Listo',speak:'Hablar',attach:'Adjuntar',scan:'Escanear',transcript:'Transcripción',general:'General',voice_tone:'Voz y tono',sys_prompt:'Prompt del sistema',safety:'Seguridad',appearance:'Apariencia',ui_lang:'Idioma de la interfaz',inference_engine:'Motor',cloud:'Nube',private_local:'Local',live_captions:'Subtítulos',vault_title:'Bóveda de Conocimiento',new_chat:'Nuevo chat',copy_export:'Copiar / Exportar',ask:'Preguntar',recents:'Recientes',instructions:'Instrucciones',context:'Contexto',memory:'Memoria',scheduled:'Programado',edit:'Editar',add:'Añadir',view:'Ver',documents:'Documentos',images:'Imágenes',todos:'Tareas',reminders:'Recordatorios',drafts:'Borradores',save:'Guardar',cancel:'Cancelar',confirm:'Confirmar',translate:'Traducir',copy:'Copiar',you:'Tú'},
-  fr:{new_s:'Nouvelle session',voice:'Voix',skydive:'Skydive',vault:'Coffre',tasks:'Tâches',terminal:'Terminal',history:'Historique',theme:'Thème',settings:'Paramètres',ready:'Prêt',speak:'Parler',attach:'Joindre',scan:'Scanner',transcript:'Transcription',general:'Général',voice_tone:'Voix et ton',sys_prompt:'Prompt système',safety:'Sécurité',appearance:'Apparence',ui_lang:'Langue de l’interface',inference_engine:'Moteur',cloud:'Cloud',private_local:'Local',live_captions:'Sous-titres',vault_title:'Coffre de Connaissances',new_chat:'Nouveau chat',copy_export:'Copier / Exporter',ask:'Demander',recents:'Récents',instructions:'Instructions',context:'Contexte',memory:'Mémoire',scheduled:'Planifié',edit:'Modifier',add:'Ajouter',view:'Voir',documents:'Documents',images:'Images',todos:'Tâches',reminders:'Rappels',drafts:'Brouillons',save:'Enregistrer',cancel:'Annuler',confirm:'Confirmer',translate:'Traduire',copy:'Copier',you:'Vous'},
-  de:{new_s:'Neue Sitzung',voice:'Sprache',skydive:'Skydive',vault:'Tresor',tasks:'Aufgaben',terminal:'Terminal',history:'Verlauf',theme:'Design',settings:'Einstellungen',ready:'Bereit',speak:'Sprechen',attach:'Anhängen',scan:'Scannen',transcript:'Transkript',general:'Allgemein',voice_tone:'Stimme & Ton',sys_prompt:'System-Prompt',safety:'Sicherheit',appearance:'Erscheinungsbild',ui_lang:'Sprache',cloud:'Cloud',private_local:'Lokal',live_captions:'Untertitel',vault_title:'Wissenstresor',new_chat:'Neuer Chat',copy_export:'Kopieren / Export',ask:'Fragen',recents:'Zuletzt',instructions:'Anweisungen',context:'Kontext',memory:'Speicher',scheduled:'Geplant',edit:'Bearbeiten',add:'Hinzufügen',view:'Ansehen',documents:'Dokumente',images:'Bilder',todos:'Aufgaben',reminders:'Erinnerungen',drafts:'Entwürfe',save:'Speichern',cancel:'Abbrechen',confirm:'Bestätigen',translate:'Übersetzen',copy:'Kopieren',you:'Du'},
-  ja:{new_s:'新しいセッション',voice:'音声',skydive:'Skydive',vault:'保管庫',tasks:'タスク',terminal:'ターミナル',history:'履歴',theme:'テーマ',settings:'設定',ready:'準備完了',speak:'話す',attach:'添付',scan:'スキャン',transcript:'文字起こし',general:'一般',voice_tone:'音声とトーン',sys_prompt:'システムプロンプト',safety:'安全性',appearance:'外観',ui_lang:'表示言語',cloud:'クラウド',private_local:'ローカル',live_captions:'字幕',vault_title:'ナレッジ保管庫',new_chat:'新規チャット',copy_export:'コピー / 出力',ask:'質問する',recents:'最近',instructions:'指示',context:'ファイル',memory:'メモリ',scheduled:'予定',edit:'編集',add:'追加',view:'表示',documents:'ドキュメント',images:'画像',todos:'タスク',reminders:'リマインダー',drafts:'下書き',save:'保存',cancel:'キャンセル',confirm:'確認',translate:'翻訳',copy:'コピー',you:'あなた'},
-  ko:{new_s:'새 세션',voice:'음성',skydive:'Skydive',vault:'보관함',tasks:'할 일',terminal:'터미널',history:'기록',theme:'테마',settings:'설정',ready:'준비됨',speak:'말하기',attach:'첨부',scan:'스캔',transcript:'대화록',general:'일반',voice_tone:'음성 및 톤',sys_prompt:'시스템 프롬프트',safety:'안전 및 감사',appearance:'테마',ui_lang:'언어',vault_title:'지식 보관함',new_chat:'새 채팅',copy_export:'복사 / 내보내기',ask:'질문',recents:'최근',instructions:'지침',context:'파일',memory:'메모리',scheduled:'예약됨',edit:'편집',add:'추가',view:'보기',todos:'할 일',reminders:'알림',drafts:'초안',save:'저장',cancel:'취소',confirm:'확인',translate:'번역',copy:'복사',you:'나'},
-  zh:{new_s:'新会话',voice:'语音',skydive:'Skydive',vault:'资料库',tasks:'任务',terminal:'终端',history:'历史',theme:'主题',settings:'设置',ready:'就绪',speak:'说话',attach:'附件',scan:'扫描',transcript:'对话记录',general:'通用',voice_tone:'声音与语调',sys_prompt:'系统提示词',safety:'安全与审计',appearance:'外观',ui_lang:'界面语言',cloud:'云端',private_local:'本地',live_captions:'实时字幕',vault_title:'知识资料库',new_chat:'新对话',copy_export:'复制 / 导出',ask:'提问',recents:'最近',instructions:'指令',context:'文件',memory:'记忆',scheduled:'日程',edit:'编辑',add:'添加',view:'查看',documents:'文档',images:'图片',todos:'待办',reminders:'提醒',drafts:'草稿',save:'保存',cancel:'取消',confirm:'确认',translate:'翻译',copy:'复制',you:'你'},
-  ar:{new_s:'جلسة جديدة',voice:'الصوت',skydive:'Skydive',vault:'الخزينة',tasks:'المهام',terminal:'الطرفية',history:'السجل',theme:'المظهر',settings:'الإعدادات',ready:'جاهز',speak:'تحدث',attach:'إرفاق',scan:'مسح',transcript:'النص',general:'عام',voice_tone:'الصوت والنبرة',sys_prompt:'موجه النظام',safety:'الأمان',appearance:'المظهر',ui_lang:'لغة الواجهة',vault_title:'خزينة المعرفة',new_chat:'محادثة جديدة',copy_export:'نسخ / تصدير',ask:'اسأل',recents:'الأخيرة',instructions:'التعليمات',context:'الملفات',memory:'الذاكرة',scheduled:'المجدول',edit:'تعديل',add:'إضافة',view:'عرض',todos:'المهام',reminders:'التذكيرات',drafts:'المسودات',save:'حفظ',cancel:'إلغاء',confirm:'تأكيد',translate:'ترجمة',copy:'نسخ',you:'أنت'},
-  pt:{new_s:'Nova sessão',voice:'Voz',skydive:'Skydive',vault:'Cofre',tasks:'Tarefas',terminal:'Terminal',history:'Histórico',theme:'Tema',settings:'Configurações',ready:'Pronto',speak:'Falar',attach:'Anexar',scan:'Digitalizar',transcript:'Transcrição',general:'Geral',voice_tone:'Voz e tom',sys_prompt:'Prompt do sistema',safety:'Segurança',ui_lang:'Idioma',vault_title:'Cofre de Conhecimento',ask:'Perguntar',todos:'Tarefas',reminders:'Lembretes',drafts:'Rascunhos',add:'Adicionar',edit:'Editar',save:'Salvar',cancel:'Cancelar',confirm:'Confirmar',translate:'Traduzir',copy:'Copiar',you:'Você'},
-  ru:{new_s:'Новая сессия',voice:'Голос',skydive:'Skydive',vault:'Хранилище',tasks:'Задачи',terminal:'Терминал',history:'История',theme:'Тема',settings:'Настройки',ready:'Готов',speak:'Говорить',attach:'Прикрепить',scan:'Сканировать',transcript:'Расшифровка',general:'Общие',voice_tone:'Голос и тон',sys_prompt:'Системный промпт',safety:'Безопасность',ui_lang:'Язык интерфейса',vault_title:'Хранилище знаний',ask:'Спросить',todos:'Задачи',reminders:'Напоминания',drafts:'Черновики',add:'Добавить',edit:'Изменить',save:'Сохранить',cancel:'Отмена',confirm:'Подтвердить',translate:'Перевести',copy:'Копировать',you:'Вы'},
-  it:{new_s:'Nuova sessione',voice:'Voce',skydive:'Skydive',vault:'Archivio',tasks:'Attività',terminal:'Terminale',history:'Cronologia',theme:'Tema',settings:'Impostazioni',ready:'Pronto',speak:'Parla',attach:'Allega',scan:'Scansiona',transcript:'Trascrizione',general:'Generale',voice_tone:'Voce e tono',sys_prompt:'Prompt di sistema',safety:'Sicurezza',ui_lang:'Lingua',vault_title:'Archivio Conoscenze',ask:'Chiedi',todos:'Attività',reminders:'Promemoria',drafts:'Bozze',add:'Aggiungi',edit:'Modifica',save:'Salva',cancel:'Annulla',confirm:'Conferma',translate:'Traduci',copy:'Copia',you:'Tu'},
-  nl:{new_s:'Nieuwe sessie',voice:'Spraak',skydive:'Skydive',vault:'Kluis',tasks:'Taken',terminal:'Terminal',history:'Geschiedenis',theme:'Thema',settings:'Instellingen',ready:'Klaar',speak:'Spreek',attach:'Bijvoegen',scan:'Scannen',transcript:'Transcript',general:'Algemeen',voice_tone:'Stem & toon',sys_prompt:'Systeemprompt',safety:'Veiligheid',ui_lang:'Taal',ask:'Vragen',todos:'Taken',reminders:'Herinneringen',drafts:'Concepten',add:'Toevoegen',edit:'Bewerken',save:'Opslaan',cancel:'Annuleren',confirm:'Bevestigen',translate:'Vertalen',copy:'Kopiëren',you:'Jij'},
-  tr:{new_s:'Yeni oturum',voice:'Ses',skydive:'Skydive',vault:'Kasa',tasks:'Görevler',terminal:'Terminal',history:'Geçmiş',theme:'Tema',settings:'Ayarlar',ready:'Hazır',speak:'Konuş',attach:'Ekle',scan:'Tara',transcript:'Transkript',general:'Genel',voice_tone:'Ses ve Ton',sys_prompt:'Sistem İstemi',safety:'Güvenlik',ui_lang:'Dil',ask:'Sor',todos:'Görevler',reminders:'Hatırlatıcılar',drafts:'Taslaklar',add:'Ekle',edit:'Düzenle',save:'Kaydet',cancel:'İptal',confirm:'Onayla',translate:'Çevir',copy:'Kopyala',you:'Sen'},
-  id:{new_s:'Sesi baru',voice:'Suara',skydive:'Skydive',vault:'Brankas',tasks:'Tugas',terminal:'Terminal',history:'Riwayat',theme:'Tema',settings:'Pengaturan',ready:'Siap',speak:'Bicara',attach:'Lampirkan',scan:'Pindai',transcript:'Transkrip',general:'Umum',voice_tone:'Suara & Nada',sys_prompt:'Prompt Sistem',safety:'Keamanan',ui_lang:'Bahasa',ask:'Tanya',todos:'Tugas',reminders:'Pengingat',drafts:'Draf',add:'Tambah',edit:'Edit',save:'Simpan',cancel:'Batal',confirm:'Konfirmasi',translate:'Terjemahkan',copy:'Salin',you:'Anda'},
-  vi:{new_s:'Phiên mới',voice:'Giọng nói',skydive:'Skydive',vault:'Kho tài liệu',tasks:'Nhiệm vụ',terminal:'Terminal',history:'Lịch sử',theme:'Giao diện',settings:'Cài đặt',ready:'Sẵn sàng',speak:'Nói',attach:'Đính kèm',scan:'Quét',transcript:'Bản ghi',general:'Chung',voice_tone:'Giọng & Âm sắc',sys_prompt:'Lời nhắc hệ thống',safety:'An toàn',ui_lang:'Ngôn ngữ',ask:'Hỏi',todos:'Nhiệm vụ',reminders:'Nhắc nhở',drafts:'Bản nháp',add:'Thêm',edit:'Sửa',save:'Lưu',cancel:'Hủy',confirm:'Xác nhận',translate:'Dịch',copy:'Sao chép',you:'Bạn'},
-  th:{new_s:'เซสชันใหม่',voice:'เสียง',skydive:'Skydive',vault:'คลังเอกสาร',tasks:'งาน',terminal:'เทอร์มินัล',history:'ประวัติ',theme:'ธีม',settings:'การตั้งค่า',ready:'พร้อม',speak:'พูด',attach:'แนบไฟล์',scan:'สแกน',transcript:'บทสนทนา',general:'ทั่วไป',voice_tone:'เสียงและโทน',sys_prompt:'พรอมต์ระบบ',safety:'ความปลอดภัย',ui_lang:'ภาษา',ask:'ถาม',todos:'งาน',reminders:'เตือนความจำ',drafts:'ฉบับร่าง',add:'เพิ่ม',edit:'แก้ไข',save:'บันทึก',cancel:'ยกเลิก',confirm:'ยืนยัน',translate:'แปล',copy:'คัดลอก',you:'คุณ'},
-  pl:{new_s:'Nowa sesja',voice:'Głos',skydive:'Skydive',vault:'Sejf',tasks:'Zadania',terminal:'Terminal',history:'Historia',theme:'Motyw',settings:'Ustawienia',ready:'Gotowy',speak:'Mów',attach:'Załącz',scan:'Skanuj',transcript:'Transkrypcja',general:'Ogólne',voice_tone:'Głos i ton',sys_prompt:'Prompt systemowy',safety:'Bezpieczeństwo',ui_lang:'Język',ask:'Zapytaj',todos:'Zadania',reminders:'Przypomnienia',drafts:'Szkice',add:'Dodaj',edit:'Edytuj',save:'Zapisz',cancel:'Anuluj',confirm:'Potwierdź',translate:'Przetłumacz',copy:'Kopiuj',you:'Ty'},
-  uk:{new_s:'Нова сесія',voice:'Голос',skydive:'Skydive',vault:'Сховище',tasks:'Завдання',terminal:'Термінал',history:'Історія',theme:'Тема',settings:'Налаштування',ready:'Готовий',speak:'Говорити',attach:'Додати',scan:'Сканувати',transcript:'Транскрипт',general:'Загальні',voice_tone:'Голос і тон',sys_prompt:'Системний промпт',safety:'Безпека',ui_lang:'Мова',ask:'Запитати',todos:'Завдання',reminders:'Нагадування',drafts:'Чернетки',add:'Додати',edit:'Редагувати',save:'Зберегти',cancel:'Скасувати',confirm:'Підтвердити',translate:'Перекласти',copy:'Копіювати',you:'Ви'},
-  ur:{new_s:'نیا سیشن',voice:'آواز',skydive:'سکائی ڈائیو',vault:'والٹ',tasks:'کام',terminal:'ٹرمینل',history:'تاریخچہ',theme:'تھیم',settings:'ترتیبات',ready:'تیار',speak:'بولیں',attach:'منسلک',scan:'اسکین',transcript:'تحریر',general:'عمومی',voice_tone:'آواز اور لہجہ',sys_prompt:'سسٹم پرامپٹ',safety:'تحفظ',ui_lang:'زبان',ask:'پوچھیں',todos:'کام',reminders:'یاد دہانیاں',drafts:'مسودے',add:'شامل کریں',edit:'ترمیم',save:'محفوظ کریں',cancel:'منسوخ',confirm:'تصدیق',translate:'ترجمہ',copy:'کاپی',you:'آپ'},
-};
+const UI_DICT = window.SASAYAKU_I18N || {en:{}};
 let curUiLang = localStorage.getItem('sasayaku_ui_lang') || 'en';
 function t(key) {
   try {
@@ -4679,10 +4805,14 @@ async function uploadFiles(files, scanBill=false) {
     }
   }
 }
-$('#uploadBtn').onclick = $('#booksPickBtn').onclick = () => { pendingScan = false; $('#unifiedFile').click(); };
-$('#scanBillBtn').onclick = $('#booksScanBtn').onclick = () => { pendingScan = true; $('#unifiedFile').click(); };
+$('#uploadBtn').onclick = () => { pendingScan = false; $('#unifiedFile').click(); };
+$('#booksPickBtn').onclick = () => { $('#vaultPlusDD')?.classList.remove('open'); pendingScan = false; $('#unifiedFile').click(); };
+$('#scanBillBtn').onclick = () => { pendingScan = true; $('#unifiedFile').click(); };
+$('#booksScanBtn').onclick = () => { $('#vaultPlusDD')?.classList.remove('open'); pendingScan = true; $('#unifiedFile').click(); };
 $('#unifiedFile').onchange = (e) => { uploadFiles(e.target.files, pendingScan); e.target.value = ''; };
 const dz = $('#bookDropzone');
+dz.onclick = () => { pendingScan = false; $('#unifiedFile').click(); };
+dz.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pendingScan = false; $('#unifiedFile').click(); } };
 dz.ondragover = (e) => { e.preventDefault(); dz.classList.add('drag'); };
 dz.ondragleave = () => dz.classList.remove('drag');
 dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove('drag'); uploadFiles(e.dataTransfer.files, false); };
@@ -4694,7 +4824,12 @@ $$('#vaultTabSeg button').forEach(b => b.onclick = () => {
   $('#booksList').style.display = b.dataset.vtab === 'docs' ? 'flex' : 'none';
   $('#uploadsList').style.display = b.dataset.vtab === 'imgs' ? 'flex' : 'none';
 });
-$('#refreshVaultBtn').onclick = () => { loadBooks(); loadUploads(); };
+$('#refreshVaultBtn').onclick = async () => {
+  const btn = $('#refreshVaultBtn');
+  btn.classList.add('spinning');
+  await Promise.all([loadBooks(), loadUploads()]);
+  setTimeout(() => btn.classList.remove('spinning'), 620);
+};
 
 $$('#taskTabSeg button').forEach(b => b.onclick = () => {
   $$('#taskTabSeg button').forEach(x => x.classList.toggle('active', x === b));
@@ -4734,13 +4869,43 @@ function scheduleBubbleFade(delayMs = 1200) {
   });
 });
 
+function getRenderedImageBox() {
+  const img = $('#skyScreenImg'), frame = $('#screenFrame');
+  if (!frame) return {ox: 0, oy: 0, rw: 100, rh: 100};
+  const fr = frame.getBoundingClientRect();
+  if (!fr.width || !fr.height) return {ox: 0, oy: 0, rw: 100, rh: 100};
+  let w = fr.width, h = fr.height, ox = 0, oy = 0;
+  if (img && img.naturalWidth && img.naturalHeight) {
+    const natRatio = img.naturalWidth / img.naturalHeight;
+    const boxRatio = fr.width / fr.height;
+    if (boxRatio > natRatio) {
+      w = fr.height * natRatio;
+      ox = (fr.width - w) / 2;
+    } else {
+      h = fr.width / natRatio;
+      oy = (fr.height - h) / 2;
+    }
+  }
+  return {ox: (ox / fr.width) * 100, oy: (oy / fr.height) * 100, rw: (w / fr.width) * 100, rh: (h / fr.height) * 100};
+}
+
+function normToFramePct(xNorm, yNorm) {
+  const b = getRenderedImageBox();
+  return {
+    left: b.ox + (Math.max(0, Math.min(1000, Number(xNorm || 0))) / 1000) * b.rw,
+    top: b.oy + (Math.max(0, Math.min(1000, Number(yNorm || 0))) / 1000) * b.rh,
+    box: b,
+  };
+}
+
 function spawnTapPulse(xNorm, yNorm) {
   const frame = $('#screenFrame');
   if (!frame) return;
+  const pt = normToFramePct(xNorm, yNorm);
   const dot = document.createElement('span');
   dot.className = 'tap-ring';
-  dot.style.left = (xNorm / 10) + '%';
-  dot.style.top = (yNorm / 10) + '%';
+  dot.style.left = pt.left.toFixed(2) + '%';
+  dot.style.top = pt.top.toFixed(2) + '%';
   frame.appendChild(dot);
   setTimeout(() => dot.remove(), 420);
 }
@@ -4758,16 +4923,16 @@ function showWriteOnBubble(a) {
   bub.style.background = bgCol;
   bub.style.color = txtCol;
 
-  // Position sleek minimal target highlight frame using exact Set-of-Mark box (w, h)
+  const pt = normToFramePct(a.x, a.y);
   const hasBox = a.shape !== 'bubble';
-  const bwPct = a.w ? Math.max(3.6, Math.min(48, a.w / 10 + 1.0)) : 5.5;
-  const bhPct = a.h ? Math.max(3.0, Math.min(28, a.h / 10 + 1.0)) : 4.6;
+  const bwPct = a.w ? Math.max(3.2, Math.min(48, (a.w / 1000) * pt.box.rw + 0.8)) : (5.5 * pt.box.rw / 100);
+  const bhPct = a.h ? Math.max(2.8, Math.min(28, (a.h / 1000) * pt.box.rh + 0.8)) : (4.6 * pt.box.rh / 100);
   if (hl) {
     if (hasBox) {
-      hl.style.left = Math.max(1, (a.x / 10) - bwPct / 2) + '%';
-      hl.style.top = Math.max(1, (a.y / 10) - bhPct / 2) + '%';
-      hl.style.width = bwPct + '%';
-      hl.style.height = bhPct + '%';
+      hl.style.left = Math.max(0.5, pt.left - bwPct / 2).toFixed(2) + '%';
+      hl.style.top = Math.max(0.5, pt.top - bhPct / 2).toFixed(2) + '%';
+      hl.style.width = bwPct.toFixed(2) + '%';
+      hl.style.height = bhPct.toFixed(2) + '%';
       hl.style.borderRadius = a.shape === 'circle' ? '9999px' : '8px';
       hl.style.borderColor = accentCol;
       hl.style.borderWidth = '2px';
@@ -4777,19 +4942,18 @@ function showWriteOnBubble(a) {
     }
   }
 
-  // Smart placement: below when target is near top bar (tabs/toolbar), else right or left without overlap
-  const nearTop = a.y < 185;
-  const placeRight = a.x < 540;
+  const nearTop = pt.top < 20;
+  const placeRight = pt.left < 54;
   let leftPct, topPct;
   if (nearTop) {
-    leftPct = Math.max(4, Math.min(58, (a.x / 10) - 14));
-    topPct = Math.min(78, (a.y / 10) + bhPct / 2 + 5.5);
+    leftPct = Math.max(4, Math.min(58, pt.left - 14));
+    topPct = Math.min(78, pt.top + bhPct / 2 + 5.5);
   } else {
-    leftPct = Math.max(4, Math.min(56, placeRight ? ((a.x / 10) + bwPct / 2 + 4.5) : ((a.x / 10) - bwPct / 2 - 38)));
-    topPct = Math.max(8, Math.min(76, (a.y / 10) - 4.5));
+    leftPct = Math.max(4, Math.min(56, placeRight ? (pt.left + bwPct / 2 + 4.5) : (pt.left - bwPct / 2 - 38)));
+    topPct = Math.max(8, Math.min(76, pt.top - 4.5));
   }
-  bub.style.left = leftPct + '%';
-  bub.style.top = topPct + '%';
+  bub.style.left = leftPct.toFixed(2) + '%';
+  bub.style.top = topPct.toFixed(2) + '%';
   bub.textContent = '';
   bub.classList.add('show');
 
@@ -4802,13 +4966,14 @@ function showWriteOnBubble(a) {
   }, 20);
 
   if (svg && hasBox) {
-    const x1 = nearTop ? Math.max(30, Math.min(970, a.x)) : Math.max(20, Math.min(980, placeRight ? (leftPct * 10 - 6) : (leftPct * 10 + 340)));
+    const px = pt.left * 10, py = pt.top * 10;
+    const x1 = nearTop ? Math.max(30, Math.min(970, px)) : Math.max(20, Math.min(980, placeRight ? (leftPct * 10 - 6) : (leftPct * 10 + 340)));
     const y1 = nearTop ? Math.max(20, Math.min(980, topPct * 10 - 6)) : Math.max(20, Math.min(980, topPct * 10 + 42));
-    const x2 = nearTop ? a.x : Math.max(10, Math.min(990, placeRight ? (a.x + bwPct * 5 + 8) : (a.x - bwPct * 5 - 8)));
-    const y2 = nearTop ? Math.min(980, a.y + bhPct * 5 + 8) : a.y;
+    const x2 = nearTop ? px : Math.max(10, Math.min(990, placeRight ? (px + bwPct * 5 + 8) : (px - bwPct * 5 - 8)));
+    const y2 = nearTop ? Math.min(980, py + bhPct * 5 + 8) : py;
     const mx = (x1 + x2) / 2 + (nearTop ? 10 : 0);
     const my = (y1 + y2) / 2 - (nearTop ? 0 : 12);
-    const d = `M ${x1} ${y1} Q ${mx} ${my} ${x2} ${y2}`;
+    const d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
     svg.innerHTML = `<defs><filter id="skyGlow"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#000" flood-opacity="0.28"/></filter><marker id="skyArrFg" markerWidth="8" markerHeight="8" refX="5.5" refY="4" orient="auto"><path d="M1,1.3 L6.5,4 L1,6.7" fill="none" stroke="${accentCol}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker></defs><path d="${d}" fill="none" stroke="${accentCol}" stroke-width="3.2" stroke-linecap="round" filter="url(#skyGlow)" marker-end="url(#skyArrFg)"/>`;
   }
   const ttlMs = Math.max(3200, Math.round((a.ttl || 6.5) * 1000));
@@ -4831,8 +4996,9 @@ function renderAnnotations() {
 function flyClickyTo(xNorm, yNorm, doTap=true) {
   const b = $('#clickyBuddy');
   if (!b) return;
-  b.style.left = (xNorm / 10) + '%';
-  b.style.top = (yNorm / 10) + '%';
+  const pt = normToFramePct(xNorm, yNorm);
+  b.style.left = pt.left.toFixed(2) + '%';
+  b.style.top = pt.top.toFixed(2) + '%';
   b.classList.add('show');
   if (doTap) {
     b.classList.add('clicking');
@@ -4842,6 +5008,35 @@ function flyClickyTo(xNorm, yNorm, doTap=true) {
   clearTimeout(clickyHideTimer);
   clickyHideTimer = setTimeout(() => b.classList.remove('show'), 1100);
 }
+
+/* Skydive Fullscreen Toggle (Native Fullscreen API + CSS Fullscreen Fallback for iOS/Safari) */
+function syncSkyFsIcon() {
+  const isFs = Boolean(document.fullscreenElement === $('#skyStage') || document.body.classList.contains('sky-fs'));
+  const ic = $('#skyFsIc'), btn = $('#skyFsBtn');
+  if (ic) ic.innerHTML = `<use href="${isFs ? '#ic-compress' : '#ic-expand'}"/>`;
+  if (btn) btn.setAttribute('data-tip', isFs ? 'Exit fullscreen' : 'Fullscreen');
+}
+$('#skyFsBtn')?.addEventListener('click', async () => {
+  const stage = $('#skyStage');
+  if (!stage) return;
+  const inNative = document.fullscreenElement === stage;
+  const inCss = document.body.classList.contains('sky-fs');
+  if (inNative) {
+    try { await document.exitFullscreen(); } catch {}
+    document.body.classList.remove('sky-fs');
+  } else if (inCss) {
+    document.body.classList.remove('sky-fs');
+  } else {
+    try {
+      if (stage.requestFullscreen) await stage.requestFullscreen();
+      else document.body.classList.add('sky-fs');
+    } catch {
+      document.body.classList.add('sky-fs');
+    }
+  }
+  syncSkyFsIcon();
+});
+document.addEventListener('fullscreenchange', syncSkyFsIcon);
 
 async function loadAnnotations() { try { const r = await fetch('/api/desktop/annotations', {headers:H}); if (r.ok) { state.annotations = (await r.json()).annotations || []; renderAnnotations(); } } catch {} }
 
@@ -5657,13 +5852,36 @@ function formatWhenStamp(raw) {
   return d.toLocaleString(undefined, { weekday:'short', day:'numeric', month:'short', hour:'numeric', minute:'2-digit' });
 }
 
+function prioNameFromRank(rank) {
+  const n = Number(rank ?? 10);
+  if (n >= 25) return 'urgent';
+  if (n >= 15) return 'high';
+  if (n >= 5) return 'normal';
+  return 'low';
+}
+const PRIO_CYCLE = ['low', 'normal', 'high', 'urgent'];
+function makePrioBadge(rank, onCycle) {
+  const p = prioNameFromRank(rank);
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = `prio-badge p-${p}`;
+  b.textContent = t(p);
+  b.setAttribute('data-tip', `${t('priority')}: ${t(p)}`);
+  b.onclick = (e) => {
+    e.stopPropagation();
+    const nxt = PRIO_CYCLE[(PRIO_CYCLE.indexOf(p) + 1) % PRIO_CYCLE.length];
+    onCycle(nxt);
+  };
+  return b;
+}
+
 async function loadTasks() {
   if (state.draggingTask) return;
   try {
     const d = await (await fetch('/api/tasks', {headers:H})).json();
     const todos = d.todos || [], rems = d.reminders || [], drafts = d.drafts || [];
     const pendingRemCnt = rems.filter(r => !r.fired).length;
-    $('#navTasksCnt').textContent = todos.filter(t => !t.done).length + pendingRemCnt;
+    $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + pendingRemCnt;
 
     const tl = $('#todosList');
     tl.innerHTML = todos.length ? '' : `<div class="sub-text">${esc(t('no_tasks'))}</div>`;
@@ -5707,45 +5925,80 @@ async function loadTasks() {
           body: JSON.stringify({done: Boolean(td.done)}),
         }).then(r => { if (!r.ok) loadTasks(); }).catch(() => loadTasks());
       };
+
+      // Silky 60fps Window-Tracked FLIP Drag-to-Reorder (NEVER drops mid-drag on DOM swap!)
       grip.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
         e.preventDefault();
         state.draggingTask = true;
         const startIdx = Array.from(tl.children).indexOf(el);
+        let baseTop = el.getBoundingClientRect().top;
+        const grabOffset = e.clientY - baseTop;
         el.classList.add('is-dragging');
+        document.body.style.userSelect = 'none';
+        document.body.style.cursor = 'grabbing';
         hapticTick(6);
-        try { grip.setPointerCapture(e.pointerId); } catch {}
+
+        const flipSwap = (sibling, before) => {
+          const sibTopBefore = sibling.getBoundingClientRect().top;
+          if (before) tl.insertBefore(el, sibling);
+          else tl.insertBefore(sibling, el);
+          const sibTopAfter = sibling.getBoundingClientRect().top;
+          const delta = sibTopBefore - sibTopAfter;
+          if (Math.abs(delta) > 1) {
+            sibling.style.transition = 'none';
+            sibling.style.transform = `translate3d(0, ${delta}px, 0)`;
+            requestAnimationFrame(() => {
+              sibling.style.transition = 'transform 220ms cubic-bezier(0.22,1,0.36,1)';
+              sibling.style.transform = '';
+            });
+          }
+          // Recompute natural layout baseTop after DOM move so dragged card stays locked to cursor!
+          const curTrans = el.style.transform;
+          el.style.transform = 'none';
+          baseTop = el.getBoundingClientRect().top;
+          el.style.transform = curTrans;
+          hapticTick(5);
+        };
+
         const onMove = (me) => {
-          const y = me.clientY;
+          me.preventDefault();
+          const dy = (me.clientY - grabOffset) - baseTop;
+          el.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0) scale(1.02)`;
           const prev = el.previousElementSibling;
           const next = el.nextElementSibling;
-          if (prev) {
+          if (prev && prev.classList.contains('list-row')) {
             const pr = prev.getBoundingClientRect();
-            if (y < pr.top + pr.height * 0.55) {
-              tl.insertBefore(el, prev);
-              hapticTick(5);
+            if (me.clientY < pr.top + pr.height * 0.55) {
+              flipSwap(prev, true);
+              const dy2 = (me.clientY - grabOffset) - baseTop;
+              el.style.transform = `translate3d(0, ${dy2.toFixed(1)}px, 0) scale(1.02)`;
               return;
             }
           }
-          if (next) {
+          if (next && next.classList.contains('list-row')) {
             const nr = next.getBoundingClientRect();
-            if (y > nr.top + nr.height * 0.45) {
-              tl.insertBefore(next, el);
-              hapticTick(5);
+            if (me.clientY > nr.top + nr.height * 0.45) {
+              flipSwap(next, false);
+              const dy2 = (me.clientY - grabOffset) - baseTop;
+              el.style.transform = `translate3d(0, ${dy2.toFixed(1)}px, 0) scale(1.02)`;
             }
           }
         };
         let finished = false;
-        const onEnd = async (ue) => {
+        const onEnd = async () => {
           if (finished) return;
           finished = true;
           state.draggingTask = false;
-          grip.removeEventListener('pointermove', onMove);
-          grip.removeEventListener('pointerup', onEnd);
-          grip.removeEventListener('pointercancel', onEnd);
-          grip.removeEventListener('lostpointercapture', onEnd);
-          try { if (ue && grip.hasPointerCapture(ue.pointerId)) grip.releasePointerCapture(ue.pointerId); } catch {}
+          window.removeEventListener('pointermove', onMove, {capture: true});
+          window.removeEventListener('pointerup', onEnd, {capture: true});
+          window.removeEventListener('pointercancel', onEnd, {capture: true});
+          document.body.style.userSelect = '';
+          document.body.style.cursor = '';
+          el.style.transition = 'transform 200ms cubic-bezier(0.22,1,0.36,1)';
+          el.style.transform = '';
           el.classList.remove('is-dragging');
+          setTimeout(() => { el.style.transition = ''; }, 220);
           const endIdx = Array.from(tl.children).indexOf(el);
           const diff = endIdx - startIdx;
           if (diff !== 0) {
@@ -5759,11 +6012,20 @@ async function loadTasks() {
             loadTasks();
           }
         };
-        grip.addEventListener('pointermove', onMove);
-        grip.addEventListener('pointerup', onEnd);
-        grip.addEventListener('pointercancel', onEnd);
-        grip.addEventListener('lostpointercapture', onEnd);
+        window.addEventListener('pointermove', onMove, {capture: true, passive: false});
+        window.addEventListener('pointerup', onEnd, {capture: true});
+        window.addEventListener('pointercancel', onEnd, {capture: true});
       });
+
+      const prioChip = makePrioBadge(td.priority, async (nxt) => {
+        hapticTick(6);
+        await fetch(`/api/todos/${td.id}/edit`, {
+          method:'POST', headers:{...H, 'Content-Type':'application/json'},
+          body: JSON.stringify({priority: nxt}),
+        });
+        loadTasks();
+      });
+
       const acts = document.createElement('div'); acts.className = 'row-acts';
       const ed = document.createElement('button'); ed.type='button'; ed.className='pill pill-ghost pill-icon pill-sm'; ed.setAttribute('data-tip', t('edit')); ed.innerHTML='<svg class="ic ic-sm"><use href="#ic-edit"/></svg>';
       ed.onclick = () => openTaskEditModal('todo', td);
@@ -5786,7 +6048,7 @@ async function loadTasks() {
         if (!todos.length) tl.innerHTML = `<div class="sub-text">${esc(t('no_tasks'))}</div>`;
         fetch(`/api/todos/${td.id}/delete`, {method:'POST', headers:H}).catch(() => loadTasks());
       };
-      acts.append(ed, up, dn, del); el.append(grip, chk, bodyWrap, acts); tl.appendChild(el);
+      acts.append(prioChip, ed, up, dn, del); el.append(grip, chk, bodyWrap, acts); tl.appendChild(el);
     });
 
     const rl = $('#remindersList');
@@ -5821,6 +6083,14 @@ async function loadTasks() {
           body: JSON.stringify({done: Boolean(rm.fired)}),
         }).then(r => { if (!r.ok) loadTasks(); }).catch(() => loadTasks());
       };
+      const rPrioChip = makePrioBadge(rm.priority, async (nxt) => {
+        hapticTick(6);
+        await fetch(`/api/reminders/${rm.id}/edit`, {
+          method:'POST', headers:{...H, 'Content-Type':'application/json'},
+          body: JSON.stringify({priority: nxt}),
+        });
+        loadTasks();
+      });
       const rActs = document.createElement('div'); rActs.className = 'row-acts';
       const rEd = document.createElement('button'); rEd.type='button'; rEd.className='pill pill-ghost pill-icon pill-sm'; rEd.setAttribute('data-tip', t('edit')); rEd.innerHTML='<svg class="ic ic-sm"><use href="#ic-edit"/></svg>';
       rEd.onclick = () => openTaskEditModal('reminder', rm);
@@ -5833,7 +6103,7 @@ async function loadTasks() {
         if (!rems.length) rl.innerHTML = `<div class="sub-text">${esc(t('no_rems'))}</div>`;
         fetch(`/api/reminders/${rm.id}/delete`, {method:'POST', headers:H}).catch(() => loadTasks());
       };
-      rActs.append(rEd, del);
+      rActs.append(rPrioChip, rEd, del);
       el.append(chk, bodyWrap, rActs); rl.appendChild(el);
     });
 
@@ -5848,7 +6118,6 @@ async function loadTasks() {
       const ed = document.createElement('button'); ed.type='button'; ed.className='pill pill-ghost pill-icon pill-sm'; ed.setAttribute('data-tip', t('edit')); ed.innerHTML='<svg class="ic ic-sm"><use href="#ic-edit"/></svg>';
       ed.onclick = () => openTaskEditModal('draft', dr);
 
-      // Unified Copy / Export Dropdown per Draft (.md / .docx / .pdf / Share)
       const dd = document.createElement('div'); dd.className = 'act-dd';
       const ddBtn = document.createElement('button'); ddBtn.type='button'; ddBtn.className='pill pill-ghost pill-sm';
       ddBtn.innerHTML = `<svg class="ic ic-sm"><use href="#ic-download"/></svg><span>${esc(t('export'))}</span><svg class="ic ic-sm"><use href="#ic-chevron"/></svg>`;
@@ -5879,15 +6148,11 @@ async function loadTasks() {
       acts.append(ed, dd, del); el.appendChild(acts); dl.appendChild(el);
     });
 
-    // Update Vault sidebar counts (Scheduled Reminders & Persistent Memories)
-    const scEl = $('#vaultSchedCount');
-    if (scEl) scEl.textContent = `${pendingRemCnt} upcoming`;
     const mems = d.memories || [];
     const mcEl = $('#vaultMemCount');
     if (mcEl) mcEl.textContent = `${mems.length} saved`;
     state._memories = mems;
 
-    // Auto-open Voice Edit/Delete Confirmation Popup if a pending voice action exists!
     const pend = d.pending_actions || [];
     if (pend.length && !$('#confirmEditDialog')?.open && state._shownPendingId !== pend[0].id) {
       openConfirmEditModal(pend[0]);
@@ -5913,11 +6178,11 @@ $('#addTodoBtn').onclick = async () => {
 };
 $('#newTodoInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) $('#addTodoBtn').click(); });
 
-/* ---------- Unified Tasks Studio Modal (+ New / AI), Manual Edit Modal & Voice Confirmation Popup ---------- */
+/* ---------- Unified Tasks Studio Modal (+ Add), Persistent Instructions, Colored Priority & Voice Confirmation ---------- */
 const tcDlg = $('#taskComposerDialog');
 const teDlg = $('#taskEditDialog');
 const ceDlg = $('#confirmEditDialog');
-let tcState = {mode:'ai', kind:'todo', prio:'normal', chan:'WhatsApp'};
+let tcState = {mode:'ai', kind:'todo', prio:'normal', remPrio:'normal', chan:'WhatsApp'};
 let editTarget = null;
 let activeConfirmAct = null;
 
@@ -5933,6 +6198,12 @@ function serverWhenToLocalDt(val) {
   return String(val || '').replace(' ', 'T').slice(0, 16);
 }
 
+// Persist Custom Instructions on EVERY keystroke so closing & reopening NEVER resets them!
+$('#tcCustomInst').value = localStorage.getItem('sasayaku_task_ai_inst') || '';
+$('#tcCustomInst').addEventListener('input', (e) => {
+  localStorage.setItem('sasayaku_task_ai_inst', e.target.value);
+});
+
 function openTaskStudio(mode = 'ai', kind = 'todo') {
   tcState.mode = mode;
   tcState.kind = kind;
@@ -5945,10 +6216,11 @@ function openTaskStudio(mode = 'ai', kind = 'todo') {
   $('#tcKindTodo').style.display = kind === 'todo' ? 'flex' : 'none';
   $('#tcKindReminder').style.display = kind === 'reminder' ? 'flex' : 'none';
   $('#tcKindDraft').style.display = kind === 'draft' ? 'flex' : 'none';
+  $('#tcPrioSeg')?.setAttribute('data-active-prio', tcState.prio);
+  $('#tcRemPrioSeg')?.setAttribute('data-active-prio', tcState.remPrio);
   tcDlg?.showModal();
   requestAnimationFrame(() => syncAllSegs(true));
 }
-$('#openTaskStudioBtn').onclick = () => openTaskStudio('ai');
 $('#closeTaskComposerBtn').onclick = () => tcDlg?.close();
 $$('#tcModeSeg button').forEach(b => b.onclick = () => {
   tcState.mode = b.dataset.tcmode;
@@ -5969,8 +6241,15 @@ $$('#tcKindSeg button').forEach(b => b.onclick = () => {
 });
 $$('#tcPrioSeg button').forEach(b => b.onclick = () => {
   tcState.prio = b.dataset.prio;
+  $('#tcPrioSeg').setAttribute('data-active-prio', tcState.prio);
   $$('#tcPrioSeg button').forEach(x => x.classList.toggle('active', x === b));
   syncSegThumb($('#tcPrioSeg'));
+});
+$$('#tcRemPrioSeg button').forEach(b => b.onclick = () => {
+  tcState.remPrio = b.dataset.prio;
+  $('#tcRemPrioSeg').setAttribute('data-active-prio', tcState.remPrio);
+  $$('#tcRemPrioSeg button').forEach(x => x.classList.toggle('active', x === b));
+  syncSegThumb($('#tcRemPrioSeg'));
 });
 $$('#tcChanSeg button').forEach(b => b.onclick = () => {
   tcState.chan = b.dataset.chan;
@@ -5978,35 +6257,46 @@ $$('#tcChanSeg button').forEach(b => b.onclick = () => {
   syncSegThumb($('#tcChanSeg'));
 });
 
-async function runTasksAiPrompt(promptText) {
+async function runTasksAiPrompt(promptText, opts = {}) {
   const custom = $('#tcCustomInst').value.trim();
   localStorage.setItem('sasayaku_task_ai_inst', custom);
   const log = $('#tcAiLog');
-  const uRow = document.createElement('div');
-  uRow.className = 'chat-msg user';
-  uRow.innerHTML = `<div class="chat-bubble">${esc(promptText)}</div>`;
-  const lRow = document.createElement('div');
-  lRow.className = 'chat-msg assistant';
-  lRow.innerHTML = `<div class="chat-bubble"><span class="sk-loader"><span class="sk-dots"><i></i><i></i><i></i></span><span>Creating…</span></span></div>`;
-  log.append(uRow, lRow);
-  log.scrollTop = log.scrollHeight;
-  try {
-    const r = await fetch('/api/tasks/ai', {
-      method:'POST', headers:{...H, 'Content-Type':'application/json'},
-      body: JSON.stringify({prompt: promptText, custom_instructions: custom}),
-    });
-    const d = await r.json();
-    lRow.remove();
-    const aRow = document.createElement('div');
-    aRow.className = 'chat-msg assistant';
-    aRow.innerHTML = `<div class="chat-bubble">${esc(d.reply || d.message || 'Done.')}</div>`;
-    log.appendChild(aRow);
+  let lRow = null;
+  if (!opts.silentLog) {
+    const uRow = document.createElement('div');
+    uRow.className = 'chat-msg user';
+    uRow.innerHTML = `<div class="chat-bubble">${esc(promptText)}</div>`;
+    lRow = document.createElement('div');
+    lRow.className = 'chat-msg assistant';
+    lRow.innerHTML = `<div class="chat-bubble"><span class="sk-loader"><span class="sk-dots"><i></i><i></i><i></i></span><span>Creating…</span></span></div>`;
+    log.append(uRow, lRow);
     log.scrollTop = log.scrollHeight;
+  }
+  try {
+    const res = await fetchJsonTunnelSafe('/api/tasks/ai', {
+      method:'POST', headers:{...H, 'Content-Type':'application/json'},
+      body: JSON.stringify({prompt: promptText, custom_instructions: custom, draft_only: Boolean(opts.draftOnly)}),
+    });
+    const d = res.data || {};
+    lRow?.remove();
+    if (!opts.silentLog) {
+      const aRow = document.createElement('div');
+      aRow.className = 'chat-msg assistant';
+      const chips = [];
+      (d.created?.todos || []).forEach(x => chips.push(`<span class="prio-badge p-${esc(x.priority||'normal')}">To-Do: ${esc(x.text)}</span>`));
+      (d.created?.reminders || []).forEach(x => chips.push(`<span class="prio-badge p-${esc(x.priority||'normal')}">Reminder: ${esc(x.text)} (${esc(x.due)})</span>`));
+      (d.created?.drafts || []).forEach(x => chips.push(`<span class="vault-cite-chip">Draft → ${esc(x.recipient)}</span>`));
+      aRow.innerHTML = `<div class="chat-bubble"><div>${esc(d.reply || d.message || 'Done.')}</div>${chips.length ? `<div class="vault-cites" style="margin-top:8px">${chips.join('')}</div>` : ''}</div>`;
+      log.appendChild(aRow);
+      log.scrollTop = log.scrollHeight;
+    }
     loadTasks();
     if (d.created?.reminders?.length) requestOsNotificationPermission();
+    if (res.ok) toast(d.reply || 'Created');
+    else toast(d.message || 'Could not create items');
     return d;
   } catch (err) {
-    lRow.remove();
+    lRow?.remove();
     toast(err.message || 'Could not create items');
     return null;
   }
@@ -6027,7 +6317,7 @@ $('#tcDraftAiBtn').onclick = async () => {
   $('#tcDraftAiBtn').disabled = true;
   const old = $('#tcDraftAiBtn').textContent;
   $('#tcDraftAiBtn').innerHTML = '<span class="sk-dots"><i></i><i></i><i></i></span>';
-  const res = await runTasksAiPrompt(`Write ONLY a ${tcState.chan} draft to ${rec}: ${hint}`);
+  const res = await runTasksAiPrompt(`Write a ${tcState.chan} draft to ${rec}: ${hint}`, {silentLog: true, draftOnly: true});
   $('#tcDraftAiBtn').textContent = old;
   $('#tcDraftAiBtn').disabled = false;
   if (res?.created?.drafts?.[0]?.text) {
@@ -6046,7 +6336,7 @@ $('#tcManualSaveBtn').onclick = async () => {
       const text = $('#tcRemText').value.trim();
       const when = localDtToServerWhen($('#tcRemWhen').value);
       if (!text || !when) { toast('Enter reminder text and time'); return; }
-      const r = await fetch('/api/reminders', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({text, when})});
+      const r = await fetch('/api/reminders', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({text, when, priority: tcState.remPrio})});
       if (!r.ok) { toast((await r.json()).message || 'Invalid time'); return; }
       $('#tcRemText').value = '';
       requestOsNotificationPermission();
@@ -6064,18 +6354,15 @@ $('#tcManualSaveBtn').onclick = async () => {
 };
 
 function openTaskEditModal(kind, item) {
-  editTarget = {kind, item, prio: 'normal'};
+  editTarget = {kind, item, prio: prioNameFromRank(item.priority)};
   $('#teRecWrap').style.display = kind === 'draft' ? 'flex' : 'none';
   $('#teWhenWrap').style.display = kind === 'reminder' ? 'flex' : 'none';
-  $('#tePrioWrap').style.display = kind === 'todo' ? 'flex' : 'none';
-  if (kind === 'todo') {
-    const r = Number(item.priority ?? 10);
-    editTarget.prio = r >= 25 ? 'urgent' : r >= 15 ? 'high' : r >= 5 ? 'normal' : 'low';
+  $('#tePrioWrap').style.display = (kind === 'todo' || kind === 'reminder') ? 'flex' : 'none';
+  if (kind === 'todo' || kind === 'reminder') {
     $('#teTextInput').value = item.text || '';
+    if (kind === 'reminder') $('#teWhenInput').value = serverWhenToLocalDt(item.due || '');
+    $('#tePrioSeg').setAttribute('data-active-prio', editTarget.prio);
     $$('#tePrioSeg button').forEach(b => b.classList.toggle('active', b.dataset.prio === editTarget.prio));
-  } else if (kind === 'reminder') {
-    $('#teTextInput').value = item.text || '';
-    $('#teWhenInput').value = serverWhenToLocalDt(item.due || '');
   } else {
     $('#teRecInput').value = item.recipient || '';
     $('#teTextInput').value = item.body || item.text || '';
@@ -6085,6 +6372,7 @@ function openTaskEditModal(kind, item) {
 }
 $$('#tePrioSeg button').forEach(b => b.onclick = () => {
   if (editTarget) editTarget.prio = b.dataset.prio;
+  $('#tePrioSeg').setAttribute('data-active-prio', b.dataset.prio);
   $$('#tePrioSeg button').forEach(x => x.classList.toggle('active', x === b));
   syncSegThumb($('#tePrioSeg'));
 });
@@ -6096,7 +6384,7 @@ $('#saveTaskEditBtn').onclick = async () => {
   if (!txt) { toast('Content cannot be empty'); return; }
   let url = '', payload = {};
   if (kind === 'todo') { url = `/api/todos/${item.id}/edit`; payload = {text: txt, priority: prio}; }
-  else if (kind === 'reminder') { url = `/api/reminders/${item.id}/edit`; payload = {text: txt, when: localDtToServerWhen($('#teWhenInput').value)}; }
+  else if (kind === 'reminder') { url = `/api/reminders/${item.id}/edit`; payload = {text: txt, when: localDtToServerWhen($('#teWhenInput').value), priority: prio}; }
   else { url = `/api/drafts/${item.id}/edit`; payload = {recipient: $('#teRecInput').value.trim(), text: txt}; }
   const r = await fetch(url, {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify(payload)});
   if (!r.ok) { toast((await r.json().catch(()=>({}))).message || 'Update failed'); return; }
@@ -6138,7 +6426,7 @@ $('#confirmEditOkBtn').onclick = async () => {
   loadTasks();
 };
 
-/* ---------- Claude-Projects-Style Knowledge Vault Chat Workspace ---------- */
+/* ---------- Claude-Projects Home <-> Dedicated WhatsApp-Style Vault Chat + In-Place Voice Dictation ---------- */
 const VAULT_CHATS_KEY = 'sasayaku_vault_chats_v1';
 const VAULT_INST_KEY = 'sasayaku_vault_inst_v1';
 let vaultChats = [];
@@ -6162,34 +6450,75 @@ function relTime(ts) {
   if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
   return `${Math.floor(diff / 86400)}d ago`;
 }
+function setVaultChatMode(inChat) {
+  const stage = $('#vaultStage');
+  if (!stage) return;
+  stage.classList.toggle('in-chat', Boolean(inChat));
+  const chat = getActiveVaultChat();
+  if (inChat && chat) {
+    $('#vaultActiveTitle').textContent = chat.title || 'Vault Chat';
+    requestAnimationFrame(() => {
+      const th = $('#vaultChatThread');
+      if (th) th.scrollTop = th.scrollHeight;
+    });
+  }
+}
 function renderVaultThread() {
   const thread = $('#vaultChatThread');
   if (!thread) return;
   const chat = getActiveVaultChat();
   thread.innerHTML = '';
-  if (!chat || !chat.messages.length) return;
+  if (!chat || !chat.messages.length) {
+    setVaultChatMode(false);
+    return;
+  }
   chat.messages.forEach(m => thread.appendChild(buildChatMsgEl(m, {allowTranslate: false})));
+  setVaultChatMode(true);
+  requestAnimationFrame(() => { thread.scrollTop = thread.scrollHeight; });
 }
 function renderVaultRecents() {
   const list = $('#vaultRecentsList');
   if (!list) return;
   list.innerHTML = '';
   if (!vaultChats.length) {
-    list.innerHTML = '<div class="sub-text" style="padding:12px 4px">Start a conversation with your PDFs, notes, or images above.</div>';
+    list.innerHTML = '<div class="sub-text" style="padding:12px 4px">Start a conversation with your PDFs, DOCX, notes, or images above.</div>';
     return;
   }
   vaultChats.forEach(c => {
     const row = document.createElement('div');
     row.className = 'vault-rec-row';
-    row.innerHTML = `<span class="vault-rec-title">${esc(c.title || 'Vault chat')}</span><span class="vault-rec-time">${esc(relTime(c.updatedAt))}</span>`;
+    const title = document.createElement('span');
+    title.className = 'vault-rec-title';
+    title.textContent = c.title || 'Vault chat';
+    const right = document.createElement('div');
+    right.style.cssText = 'display:flex;align-items:center;gap:8px;flex-shrink:0';
+    const tm = document.createElement('span');
+    tm.className = 'vault-rec-time';
+    tm.textContent = relTime(c.updatedAt);
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'pill pill-ghost pill-icon pill-sm';
+    del.setAttribute('aria-label', 'Delete chat');
+    del.innerHTML = '<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
+    del.onclick = (e) => {
+      e.stopPropagation();
+      vaultChats = vaultChats.filter(x => x.id !== c.id);
+      if (activeVaultChatId === c.id) activeVaultChatId = null;
+      saveVaultChats();
+      renderVaultRecents();
+      renderVaultThread();
+    };
+    right.append(tm, del);
+    row.append(title, right);
     row.onclick = () => {
       activeVaultChatId = c.id;
       renderVaultThread();
+      $('#vaultChatInput')?.focus();
     };
     list.appendChild(row);
   });
 }
 
+wireActionDD('#vaultPlusDD');
 wireActionDD('#vaultThinkDD');
 wireActionDD('#vaultExportDD');
 function syncVaultThinkUI() {
@@ -6226,25 +6555,31 @@ async function sendVaultChatMessage() {
   const thread = $('#vaultChatThread');
   const loader = document.createElement('div');
   loader.className = 'chat-msg assistant';
-  const modeLbl = vaultThinkingMode === 'deep' ? 'Deep Thinking & retrieving Vault passages…' : 'Searching Knowledge Vault…';
+  const modeLbl = vaultThinkingMode === 'deep'
+    ? 'Deep Thinking & retrieving Vault passages…'
+    : (vaultThinkingMode === 'fast' ? 'Fast lookup…' : 'Searching Knowledge Vault…');
   loader.innerHTML = `<div class="chat-bubble"><span class="sk-loader"><span class="sk-dots"><i></i><i></i><i></i></span><span>${esc(modeLbl)}</span></span></div>`;
   thread.appendChild(loader);
+  thread.scrollTop = thread.scrollHeight;
   $('#vaultSendBtn').disabled = true;
 
   try {
-    const r = await fetch('/api/vault/chat', {
+    const res = await fetchJsonTunnelSafe('/api/vault/chat', {
       method:'POST', headers:{...H, 'Content-Type':'application/json'},
       body: JSON.stringify({
         message: text,
         thinking_mode: vaultThinkingMode,
-        instructions: localStorage.getItem(VAULT_INST_KEY) || '',
+        instructions: getEffectiveVaultPrompt(),
         history: chat.messages.slice(-14).map(m => ({role: m.role, text: m.text})),
         language: state.lang || 'auto',
       }),
     });
-    const d = await r.json();
+    const d = res.data || {};
     loader.remove();
-    if (!r.ok) { toast(d.message || 'Vault chat failed'); return; }
+    if (!res.ok) {
+      toast(d.message || 'Vault chat failed');
+      return;
+    }
     chat.messages.push({
       role:'assistant',
       text: d.answer || 'No response.',
@@ -6271,14 +6606,109 @@ $('#vaultChatInput').addEventListener('keydown', (e) => {
     sendVaultChatMessage();
   }
 });
+$('#vaultBackBtn').onclick = () => {
+  activeVaultChatId = null;
+  setVaultChatMode(false);
+  renderVaultRecents();
+};
 $('#vaultNewChatBtn').onclick = () => {
   activeVaultChatId = null;
-  renderVaultThread();
+  setVaultChatMode(false);
+  renderVaultRecents();
+  $('#vaultChatInput').value = '';
   $('#vaultChatInput')?.focus();
+  toast('New Vault chat ready');
 };
-$('#vaultCtxAddBtn').onclick = () => { $('#booksPickBtn').click(); };
-$('#vaultSchedAddBtn').onclick = () => openTaskStudio('manual', 'reminder');
-$('#vaultMicBtn').onclick = () => { switchView('voice'); toggleMic(); };
+
+/* In-Place Vault Voice-to-Text Dictation (Saaras STT -> Inserts Directly into #vaultChatInput, Zero Redirect!) */
+let vaultRecState = null;
+function encodePcm16Wav(samples, sampleRate) {
+  const buf = new ArrayBuffer(44 + samples.length * 2);
+  const v = new DataView(buf);
+  const ws = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); };
+  ws(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); ws(8, 'WAVE');
+  ws(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); ws(36, 'data'); v.setUint32(40, samples.length * 2, true);
+  let off = 44;
+  for (let i = 0; i < samples.length; i++, off += 2) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    v.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Blob([buf], {type: 'audio/wav'});
+}
+function downsampleTo16k(chunks, inRate) {
+  let total = 0; chunks.forEach(c => total += c.length);
+  const merged = new Float32Array(total);
+  let p = 0; chunks.forEach(c => { merged.set(c, p); p += c.length; });
+  if (inRate === 16000) return merged;
+  const ratio = inRate / 16000;
+  const outLen = Math.max(1, Math.round(merged.length / ratio));
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) out[i] = merged[Math.min(merged.length - 1, Math.round(i * ratio))];
+  return out;
+}
+async function stopVaultDictation() {
+  const st = vaultRecState;
+  if (!st) return;
+  vaultRecState = null;
+  const btn = $('#vaultMicBtn');
+  btn?.classList.remove('recording');
+  try { st.proc.disconnect(); st.src.disconnect(); } catch {}
+  try { st.stream.getTracks().forEach(tr => tr.stop()); } catch {}
+  try { await st.ctx.close(); } catch {}
+  if (!st.chunks.length) return;
+  const wav = encodePcm16Wav(downsampleTo16k(st.chunks, st.sampleRate), 16000);
+  if (wav.size < 1600) { toast('No speech detected'); return; }
+  toast('Transcribing voice…');
+  try {
+    const res = await fetchJsonTunnelSafe('/api/listen', {
+      method: 'POST',
+      headers: {...H, 'Content-Type': 'audio/wav'},
+      body: wav,
+    });
+    const heard = (res.data?.text || '').trim();
+    if (heard) {
+      const box = $('#vaultChatInput');
+      box.value = box.value ? `${box.value.trim()} ${heard}` : heard;
+      box.focus();
+      toast('Transcribed into Vault');
+    } else {
+      toast('Could not hear words clearly');
+    }
+  } catch (err) {
+    toast(err.message || 'Voice transcription failed');
+  }
+}
+$('#vaultMicBtn').onclick = async () => {
+  if (vaultRecState) { await stopVaultDictation(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}});
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AC();
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const chunks = [];
+    let silentMs = 0, heardSpeech = false;
+    proc.onaudioprocess = (ev) => {
+      const ch = ev.inputBuffer.getChannelData(0);
+      chunks.push(new Float32Array(ch));
+      let sum = 0; for (let i = 0; i < ch.length; i++) sum += ch[i] * ch[i];
+      const rms = Math.sqrt(sum / ch.length);
+      if (rms > 0.018) { heardSpeech = true; silentMs = 0; }
+      else if (heardSpeech) {
+        silentMs += (ch.length / ctx.sampleRate) * 1000;
+        if (silentMs >= 1350) stopVaultDictation();
+      }
+    };
+    src.connect(proc); proc.connect(ctx.destination);
+    vaultRecState = {stream, ctx, src, proc, chunks, sampleRate: ctx.sampleRate};
+    $('#vaultMicBtn').classList.add('recording');
+    toast('Listening — speak your Vault prompt (tap mic again to stop)');
+  } catch {
+    toast('Microphone permission needed');
+  }
+};
 
 // Vault Export Dropdown (.md / .docx / .pdf / Copy)
 $$('#vaultExportDD [data-vexp]').forEach(b => b.onclick = async () => {
@@ -6300,18 +6730,126 @@ $$('#vaultExportDD [data-vexp]').forEach(b => b.onclick = async () => {
   }
 });
 
-// Vault Instructions & Memory Modals
-const viDlg = $('#vaultInstDialog');
-const vmDlg = $('#vaultMemDialog');
-function refreshVaultInstMeta() {
-  const txt = (localStorage.getItem(VAULT_INST_KEY) || '').trim();
-  const el = $('#vaultInstMeta');
-  if (el) el.textContent = txt ? txt.slice(0, 28) + (txt.length > 28 ? '…' : '') : 'Project guidance';
+const VAULT_DEFAULT_PROMPTS = {
+  default: `# Role & Grounding
+You are Sasayaku Knowledge Vault — an enterprise document, PDF, and multimodal image analyst.
+
+# Retrieval & Citation Discipline
+- Ground every factual claim in the retrieved Vault passages or inspected images.
+- Cite sources inline as [Document Title, p. N] for every key fact, number, or quote.
+- If a detail is not present in the indexed files, state clearly what is missing instead of guessing.
+
+# Structure & Clarity
+- Lead with a clear executive answer, followed by well-organized supporting evidence and exact figures.
+- Use clean formatting (short paragraphs, crisp bullet points, or compact tables when comparing items).
+- Match the user's language in native script unless asked to translate.`,
+
+  concise: `# Role & Grounding
+You are Sasayaku Knowledge Vault in Concise Executive mode.
+
+# Delivery Rules
+- Give the direct answer in 2-4 crisp sentences or a tight 3-bullet summary.
+- Cite exact sources inline as [Document Title, p. N].
+- Omit filler, repetition, and obvious context. Only surface decisive facts, numbers, and conclusions.`,
+
+  points: `# Role & Grounding
+You are Sasayaku Knowledge Vault in Structured Bullet-Points mode.
+
+# Delivery Rules
+- Organize EVERY response into clean scannable sections with clear headings and concise bullet points.
+- Start with a one-line Key Takeaway, then list numbered/bulleted findings with inline citations [Document Title, p. N].
+- Highlight dates, metrics, definitions, and action items in bold for rapid reading.`,
+
+  expressive: `# Role & Grounding
+You are Sasayaku Knowledge Vault in Deep Explanatory Tutor mode.
+
+# Delivery Rules
+- Explain concepts warmly, clearly, and thoroughly with intuitive analogies and step-by-step reasoning.
+- Connect related passages across pages, cite every reference inline as [Document Title, p. N], and surface subtle nuances or exam/business takeaways.`,
+};
+
+const VOICE_STYLE_APPEND = {
+  default: '',
+  concise: '\n\n# Active Style Override: CONCISE\nAnswer in 1-2 ultra-short spoken sentences with zero filler unless explicitly asked to read a full passage.',
+  points: '\n\n# Active Style Override: IN POINTS\nDeliver your spoken answer as clear, numbered verbal steps ("First… Second… Third…") without raw bullet symbols.',
+  expressive: '\n\n# Active Style Override: EXPRESSIVE\nDeliver warmly and vividly with natural pacing, rhetorical warmth, and supported expressive speech tags where natural.',
+};
+
+function getEffectiveVaultPrompt() {
+  const saved = (localStorage.getItem(VAULT_INST_KEY) || '').trim();
+  if (saved) return saved;
+  const st = localStorage.getItem('sasayaku_vault_style') || 'default';
+  return VAULT_DEFAULT_PROMPTS[st] || VAULT_DEFAULT_PROMPTS.default;
 }
-$('#vaultInstEditBtn').onclick = () => { $('#vaultInstText').value = localStorage.getItem(VAULT_INST_KEY) || ''; viDlg?.showModal(); };
-$('#closeVaultInstBtn').onclick = () => viDlg?.close();
-$('#clearVaultInstBtn').onclick = () => { $('#vaultInstText').value = ''; localStorage.removeItem(VAULT_INST_KEY); refreshVaultInstMeta(); viDlg?.close(); toast('Vault instructions cleared'); };
-$('#saveVaultInstBtn').onclick = () => { localStorage.setItem(VAULT_INST_KEY, $('#vaultInstText').value.trim()); refreshVaultInstMeta(); viDlg?.close(); toast('Vault instructions saved'); };
+
+// Wire Settings -> System Prompt: BOTH Voice Prompt & Vault LLM Prompt (with GPT-style presets + instant persistence!)
+(() => {
+  const vPromptEl = $('#vaultSysPrompt');
+  const voiceEl = $('#customInst');
+  const savedVStyle = localStorage.getItem('sasayaku_vault_style') || 'default';
+  const savedVoiceStyle = localStorage.getItem('sasayaku_voice_style') || 'default';
+
+  if (vPromptEl) {
+    vPromptEl.value = getEffectiveVaultPrompt();
+    vPromptEl.addEventListener('input', () => {
+      localStorage.setItem(VAULT_INST_KEY, vPromptEl.value);
+    });
+  }
+  if (voiceEl) {
+    voiceEl.addEventListener('input', () => {
+      localStorage.setItem('sasayaku_custom_prompt_' + state.role, voiceEl.value);
+    });
+  }
+
+  $$('#voiceStyleSeg button').forEach(b => {
+    b.classList.toggle('active', b.dataset.vstyle === savedVoiceStyle);
+    b.onclick = () => {
+      const st = b.dataset.vstyle || 'default';
+      localStorage.setItem('sasayaku_voice_style', st);
+      $$('#voiceStyleSeg button').forEach(x => x.classList.toggle('active', x === b));
+      syncSegThumb($('#voiceStyleSeg'));
+      const base = (ROLE_PROMPTS[state.role] || ROLE_PROMPTS.Executive).split('\n\n# Active Style Override:')[0];
+      const next = base + (VOICE_STYLE_APPEND[st] || '');
+      if (voiceEl) {
+        voiceEl.value = next;
+        localStorage.setItem('sasayaku_custom_prompt_' + state.role, next);
+      }
+      toast(`Voice style: ${b.textContent}`);
+    };
+  });
+
+  $$('#vaultStyleSeg button').forEach(b => {
+    b.classList.toggle('active', b.dataset.kstyle === savedVStyle);
+    b.onclick = () => {
+      const st = b.dataset.kstyle || 'default';
+      localStorage.setItem('sasayaku_vault_style', st);
+      $$('#vaultStyleSeg button').forEach(x => x.classList.toggle('active', x === b));
+      syncSegThumb($('#vaultStyleSeg'));
+      const next = VAULT_DEFAULT_PROMPTS[st] || VAULT_DEFAULT_PROMPTS.default;
+      if (vPromptEl) {
+        vPromptEl.value = next;
+        localStorage.setItem(VAULT_INST_KEY, next);
+      }
+      toast(`Vault LLM style: ${b.textContent}`);
+    };
+  });
+
+  $('#saveVaultPromptBtn')?.addEventListener('click', () => {
+    localStorage.setItem(VAULT_INST_KEY, (vPromptEl?.value || '').trim());
+    btnFlash($('#saveVaultPromptBtn'));
+    toast('Vault LLM prompt saved');
+  });
+  $('#resetVaultPromptBtn')?.addEventListener('click', () => {
+    localStorage.removeItem(VAULT_INST_KEY);
+    localStorage.setItem('sasayaku_vault_style', 'default');
+    $$('#vaultStyleSeg button').forEach(x => x.classList.toggle('active', x.dataset.kstyle === 'default'));
+    syncSegThumb($('#vaultStyleSeg'));
+    if (vPromptEl) vPromptEl.value = VAULT_DEFAULT_PROMPTS.default;
+    toast('Vault LLM prompt reset to default');
+  });
+})();
+
+const vmDlg = $('#vaultMemDialog');
 
 async function renderVaultMemories() {
   const list = $('#vaultMemList'); if (!list) return;
@@ -6331,7 +6869,9 @@ async function renderVaultMemories() {
     });
   } catch {}
 }
-$('#vaultMemViewBtn').onclick = () => { renderVaultMemories(); vmDlg?.showModal(); };
+const openVaultMem = () => { renderVaultMemories(); vmDlg?.showModal(); };
+$('#vaultMemRow').onclick = openVaultMem;
+$('#vaultMemRow').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openVaultMem(); } };
 $('#closeVaultMemBtn').onclick = () => vmDlg?.close();
 $('#vaultMemAddBtn').onclick = async () => {
   const key = $('#vaultMemKey').value.trim();
@@ -6344,7 +6884,6 @@ $('#vaultMemAddBtn').onclick = async () => {
 
 loadVaultChats();
 renderVaultRecents();
-refreshVaultInstMeta();
 
 /* ---------- Native OS Browser APIs (Wake Lock, Media Session, Web Notifications) ---------- */
 let wakeLockSentinel = null;

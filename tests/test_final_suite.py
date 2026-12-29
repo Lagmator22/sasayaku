@@ -69,6 +69,15 @@ def test_hybrid_bm25_rrf_and_adjacent_pages(tmp_path):
     deep_hits = lib.search("amoxicillin cell wall", top_k=2, expand_neighbors=True)
     assert deep_hits and "[Adjacent Page 3]" in deep_hits[0]["snippet"]
 
+    # DOCX ingestion roundtrip via our zero-dep exporter -> BookLibrary
+    docx_bytes, _, _ = export_document("docx", "Cardiology Brief", body="Beta blockers slow AV node conduction.")
+    docx_path = tmp_path / "cardio.docx"
+    docx_path.write_bytes(docx_bytes)
+    info = lib.ingest_file(docx_path)
+    assert info["pages_total"] >= 1
+    doc_hits = lib.search("beta blockers AV node", top_k=2)
+    assert doc_hits and "Beta blockers" in doc_hits[0]["snippet"]
+
 
 def test_task_manual_edits_and_voice_confirmation_queue(tmp_path):
     store = TaskStore(tmp_path / "tasks.db")
@@ -79,11 +88,13 @@ def test_task_manual_edits_and_voice_confirmation_queue(tmp_path):
 
     due1 = datetime.now(IST) + timedelta(hours=2)
     due2 = datetime.now(IST) + timedelta(hours=4)
-    rid = store.add_reminder("Call Priya", due1)
-    assert store.edit_reminder(rid, text="Call Priya about launch", due=due2)
+    rid = store.add_reminder("Call Priya", due1, priority="high")
+    assert store.get_reminder(rid)["priority"] == 20
+    assert store.edit_reminder(rid, text="Call Priya about launch", due=due2, priority="urgent")
     got_r = store.get_reminder(rid)
     assert got_r["text"] == "Call Priya about launch"
     assert got_r["due"] == due2.strftime(WHEN)
+    assert got_r["priority"] == 30
 
     did = store.add_draft("Raj (WhatsApp)", "Running 5 mins late.")
     assert store.edit_draft(did, recipient="Raj Sharma (WhatsApp)", text="Running 10 mins late, see you soon!")

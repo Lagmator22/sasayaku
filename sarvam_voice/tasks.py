@@ -91,6 +91,8 @@ class TaskStore:
             rcols = {r["name"] for r in db.execute("PRAGMA table_info(reminders)").fetchall()}
             if "created_at" not in rcols:
                 db.execute("ALTER TABLE reminders ADD COLUMN created_at TEXT NOT NULL DEFAULT ''")
+            if "priority" not in rcols:
+                db.execute("ALTER TABLE reminders ADD COLUMN priority INTEGER NOT NULL DEFAULT 10")
             dcols = {r["name"] for r in db.execute("PRAGMA table_info(drafts)").fetchall()}
             if "created_at" not in dcols:
                 db.execute("ALTER TABLE drafts ADD COLUMN created_at TEXT NOT NULL DEFAULT ''")
@@ -155,7 +157,8 @@ class TaskStore:
         return rows[0] if rows else None
 
     def edit_reminder(self, reminder_id: int, text: str | None = None,
-                      due: datetime | str | None = None) -> bool:
+                      due: datetime | str | None = None,
+                      priority: str | int | None = None) -> bool:
         sets: list[str] = []
         vals: list = []
         if text is not None:
@@ -173,10 +176,17 @@ class TaskStore:
             sets.append("due = ?")
             vals.append(due_str)
             sets.append("fired = 0")
+        if priority is not None:
+            sets.append("priority = ?")
+            vals.append(_priority_rank(priority))
         if not sets:
             return False
         vals.append(reminder_id)
         return self._write(f"UPDATE reminders SET {', '.join(sets)} WHERE id = ?", *vals).rowcount == 1
+
+    def set_reminder_priority(self, reminder_id: int, priority: str | int) -> bool:
+        return self._write("UPDATE reminders SET priority = ? WHERE id = ?",
+                           _priority_rank(priority), reminder_id).rowcount == 1
 
     def edit_draft(self, draft_id: int, recipient: str | None = None,
                    text: str | None = None) -> bool:
@@ -254,7 +264,7 @@ class TaskStore:
         after = act["after"]
         ok = False
         if kind == "edit_reminder":
-            ok = self.edit_reminder(tid, text=after.get("text"), due=after.get("due"))
+            ok = self.edit_reminder(tid, text=after.get("text"), due=after.get("due"), priority=after.get("priority"))
         elif kind == "delete_reminder":
             ok = self.delete_reminder(tid)
         elif kind == "edit_todo":
@@ -299,7 +309,7 @@ class TaskStore:
     def todos(self) -> list[dict]:
         return self._all("SELECT * FROM todos ORDER BY done, priority DESC, id")
 
-    def add_reminder(self, text: str, due: datetime) -> int:
+    def add_reminder(self, text: str, due: datetime, priority: str | int = "normal") -> int:
         """Its id. The model sometimes asks twice; that is one reminder."""
         at = due.strftime(WHEN)
         for r in self.reminders():
@@ -307,14 +317,14 @@ class TaskStore:
                 return r["id"]
         ts = now().strftime(WHEN)
         return self._write(
-            "INSERT INTO reminders (text, due, created_at) VALUES (?, ?, ?)",
-            text, at, ts,
+            "INSERT INTO reminders (text, due, created_at, priority) VALUES (?, ?, ?, ?)",
+            text, at, ts, _priority_rank(priority),
         ).lastrowid
 
     def reminders(self, include_done: bool = False) -> list[dict]:
         if include_done:
-            return self._all("SELECT * FROM reminders ORDER BY fired, due")
-        return self._all("SELECT * FROM reminders WHERE fired = 0 ORDER BY due")
+            return self._all("SELECT * FROM reminders ORDER BY fired, priority DESC, due")
+        return self._all("SELECT * FROM reminders WHERE fired = 0 ORDER BY priority DESC, due")
 
     def due(self) -> list[dict]:
         return [r for r in self.reminders() if r["due"] <= now().strftime(WHEN)]
@@ -421,7 +431,7 @@ def list_tasks() -> str:
         for t in store.todos()
     ]
     lines += [
-        f"[reminder #{r['id']}] at {r['due']}: {r['text']}"
+        f"[reminder #{r['id']}] ({_priority_label(int(r.get('priority') or 10))}) at {r['due']}: {r['text']}"
         for r in store.reminders()
     ]
     return "\n".join(lines) or "Nothing is saved yet."
@@ -522,10 +532,10 @@ def set_todo_priority(todo_id: int, priority: str) -> str:
 
 
 @mcp.tool
-def set_reminder(text: str, when: str) -> str:
-    """Set a reminder. `when` is India time as YYYY-MM-DD HH:MM (24 hour);
-    work it out from the current time given with the user's message. `text`
-    is only the thing to do, such as "call mother", in the user's language."""
+def set_reminder(text: str, when: str, priority: str = "normal") -> str:
+    """Set a reminder with optional priority ('urgent', 'high', 'normal', 'low').
+    `when` is India time as YYYY-MM-DD HH:MM (24 hour); work it out from the
+    current time given with the user's message."""
     try:
         due = datetime.strptime(when.strip(), WHEN).replace(tzinfo=IST)
     except ValueError:
@@ -533,21 +543,24 @@ def set_reminder(text: str, when: str) -> str:
     if due <= now():
         return (f"Error: {when} has passed. It is {now().strftime(WHEN)} now; "
                 f"ask the user if the time is unclear.")
-    rid = TaskStore().add_reminder(text.strip(), due)
-    return f"Reminder #{rid} set for {due.strftime('%A %d %B %Y, %H:%M')}: {text}"
+    rank = _priority_rank(priority)
+    rid = TaskStore().add_reminder(text.strip(), due, priority=rank)
+    return f"Reminder #{rid} ({_priority_label(rank)}) set for {due.strftime('%A %d %B %Y, %H:%M')}: {text}"
 
 
 @mcp.tool
-def edit_reminder(reminder_id: int, text: str = "", when: str = "", confirmed: bool = False) -> str:
-    """Edit an existing reminder's text and/or time (`when` as YYYY-MM-DD HH:MM IST).
-    Unless confirmed=True, opens a confirmation popup on screen showing the exact
-    Before -> After change for the user to approve."""
+def edit_reminder(reminder_id: int, text: str = "", when: str = "", priority: str = "", confirmed: bool = False) -> str:
+    """Edit an existing reminder's text, time (`when` as YYYY-MM-DD HH:MM IST),
+    and/or priority ('urgent', 'high', 'normal', 'low'). Unless confirmed=True,
+    opens a confirmation popup on screen showing the exact Before -> After change."""
     store = TaskStore()
     cur = store.get_reminder(reminder_id)
     if not cur:
         return f"Error: there is no reminder #{reminder_id}. Call list_tasks first."
     new_text = text.strip() or cur["text"]
     new_when = when.strip() or cur["due"]
+    cur_prio = _priority_label(int(cur.get("priority") or 10))
+    new_prio = _priority_label(_priority_rank(priority)) if priority.strip() else cur_prio
     try:
         due = datetime.strptime(new_when, WHEN).replace(tzinfo=IST)
     except ValueError:
@@ -555,18 +568,18 @@ def edit_reminder(reminder_id: int, text: str = "", when: str = "", confirmed: b
     if not confirmed:
         act = store.queue_pending_action(
             "edit_reminder", reminder_id,
-            f"Edit reminder #{reminder_id}: '{cur['text']}' ({cur['due']}) -> '{new_text}' ({new_when})",
-            before={"text": cur["text"], "due": cur["due"]},
-            after={"text": new_text, "due": new_when},
+            f"Edit reminder #{reminder_id}: '{cur['text']}' ({cur['due']}, {cur_prio}) -> '{new_text}' ({new_when}, {new_prio})",
+            before={"text": cur["text"], "due": cur["due"], "priority": cur_prio},
+            after={"text": new_text, "due": new_when, "priority": new_prio},
         )
         _notify_pending(act)
         return (
             f"Confirmation popup opened on screen (action #{act['id']}) to edit reminder #{reminder_id} "
-            f"from '{cur['text']}' at {cur['due']} to '{new_text}' at {new_when}. "
+            f"from '{cur['text']}' at {cur['due']} ({cur_prio}) to '{new_text}' at {new_when} ({new_prio}). "
             "Ask the user to tap Confirm or confirm verbally."
         )
-    if store.edit_reminder(reminder_id, text=new_text, due=due):
-        return f"Updated reminder #{reminder_id} for {due.strftime('%A %d %B %Y, %H:%M')}: {new_text}"
+    if store.edit_reminder(reminder_id, text=new_text, due=due, priority=new_prio):
+        return f"Updated reminder #{reminder_id} ({new_prio}) for {due.strftime('%A %d %B %Y, %H:%M')}: {new_text}"
     return f"Error: could not update reminder #{reminder_id}."
 
 

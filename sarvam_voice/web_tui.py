@@ -768,6 +768,9 @@ def create_app(voice_server: str, bridge_base_url: str,
     async def orb_asset(req: Request) -> Response:
         return FileResponse(STATIC_DIR / "neural-orb.js", media_type="application/javascript; charset=utf-8")
 
+    async def i18n_asset(req: Request) -> Response:
+        return FileResponse(STATIC_DIR / "i18n.js", media_type="application/javascript; charset=utf-8")
+
     async def logo_asset(req: Request) -> Response:
         return FileResponse(STATIC_DIR / "logo.png", media_type="image/png")
 
@@ -1077,6 +1080,40 @@ def create_app(voice_server: str, bridge_base_url: str,
                 fwd_headers[h] = req.headers[h]
         body = await req.body()
         qs = f"?{req.url.query}" if req.url.query else ""
+
+        # Tunnel-proof Async Job mode (`X-Async-Job: 1`) for slow AI calls
+        # (/api/vault/chat, /api/tasks/ai, /api/bill, /api/translate, /api/vision):
+        # returns {job_id} in <15ms so Serveo NEVER 502-kills calls taking >5s!
+        if req.headers.get("X-Async-Job") == "1":
+            now_t = time.monotonic()
+            while async_jobs and (len(async_jobs) >= 32 or (now_t - next(iter(async_jobs.values()))["at"]) > 300.0):
+                _, old = async_jobs.popitem(last=False)
+                ot = old.get("task")
+                if ot and not ot.done():
+                    ot.cancel()
+            jid = secrets.token_urlsafe(12)
+            job = {"at": now_t, "events": [], "done": False, "notify": asyncio.Event(), "task": None}
+            async_jobs[jid] = job
+
+            async def _run_proxy_job():
+                try:
+                    r = await http_client.request(req.method, path + qs, content=body, headers=fwd_headers)
+                    try:
+                        data = r.json()
+                    except Exception:
+                        data = {"message": r.text[:400] or f"HTTP {r.status_code}"}
+                    job["events"].append({"type": "result", "status": r.status_code, "data": data})
+                except asyncio.CancelledError:
+                    return
+                except Exception as exc:
+                    job["events"].append({"type": "result", "status": 502, "data": {"message": str(exc)}})
+                finally:
+                    job["done"] = True
+                    job["notify"].set()
+
+            job["task"] = asyncio.create_task(_run_proxy_job())
+            return _sec_headers(JSONResponse({"job_id": jid}))
+
         r = await http_client.request(req.method, path + qs, content=body, headers=fwd_headers)
         resp_headers = {}
         if "content-disposition" in r.headers:
@@ -1216,6 +1253,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/classic", classic_page),
         Route("/static/duplex.js", duplex_asset),
         Route("/static/neural-orb.js", orb_asset),
+        Route("/static/i18n.js", i18n_asset),
         Route("/static/logo.png", logo_asset),
         Route("/static/icon-192.png", icon192_asset),
         Route("/static/favicon.png", favicon_asset),
@@ -1258,6 +1296,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/api/android/action", api_proxy, methods=["POST"]),
         Route("/api/dictate", api_proxy, methods=["POST"]),
         Route("/api/shell", api_proxy, methods=["POST"]),
+        Route("/api/listen", api_proxy, methods=["POST"]),
         Route("/api/bill", api_proxy, methods=["POST"]),
         Route("/api/bill/confirm", api_proxy, methods=["POST"]),
         Route("/api/tasks", api_proxy, methods=["GET"]),

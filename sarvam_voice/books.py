@@ -223,21 +223,30 @@ class BookLibrary:
         }
 
     def ingest_file(self, path: Path | str, title: str | None = None) -> dict:
-        """Index a local PDF or plain text/Markdown book page by page."""
+        """Index a local PDF, DOCX, HTML, Markdown, CSV, JSON, or plain text file page by page."""
         src = Path(path).expanduser().resolve()
         if not src.is_file():
             raise FileNotFoundError(f"Book file not found: {path}")
         name = (title or src.stem).strip()
-        if src.suffix.lower() == ".pdf":
+        suf = src.suffix.lower()
+        if suf == ".pdf":
             from ovat import pdf
             page_texts, total = pdf.pages(src)
             return self._store_pages(name, str(src), page_texts, total)
-        raw = src.read_text(encoding="utf-8", errors="replace")
-        # Split text/md books on form-feeds or ~2000-char page chunks
+        if suf == ".docx":
+            raw = _extract_docx_text(src)
+        else:
+            raw = src.read_text(encoding="utf-8", errors="replace")
+            if suf in (".html", ".htm"):
+                raw = re.sub(r"<(script|style)[^>]*>[\s\S]*?</\1>", " ", raw, flags=re.I)
+                raw = re.sub(r"<[^>]+>", " ", raw)
+                raw = re.sub(r"[ \t]+", " ", raw)
+        # Split text/md/docx books on form-feeds or ~2000-char overlapping page chunks
         if "\f" in raw:
             parts = raw.split("\f")
         else:
-            parts = [raw[i:i + 2000] for i in range(0, max(1, len(raw)), 2000)]
+            step = 1800
+            parts = [raw[i:i + 2000] for i in range(0, max(1, len(raw)), step)]
         return self._store_pages(name, str(src), parts, len(parts))
 
     def record_upload(self, kind: str, filename: str, path: Path | str,
@@ -376,9 +385,10 @@ class BookLibrary:
 
     def search(self, query: str, book: str = "", top_k: int = 5,
                expand_neighbors: bool = False) -> list[dict]:
-        """Hybrid BM25 FTS5 + Hashed Char-NGram Semantic RRF search returning
-        passages with exact page numbers (and optional adjacent-page context)."""
-        tokens = re.findall(r"[\w\u0900-\u0D7F]{2,}", query)
+        """Enterprise Hybrid BM25 FTS5 + Hashed Char-NGram Semantic RRF search
+        with stop-word filtering, broad overview coverage, and optional adjacent-page context."""
+        raw_tokens = re.findall(r"[\w\u0900-\u0D7F]{2,}", query)
+        tokens = [t for t in raw_tokens if t.lower() not in _RAG_STOPWORDS]
         book_filter = self._find_book(book) if book.strip() else None
         k_limit = max(1, min(int(top_k), 14))
         bm25_hits: list[dict] = []
@@ -426,9 +436,8 @@ class BookLibrary:
                         break
 
             # 2. Hashed character-ngram vector rerank + Reciprocal Rank Fusion (RRF, k=60)
-            # Catches morphological variants, spelling variations, and multi-concept density!
             if len(bm25_hits) > 1 and query.strip():
-                q_vec = _char_ngram_vec(query)
+                q_vec = _char_ngram_vec(" ".join(tokens) or query)
                 sem_scored = [
                     (idx, _cosine_sim(q_vec, _char_ngram_vec(h["text"][:3000])))
                     for idx, h in enumerate(bm25_hits)
@@ -444,9 +453,9 @@ class BookLibrary:
             else:
                 bm25_hits = bm25_hits[:k_limit]
 
-            # 3. Fallback substring / fuzzy scan if FTS returned nothing
-            if not bm25_hits and query.strip():
-                like = f"%{query.strip()}%"
+            # 3. Fallback substring search if FTS returned nothing and user gave real keywords
+            if not bm25_hits and tokens:
+                like = f"%{tokens[0]}%"
                 sql = (
                     "SELECT b.id AS book_id, b.title AS book, p.page_num AS page, p.text AS text "
                     "FROM pages p JOIN books b ON b.id = p.book_id "
@@ -467,7 +476,7 @@ class BookLibrary:
                     })
 
             results: list[dict] = []
-            width = 760 if expand_neighbors else 460
+            width = 900 if expand_neighbors else 560
             for h in bm25_hits:
                 snippet = _excerpt(h["text"], tokens or [query.strip()], width=width)
                 if expand_neighbors:
@@ -477,13 +486,46 @@ class BookLibrary:
                     ).fetchall()
                     for ar in adj:
                         if ar["text"]:
-                            snippet += f"\n[Adjacent Page {ar['page_num']}] {ar['text'][:360].strip()}"
+                            snippet += f"\n[Adjacent Page {ar['page_num']}] {ar['text'][:420].strip()}"
                 results.append({
                     "book": h["book"],
                     "page": h["page"],
                     "snippet": snippet,
                 })
         return results
+
+
+_RAG_STOPWORDS = {
+    "the", "and", "for", "with", "that", "this", "from", "into", "about", "what",
+    "where", "when", "which", "who", "how", "why", "are", "was", "were", "can",
+    "could", "would", "should", "have", "has", "had", "does", "did", "not", "all",
+    "any", "your", "our", "their", "please", "tell", "give", "show", "find",
+    "search", "look", "check", "read", "list", "explain", "describe", "summarize",
+    "summary", "overview", "doc", "docs", "document", "documents", "file", "files",
+    "pdf", "pdfs", "book", "books", "vault", "uploaded", "upload", "uploads",
+    "image", "images", "photo", "photos", "picture", "pictures", "page", "pages",
+    "there", "here", "inside", "content", "contents",
+}
+
+
+def _extract_docx_text(src: Path) -> str:
+    """Extract clean readable text from a .docx archive using stdlib zipfile + ElementTree."""
+    import xml.etree.ElementTree as ET
+    import zipfile
+    parts: list[str] = []
+    try:
+        with zipfile.ZipFile(src, "r") as zf:
+            xml_bytes = zf.read("word/document.xml")
+        root = ET.fromstring(xml_bytes)
+        for p in root.iter():
+            if p.tag.endswith("}p"):
+                texts = [t.text for t in p.iter() if t.tag.endswith("}t") and t.text]
+                line = "".join(texts).strip()
+                if line:
+                    parts.append(line)
+    except Exception:
+        return ""
+    return "\n".join(parts)
 
 
 def _char_ngram_vec(text: str, dims: int = 256) -> dict[int, float]:

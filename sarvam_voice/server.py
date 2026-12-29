@@ -102,6 +102,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 self._reply(200, (PAGE.parent / "duplex.js").read_bytes(), "application/javascript; charset=utf-8")
             elif self.path == "/static/neural-orb.js":
                 self._reply(200, (PAGE.parent / "neural-orb.js").read_bytes(), "application/javascript; charset=utf-8")
+            elif self.path == "/static/i18n.js":
+                self._reply(200, (PAGE.parent / "i18n.js").read_bytes(), "application/javascript; charset=utf-8")
             elif self.path == "/api/status":
                 cloud_model = getattr(getattr(voice, "config", None), "model", None)
                 model_name = cloud_model.name if cloud_model else "sarvam-105b"
@@ -570,7 +572,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     due = datetime.strptime(when, WHEN).replace(tzinfo=IST)
                 except ValueError:
                     return self._json(400, {"message": "Time must be YYYY-MM-DD HH:MM."})
-                rid = voice.store.add_reminder(text, due)
+                rid = voice.store.add_reminder(text, due, priority=body.get("priority", "normal"))
                 return self._json(200, {"ok": True, "id": rid})
             if self.path == "/api/drafts":
                 body = json.loads(self.rfile.read(size) or b"{}")
@@ -663,6 +665,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         rid,
                         text=body.get("text") if "text" in body else None,
                         due=(body.get("when") or body.get("due")) if ("when" in body or "due" in body) else None,
+                        priority=body.get("priority") if "priority" in body else None,
                     )
                 except ValueError:
                     return self._json(400, {"message": "Time must be YYYY-MM-DD HH:MM."})
@@ -941,6 +944,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 return self._json(400, {"message": "Invalid JSON body."})
             prompt = (body.get("prompt") or "").strip()[:2000]
             custom_inst = (body.get("custom_instructions") or "").strip()[:2000]
+            draft_only = bool(body.get("draft_only", False))
             if not prompt:
                 return self._json(400, {"message": "Tell the assistant what to create or draft."})
 
@@ -960,7 +964,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         "Return STRICT JSON ONLY (no markdown fences) with this exact schema:\n"
                         "{\n"
                         '  "todos": [{"text": "...", "priority": "urgent|high|normal|low"}],\n'
-                        '  "reminders": [{"text": "...", "when": "YYYY-MM-DD HH:MM"}],\n'
+                        '  "reminders": [{"text": "...", "when": "YYYY-MM-DD HH:MM", "priority": "urgent|high|normal|low"}],\n'
                         '  "drafts": [{"recipient": "Name", "channel": "WhatsApp|Email|Slack|SMS", "text": "Full ready-to-send message"}],\n'
                         '  "reply": "Short helpful confirmation in the user\'s language"\n'
                         "}\n"
@@ -1011,11 +1015,12 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                             for rm in (parsed.get("reminders") or [])[:10]:
                                 r_txt = str(rm.get("text") or "").strip()
                                 r_when = str(rm.get("when") or "").strip()
+                                r_prio = str(rm.get("priority") or "normal").strip()
                                 if r_txt and r_when:
                                     try:
                                         due = datetime.strptime(r_when, WHEN).replace(tzinfo=IST)
-                                        rid = voice.store.add_reminder(r_txt, due)
-                                        created["reminders"].append({"id": rid, "text": r_txt, "due": r_when})
+                                        rid = voice.store.add_reminder(r_txt, due, priority=r_prio)
+                                        created["reminders"].append({"id": rid, "text": r_txt, "due": r_when, "priority": r_prio})
                                     except ValueError:
                                         pass
                             for dr in (parsed.get("drafts") or [])[:5]:
@@ -1031,6 +1036,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     reply = f"Created fallback item (AI parse note: {exc})"
 
             if not any(created.values()):
+                if draft_only:
+                    return self._json(400, {"ok": False, "message": reply or "Could not generate draft right now. Please try again."})
                 # Offline / heuristic fallback so Tasks AI never leaves the user empty-handed
                 tid = voice.store.add_todo(prompt, priority="normal")
                 created["todos"].append({"id": tid, "text": prompt, "priority": "normal"})
@@ -1076,35 +1083,47 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             reply_lang = str(body.get("language") or "auto").strip()
 
             # 1. Hybrid BM25 + Hashed Char-NGram RRF Retrieval across Knowledge Vault
-            top_k = 3 if thinking == "fast" else (6 if thinking == "balanced" else 10)
+            top_k = 4 if thinking == "fast" else (6 if thinking == "balanced" else 10)
             expand_adj = thinking == "deep"
             books_list = book_lib.list_books()
             hits = book_lib.search(question, book=selected_book, top_k=top_k, expand_neighbors=expand_adj)
-            # If user asked broadly ("summarize", "overview", "what is in this book") and search had few hits,
-            # pull TOC / opening pages from the latest or selected book automatically!
-            if not hits and books_list:
-                target_b = selected_book or books_list[0]["title"]
-                toc = book_lib.find_toc(target_b)
-                if toc:
-                    hits = [{"book": t["book"], "page": t["page"], "snippet": t["text"][:1000]} for t in toc[:4]]
-                else:
+            # Broad/overview query ("search docs", "summarize", "what is in my files") OR scanned PDF fallback:
+            # pull Pages 1..3 of every indexed book (up to 4 books) so the model ALWAYS sees real file contents!
+            scanned_imgs: list[tuple[bytes, str, str]] = []
+            if (len(hits) < 2) and books_list:
+                targets = [b for b in books_list if (not selected_book or selected_book.lower() in b["title"].lower())][:4]
+                seen_bp = {(h["book"], h["page"]) for h in hits}
+                for tb in targets:
+                    got_text = False
                     for pno in (1, 2, 3):
-                        pg = book_lib.get_page(target_b, pno)
-                        if pg and pg["text"]:
-                            hits.append({"book": pg["book"], "page": pg["page"], "snippet": pg["text"][:1200]})
+                        if (tb["title"], pno) in seen_bp:
+                            got_text = True
+                            continue
+                        pg = book_lib.get_page(tb["title"], pno)
+                        if pg and pg["text"].strip():
+                            hits.append({"book": pg["book"], "page": pg["page"], "snippet": pg["text"][:1400]})
+                            seen_bp.add((pg["book"], pg["page"]))
+                            got_text = True
+                    # Scanned / image-only PDF: render Page 1 so Gemma 4 Vision can read it!
+                    if not got_text and tb["path"].lower().endswith(".pdf"):
+                        try:
+                            png = book_lib.render_page_png(tb["title"], 1, long_side=1280)
+                            scanned_imgs.append((png, "image/png", f"{tb['title']}, Page 1"))
+                        except Exception:
+                            pass
 
             citations = [{"book": h["book"], "page": h["page"]} for h in hits]
 
-            # 2. Check if the user has recent uploaded images AND asks about an image/diagram/bill
+            # 2. True Multimodal Vision Fusion: inspect uploaded images OR scanned PDF pages with Gemma 4 Vision!
             recent_imgs = book_lib.recent_uploads(kind="image", limit=4) if include_images else []
             asks_image = bool(re.search(
-                r"\b(image|photo|picture|diagram|bill|receipt|invoice|chart|graph|x-?ray|ecg|scan|screenshot|figure|compare|shown|look at)\b",
+                r"\b(image|images|photo|photos|picture|diagram|bill|receipt|invoice|chart|graph|x-?ray|ecg|scan|screenshot|figure|compare|shown|look at|what is this|describe)\b",
                 question, re.I,
-            )) or (bool(recent_imgs) and not books_list)
+            )) or (bool(recent_imgs) and not books_list) or bool(scanned_imgs)
 
-            if asks_image and recent_imgs and vision is not None and not state.offline:
-                img_batch = []
-                for u in recent_imgs[:4]:
+            if asks_image and (recent_imgs or scanned_imgs) and vision is not None and not state.offline:
+                img_batch: list[tuple[bytes, str, str]] = list(scanned_imgs[:3])
+                for u in recent_imgs[:max(0, 4 - len(img_batch))]:
                     p = Path(u["path"])
                     if p.is_file():
                         img_batch.append((p.read_bytes(), u.get("mime") or "image/jpeg", u.get("filename") or p.name))
@@ -1112,8 +1131,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     try:
                         ctx_note = ""
                         if hits:
-                            ctx_note = "\n\nRelevant document excerpts:\n" + "\n\n".join(
-                                f"[{h['book']} — Page {h['page']}]\n{h['snippet']}" for h in hits[:4]
+                            ctx_note = "\n\nRelevant indexed document excerpts:\n" + "\n\n".join(
+                                f"[{h['book']} — Page {h['page']}]\n{h['snippet']}" for h in hits[:5]
                             )
                         v_prompt = question + ctx_note
                         if vault_instructions:
@@ -1259,8 +1278,11 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             suffix = Path(filename).suffix.lower()
             is_pdf_bytes = data[:5] == b"%PDF-" or data[:16].lstrip().startswith(b"%PDF-")
             if (is_pdf_bytes
-                    or suffix in (".pdf", ".txt", ".md", ".markdown", ".rst", ".csv", ".json")
-                    or mime in ("application/pdf", "application/x-pdf", "text/plain", "text/markdown", "text/csv")):
+                    or suffix in (".pdf", ".docx", ".txt", ".md", ".markdown", ".rst", ".csv", ".json", ".html", ".htm")
+                    or mime in (
+                        "application/pdf", "application/x-pdf", "text/plain", "text/markdown", "text/csv",
+                        "text/html", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    )):
                 try:
                     info = book_lib.ingest_bytes(data, filename)
                     event_bus.publish(
