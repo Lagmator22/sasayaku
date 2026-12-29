@@ -14,9 +14,9 @@
  */
 window.createDuplexEngine = function createDuplexEngine(opts) {
   const TARGET_RATE = 16000;
-  const PRE_ROLL_MS = 450;
-  const SILENCE_MS = 780;
-  const MIN_SPEECH_MS = 160;
+  const PRE_ROLL_MS = 380;
+  const SILENCE_MS = 460;
+  const MIN_SPEECH_MS = 140;
   const MAX_UTT_MS = 35000;
 
   const isAppleTouch = /iPad|iPhone|iPod/.test(navigator.userAgent)
@@ -255,9 +255,9 @@ window.createDuplexEngine = function createDuplexEngine(opts) {
       // Adaptive pause tolerance: give speakers room for natural pauses between
       // two sentences (e.g., "Who are you... and what is your purpose?"),
       // without feeling sluggish after a long multi-sentence turn.
-      const adaptiveSilenceMs = voicedMs < 1100
-        ? SILENCE_MS + 80
-        : (voicedMs > 2800 ? SILENCE_MS - 100 : SILENCE_MS);
+      const adaptiveSilenceMs = voicedMs < 950
+        ? SILENCE_MS + 60
+        : (voicedMs > 2400 ? SILENCE_MS - 40 : SILENCE_MS);
       if (silenceMs >= adaptiveSilenceMs || uttMs >= MAX_UTT_MS) {
         flushUtterance(false);
       }

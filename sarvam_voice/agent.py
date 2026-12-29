@@ -114,18 +114,28 @@ def with_clock(prompt: str, custom_instructions: str = "",
 
 
 def _split_speech_chunks(text: str) -> list[str]:
-    """Split a multi-sentence reply into a fast first sentence (low TTFA)
-    followed by larger ~440-char chunks so playback is gapless and consistent."""
+    """Split a multi-sentence reply into an ultra-short first chunk (lowest TTFA)
+    followed by larger ~440-char parallel-prefetched chunks for gapless playback."""
     import re
     clean_text = text.strip()
-    if len(clean_text) <= 160:
+    if len(clean_text) <= 95:
         return [clean_text] if clean_text else []
     parts = [p.strip() for p in re.split(r"(?<=[.!?।])\s+", clean_text) if p.strip()]
     if len(parts) <= 1:
+        # Split long single sentence on first comma/clause for ultra-fast first audio!
+        clause = re.split(r"(?<=[,;—–])\s+", clean_text, maxsplit=1)
+        if len(clause) == 2 and 24 <= len(clause[0]) <= 110:
+            return [clause[0], clause[1]]
         return [clean_text]
-    chunks: list[str] = [parts[0]]
+    first = parts[0]
+    rest = parts[1:]
+    if len(first) > 120:
+        clause = re.split(r"(?<=[,;—–])\s+", first, maxsplit=1)
+        if len(clause) == 2 and len(clause[0]) >= 24:
+            first, rest = clause[0], [clause[1], *rest]
+    chunks: list[str] = [first]
     buf = ""
-    for p in parts[1:]:
+    for p in rest:
         if buf and len(buf) + len(p) + 1 > 440:
             chunks.append(buf)
             buf = p
