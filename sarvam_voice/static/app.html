@@ -660,20 +660,18 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   position:relative;display:inline-flex;padding:3px;border-radius:var(--r-pill);
   background:var(--surface-2);border:1px solid var(--border);gap:2px;
 }
-.seg .seg-thumb{
-  position:absolute;top:3px;bottom:3px;left:0;border-radius:var(--r-pill);
-  background:var(--pill-pri-bg);z-index:0;pointer-events:none;
-  transition:transform 320ms var(--spring) 35ms,width 320ms var(--spring) 35ms;
-}
 .seg button{
   position:relative;z-index:1;height:30px;padding:0 13px;border-radius:var(--r-pill);
-  font-size:12.5px;font-weight:500;color:var(--ink-2);
+  font-size:12.5px;font-weight:500;color:var(--ink-2);white-space:nowrap;
+  transition:background-color 220ms var(--ease),color 180ms var(--ease),box-shadow 220ms var(--ease);
 }
 @media (hover:hover) and (pointer:fine){
-  .seg button:hover:not(:disabled):not(.active){transform:none;color:var(--ink)}
+  .seg button:hover:not(:disabled):not(.active){transform:none;color:var(--ink);background:var(--surface-hover)}
 }
-.seg button.active,.seg button.active:hover:not(:disabled){color:var(--pill-pri-ink) !important;font-weight:600;transform:none}
-.seg:not(.has-thumb) button.active{background:var(--pill-pri-bg)}
+.seg button.active,.seg button.active:hover:not(:disabled){
+  background:var(--pill-pri-bg) !important;color:var(--pill-pri-ink) !important;
+  font-weight:600;transform:none;box-shadow:0 2px 8px rgba(0,0,0,0.14);
+}
 
 /* Animated Custom Tactile Toggle Switch (Settings) */
 .sw{
@@ -852,6 +850,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   .topbar{padding-left:max(10px, env(safe-area-inset-left, 0px));padding-right:max(10px, env(safe-area-inset-right, 0px))}
   #openCmdBtn{display:none}
   .float-orb{bottom:16px;right:14px;width:50px;height:50px}
+  body.view-terminal-active .float-orb{opacity:0;pointer-events:none;transform:scale(0.6)}
   #orbMini{width:46px;height:46px}
 }
 </style>
@@ -1220,9 +1219,9 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
       <div class="set-row">
         <div class="set-row-lbl"><strong>Appearance</strong><span>Switch between Obsidian Red, Intel White, and Sage Ink</span></div>
         <div class="theme-dots">
-          <button type="button" class="t-dot t-dot-obs" data-set-theme="obsidian" data-tip="Obsidian Red"></button>
-          <button type="button" class="t-dot t-dot-alp" data-set-theme="alpine" data-tip="Intel White"></button>
-          <button type="button" class="t-dot t-dot-sag" data-set-theme="sage" data-tip="Sage Ink"></button>
+          <button type="button" class="t-dot t-dot-obs" data-set-theme="obsidian" data-tip="Obsidian Red" aria-label="Obsidian Red theme"></button>
+          <button type="button" class="t-dot t-dot-alp" data-set-theme="alpine" data-tip="Intel White" aria-label="Intel Alpine White theme"></button>
+          <button type="button" class="t-dot t-dot-sag" data-set-theme="sage" data-tip="Sage Ink" aria-label="Sage Ink theme"></button>
         </div>
       </div>
       <div class="set-row">
@@ -1388,7 +1387,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 <dialog id="cmdDialog" closedby="any" aria-labelledby="cmdTitle">
   <div class="dlg-body">
     <div class="dlg-head"><h1 id="cmdTitle">Command</h1><span class="sub-text">/ or ⌘K · Esc</span></div>
-    <input type="search" class="field" id="cmdSearch" placeholder="Type / for slash commands or ask anything…" autofocus>
+    <input type="text" class="field" id="cmdSearch" placeholder="Type / for commands or ask anything…" autocomplete="off" autofocus>
     <div class="list-stack" id="cmdList" style="max-height:260px;overflow-y:auto"></div>
   </div>
 </dialog>
@@ -1499,22 +1498,8 @@ function morphText(el, next) {
 }
 
 /* Animated Sliding Pill Thumb for Every Segmented Control */
-function syncSegThumb(seg) {
-  if (!seg) return;
-  const active = seg.querySelector('button.active');
-  if (!active || !active.offsetWidth) return;
-  let thumb = seg.querySelector('.seg-thumb');
-  if (!thumb) {
-    thumb = document.createElement('span');
-    thumb.className = 'seg-thumb';
-    seg.prepend(thumb);
-    seg.classList.add('has-thumb');
-  }
-  thumb.style.width = active.offsetWidth + 'px';
-  thumb.style.transform = `translateX(${active.offsetLeft}px)`;
-}
-function syncAllSegs() { $$('.seg').forEach(syncSegThumb); }
-window.addEventListener('resize', syncAllSegs);
+function syncSegThumb() {}
+function syncAllSegs() {}
 
 /* Animated Range Knob Track Fill */
 function syncRange(inp) {
@@ -1597,7 +1582,10 @@ function applyMobileViewport() {
 function syncMobileViewport() {
   if (!vpRaf) vpRaf = requestAnimationFrame(applyMobileViewport);
 }
-window.addEventListener('resize', syncMobileViewport);
+window.addEventListener('resize', () => {
+  syncMobileViewport();
+  if (window.matchMedia('(max-width: 860px)').matches) $('#shell')?.classList.add('nav-collapsed');
+});
 window.addEventListener('orientationchange', () => { maxShellH = 0; lastShellH = 0; setTimeout(syncMobileViewport, 240); });
 if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', syncMobileViewport);
@@ -1721,11 +1709,20 @@ function switchView(v) {
   if (v === 'skydive') { loadDesktopStatus(); refreshScreen(); loadAnnotations(); }
   if (v === 'books') { loadBooks(); loadUploads(); }
   if (v === 'tasks') { loadTasks(); }
-  if (v === 'terminal' && !state.tuiLoaded) {
+  if (v === 'terminal') {
     const fr = $('#tuiFrame');
-    fr.onload = () => { try { fr.contentWindow?.postMessage({type:'sasayaku-theme', theme:state.theme}, '*'); } catch {} };
-    fr.src = '/tui';
-    state.tuiLoaded = true;
+    if (!state.tuiLoaded) {
+      fr.onload = () => {
+        try {
+          fr.contentWindow?.postMessage({type:'sasayaku-theme', theme:state.theme}, '*');
+          fr.contentWindow?.postMessage({type:'sasayaku-refit'}, location.origin);
+        } catch {}
+      };
+      fr.src = '/tui';
+      state.tuiLoaded = true;
+    } else {
+      try { fr.contentWindow?.postMessage({type:'sasayaku-refit'}, location.origin); } catch {}
+    }
   }
   requestAnimationFrame(syncAllSegs);
 }
@@ -2860,7 +2857,9 @@ async function loadDesktopStatus() {
     $('#connAndStatus').textContent = state.androidConnected
       ? `Connected (${and.active_device?.model || and.active_device?.serial || 'ADB'})`
       : (and.adb_installed ? 'Not connected' : 'ADB not installed');
-    if (and.setup_hint) $('#connAndHint').textContent = and.setup_hint;
+    if (and.setup_hint) {
+      $('#connAndHint').innerHTML = esc(and.setup_hint).replace(/`([^`]+)`/g, '<code style="font-family:var(--mono);font-size:11.5px;padding:1px 5px;border-radius:6px;background:var(--surface-2)">$1</code>');
+    }
     syncSegThumb($('#skyTargetSeg'));
     if (!state.busyTurn) {
       const app = state.skyTarget === 'android'

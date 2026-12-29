@@ -295,9 +295,9 @@
     width: min(640px, calc(100vw - 24px));
     max-height: calc(100% - 116px);
     padding: 12px 14px; border-radius: 20px;
-    background: var(--dock-bg); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+    background: var(--panel-solid);
     border: 1px solid var(--dock-border); box-shadow: var(--shadow);
-    position: fixed; left: 50%; bottom: 68px; z-index: 48;
+    position: fixed; left: 50%; bottom: 68px; z-index: 60;
     transform-origin: bottom center;
     opacity: 0; transform: translateX(-50%) translateY(10px) scale(0.95); pointer-events: none;
     transition: opacity 210ms var(--ease) 25ms, transform 280ms var(--spring) 25ms;
@@ -349,9 +349,9 @@
     width: min(390px, calc(100vw - 24px));
     max-height: calc(100% - 116px);
     padding: 8px; border-radius: 20px;
-    background: var(--dock-bg); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+    background: var(--panel-solid);
     border: 1px solid var(--dock-border); box-shadow: var(--shadow);
-    position: fixed; left: 50%; bottom: 68px; z-index: 48;
+    position: fixed; left: 50%; bottom: 68px; z-index: 60;
     transform-origin: bottom center;
     opacity: 0; transform: translateX(-50%) translateY(10px) scale(0.95); pointer-events: none;
     transition: opacity 210ms var(--ease) 25ms, transform 280ms var(--spring) 25ms;
@@ -1094,9 +1094,11 @@ function exactFit(forceSend = false) {
     const cellW = dims?.css?.cell?.width;
     const cellH = dims?.css?.cell?.height;
     const el = $("terminal");
-    if (cellW && cellH && el.clientWidth > 40 && el.clientHeight > 40) {
-      const cols = Math.max(24, Math.floor(el.clientWidth / cellW));
-      const rows = Math.max(6, Math.floor(el.clientHeight / cellH));
+    const availW = Math.max(el.clientWidth, window.innerWidth - 20);
+    const availH = Math.max(el.clientHeight, 120);
+    if (cellW && cellH && availW > 80 && availH > 40) {
+      const cols = Math.max(32, Math.floor(availW / cellW));
+      const rows = Math.max(6, Math.floor(availH / cellH));
       if (cols !== term.cols || rows !== term.rows) term.resize(cols, rows);
     } else {
       fitAddon.fit();
@@ -1119,7 +1121,9 @@ function scheduleFit(delayMs = 240) {
     }
   }, delayMs);
 }
-if (document.fonts?.ready) document.fonts.ready.then(() => scheduleFit(80));
+if (document.fonts?.ready) document.fonts.ready.then(() => { scheduleFit(80); setTimeout(() => exactFit(true), 450); });
+setTimeout(() => exactFit(true), 220);
+setTimeout(() => exactFit(true), 850);
 
 // --- Flicker-Free Mobile Virtual Keyboard Sync ---
 // Inside the app.html iframe, pure CSS `position:fixed;inset:0;height:100%` tracks
@@ -1150,6 +1154,9 @@ window.addEventListener("message", (ev) => {
     parentKbOpen = Boolean(ev.data.kbOpen);
     document.body.classList.toggle("kb-open", parentKbOpen);
     scheduleFit(120);
+  } else if (ev.data.type === "sasayaku-refit") {
+    setTimeout(() => exactFit(true), 120);
+    setTimeout(() => exactFit(true), 480);
   }
 });
 window.addEventListener("resize", syncViewport);
@@ -1263,6 +1270,7 @@ const shellHist = [];
 let shellHistIdx = -1;
 function openBangMenu(prefill = "") {
   closeSlashMenu();
+  $("slash-btn")?.classList.remove("active");
   if (prefill !== null && prefill !== undefined) $("bang-input").value = prefill;
   $("bang-menu").classList.add("open");
   $("bang-btn").classList.add("bang-on");
@@ -1462,6 +1470,7 @@ function renderSlashList(q = "/") {
 }
 
 function openSlashMenu(prefill = "/") {
+  closeBangMenu();
   slashIdx = 0;
   $("slash-input").value = prefill;
   renderSlashList(prefill);
@@ -1754,18 +1763,29 @@ $("files-btn").onclick = () => {
   setTimeout(exactFit, 260);
 };
 
-if ("EventSource" in window) {
-  const es = new EventSource("/api/events");
-  es.onmessage = msg => {
+// Standalone /tui polls /api/events/poll (zero long-lived SSE drops over tunnels);
+// when embedded inside app.html iframe, parent app.html already polls reminders.
+if (!isEmbeddedFrame) {
+  let tuiEvSeq = -1;
+  const pollTuiEvents = async () => {
+    if (document.hidden) return;
     try {
-      const ev = JSON.parse(msg.data);
-      if (ev.type === "reminder_due") {
-        showCaption("Reminder", ev.text);
-        if (ev.wav) playWavBase64(ev.wav, ev.text);
-        else if (ev.speak_local) speakLocal(ev.text, ev.language);
+      const r = await fetch(`/api/events/poll?after=${tuiEvSeq}`, { headers: HEADERS, cache: "no-store" });
+      if (!r.ok) return;
+      const d = await r.json();
+      if (tuiEvSeq < 0) { tuiEvSeq = typeof d.seq === "number" ? d.seq : 0; return; }
+      if (typeof d.seq === "number") tuiEvSeq = d.seq;
+      for (const ev of (d.events || [])) {
+        if (ev.type === "reminder_due") {
+          showCaption("Reminder", ev.text);
+          if (ev.wav) playWavBase64(ev.wav, ev.text);
+          else if (ev.speak_local) speakLocal(ev.text, ev.language);
+        }
       }
     } catch {}
   };
+  setTimeout(pollTuiEvents, 600);
+  setInterval(pollTuiEvents, 10000);
 }
 
 refreshStatus();
