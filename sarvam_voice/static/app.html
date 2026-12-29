@@ -1645,7 +1645,13 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   animation:none;
   transform:translate3d(calc(100% + 44px),0,0);
   opacity:0;
-  transition:transform 420ms cubic-bezier(0.4,0,0.2,1),opacity 360ms ease;
+  transition:transform 360ms cubic-bezier(0.4,0,0.2,1),opacity 300ms ease;
+}
+.toast.leaving-fast{
+  animation:none;
+  transform:translate3d(calc(100% + 44px),0,0);
+  opacity:0;
+  transition:transform 190ms cubic-bezier(0.4,0,0.2,1),opacity 160ms ease;
 }
 @keyframes toastGlideIn{
   from{opacity:0;transform:translate3d(calc(100% + 36px),0,0)}
@@ -2760,23 +2766,48 @@ function promoteToastsTopLayer() {
   try { box.showPopover(); } catch {}
 }
 
+let toastHideTimer = null, toastRemoveTimer = null, toastSwapTimer = null;
+
 function toast(msg) {
   const box = $('#toasts');
   if (!box) return;
-  promoteToastsTopLayer();
-  const el = document.createElement('div');
-  el.className = 'toast';
-  el.textContent = msg;
-  box.appendChild(el);
-  setTimeout(() => {
-    el.classList.add('leaving');
-    setTimeout(() => {
-      el.remove();
-      if (!box.children.length) {
-        try { if (box.matches(':popover-open')) box.hidePopover(); } catch {}
-      }
-    }, 450);
-  }, 5000);
+  const text = String(msg ?? '').trim();
+  if (!text) return;
+
+  clearTimeout(toastHideTimer);
+  clearTimeout(toastRemoveTimer);
+  clearTimeout(toastSwapTimer);
+
+  const showFresh = () => {
+    box.innerHTML = '';
+    promoteToastsTopLayer();
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = text;
+    box.appendChild(el);
+    toastHideTimer = setTimeout(() => {
+      el.classList.add('leaving');
+      toastRemoveTimer = setTimeout(() => {
+        el.remove();
+        if (!box.children.length) {
+          try { if (box.matches(':popover-open')) box.hidePopover(); } catch {}
+        }
+      }, 390);
+    }, 5000);
+  };
+
+  // If a notification is already visible, smoothly glide it out first, then glide the new one in!
+  const existing = Array.from(box.children);
+  if (existing.length) {
+    existing.forEach(ch => {
+      ch.classList.add('settled');
+      ch.classList.remove('leaving');
+      ch.classList.add('leaving-fast');
+    });
+    toastSwapTimer = setTimeout(showFresh, 200);
+  } else {
+    showFresh();
+  }
 }
 
 /* Tunnel-Proof Async JSON Fetcher (100% Immune to Serveo 5s Proxy 502 Drops!) */

@@ -772,13 +772,13 @@ def create_app(voice_server: str, bridge_base_url: str,
         return FileResponse(STATIC_DIR / "i18n.js", media_type="application/javascript; charset=utf-8")
 
     async def logo_asset(req: Request) -> Response:
-        return FileResponse(STATIC_DIR / "logo.png", media_type="image/png")
+        return FileResponse(STATIC_DIR / "logo.png", media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
 
     async def icon192_asset(req: Request) -> Response:
-        return FileResponse(STATIC_DIR / "icon-192.png", media_type="image/png")
+        return FileResponse(STATIC_DIR / "icon-192.png", media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
 
     async def favicon_asset(req: Request) -> Response:
-        return FileResponse(STATIC_DIR / "favicon.png", media_type="image/png")
+        return FileResponse(STATIC_DIR / "favicon.png", media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
 
     async def manifest_asset(req: Request) -> Response:
         return FileResponse(STATIC_DIR / "manifest.webmanifest", media_type="application/manifest+json; charset=utf-8")
