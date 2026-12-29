@@ -985,10 +985,9 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         "https://api.sarvam.ai/v2/chat/completions",
                         headers={"Authorization": f"Bearer {api_key}"},
                         json={
-                            "model": "sarvam-105b",
+                            "model": "sarvam-105b-conversations",
                             "temperature": 0.35,
-                            "max_tokens": 1800,
-                            "reasoning_effort": None,
+                            "max_tokens": 2048,
                             "messages": [
                                 {"role": "system", "content": sys_msg},
                                 {"role": "user", "content": prompt},
@@ -1001,9 +1000,9 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         usage = data.get("usage") or {}
                         if usage:
                             voice.ledger.record(
-                                "LLM (sarvam-105b)",
+                                "LLM (sarvam-105b-conversations)",
                                 f"{usage.get('prompt_tokens', 0)} in / {usage.get('completion_tokens', 0)} out (tasks-ai)",
-                                llm_cost("sarvam-105b", int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)),
+                                llm_cost("sarvam-105b-conversations", int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)),
                             )
                         raw_txt = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
                         m_json = re.search(r"\{[\s\S]*\}", raw_txt)
@@ -1085,37 +1084,68 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             include_images = bool(body.get("include_images", True))
             reply_lang = str(body.get("language") or "auto").strip()
 
-            # 1. Hybrid BM25 + Hashed Char-NGram RRF Retrieval across Knowledge Vault
-            top_k = 4 if thinking == "fast" else (6 if thinking == "balanced" else 10)
-            expand_adj = thinking == "deep"
+            # 1. Enterprise Query-Intent Routing:
+            #    - Auto-scope to any indexed document explicitly mentioned in the question
+            #    - Broad/summary/overview queries -> ordered full-document overview (p.1..p.N, zero duplicate bloat!)
+            #    - Specific queries -> Hybrid BM25 + Hashed Char-NGram RRF + Parent-Child passage extraction
             books_list = book_lib.list_books()
-            hits = book_lib.search(question, book=selected_book, top_k=top_k, expand_neighbors=expand_adj)
-            # Broad/overview query ("search docs", "summarize", "what is in my files") OR scanned PDF fallback:
-            # pull Pages 1..3 of every indexed book (up to 4 books) so the model ALWAYS sees real file contents!
+            if not selected_book and books_list:
+                q_low = question.lower()
+                for b in books_list:
+                    bt = b["title"].lower()
+                    if bt in q_low or bt.replace("_", " ") in q_low:
+                        selected_book = b["title"]
+                        break
+
+            is_summary_intent = bool(re.search(
+                r"\b(summarize|summarise|summary|overview|key takeaways|takeaways|main points|"
+                r"what is this|what is in|about this|explain this (?:doc|document|pdf|book|file|module)|"
+                r"outline|highlights|table of contents|list all topics|search docs|all pages)\b",
+                question, re.I,
+            ))
+
+            top_k = 4 if thinking == "fast" else (6 if thinking == "balanced" else 9)
+            expand_adj = thinking == "deep"
             scanned_imgs: list[tuple[bytes, str, str]] = []
+            if is_summary_intent and books_list:
+                max_p = 8 if thinking == "fast" else (10 if thinking == "balanced" else 12)
+                max_c = 9500 if thinking == "fast" else (11500 if thinking == "balanced" else 13500)
+                hits = book_lib.get_ordered_overview(book=selected_book, max_pages=max_p, max_chars=max_c)
+            else:
+                hits = book_lib.search(question, book=selected_book, top_k=top_k, expand_neighbors=expand_adj)
+
+            # Fallback if FTS found <2 hits OR scanned image-only PDF:
             if (len(hits) < 2) and books_list:
-                targets = [b for b in books_list if (not selected_book or selected_book.lower() in b["title"].lower())][:4]
+                overview_fb = book_lib.get_ordered_overview(book=selected_book, max_pages=6, max_chars=9000)
                 seen_bp = {(h["book"], h["page"]) for h in hits}
+                for item in overview_fb:
+                    if (item["book"], item["page"]) not in seen_bp:
+                        hits.append(item)
+                        seen_bp.add((item["book"], item["page"]))
+                # Scanned / image-only PDFs with zero selectable text -> render Page 1 for Gemma 4 Vision!
+                targets = [b for b in books_list if (not selected_book or selected_book.lower() in b["title"].lower())][:3]
                 for tb in targets:
-                    got_text = False
-                    for pno in (1, 2, 3):
-                        if (tb["title"], pno) in seen_bp:
-                            got_text = True
-                            continue
-                        pg = book_lib.get_page(tb["title"], pno)
-                        if pg and pg["text"].strip():
-                            hits.append({"book": pg["book"], "page": pg["page"], "snippet": pg["text"][:1400]})
-                            seen_bp.add((pg["book"], pg["page"]))
-                            got_text = True
-                    # Scanned / image-only PDF: render Page 1 so Gemma 4 Vision can read it!
-                    if not got_text and tb["path"].lower().endswith(".pdf"):
+                    if not any(h["book"] == tb["title"] for h in hits) and tb["path"].lower().endswith(".pdf"):
                         try:
                             png = book_lib.render_page_png(tb["title"], 1, long_side=1280)
                             scanned_imgs.append((png, "image/png", f"{tb['title']}, Page 1"))
                         except Exception:
                             pass
 
-            citations = [{"book": h["book"], "page": h["page"]} for h in hits]
+            def _sorted_citations(raw_hits: list[dict], answer_text: str = "") -> list[dict]:
+                unique: dict[tuple[str, int], dict] = {}
+                for h in raw_hits:
+                    key = (str(h["book"]), int(h["page"]))
+                    unique[key] = {"book": key[0], "page": key[1]}
+                ordered = sorted(unique.values(), key=lambda c: (c["book"].lower(), c["page"]))
+                if answer_text and len(ordered) > 6:
+                    cited_pages = {int(m) for m in re.findall(r"(?:\bp\.?\s*|page\s+)(\d+)", answer_text, re.I)}
+                    filtered = [c for c in ordered if c["page"] in cited_pages]
+                    if filtered:
+                        return filtered[:10]
+                return ordered[:10]
+
+            citations = _sorted_citations(hits)
 
             # 2. True Multimodal Vision Fusion: inspect uploaded images OR scanned PDF pages with Gemma 4 Vision!
             recent_imgs = book_lib.recent_uploads(kind="image", limit=4) if include_images else []
@@ -1123,6 +1153,9 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 r"\b(image|images|photo|photos|picture|diagram|bill|receipt|invoice|chart|graph|x-?ray|ecg|scan|screenshot|figure|compare|shown|look at|what is this|describe)\b",
                 question, re.I,
             )) or (bool(recent_imgs) and not books_list) or bool(scanned_imgs)
+            # If user explicitly named an indexed PDF/doc (e.g. "Summarize Assessment_Module_ELC"), keep text RAG unless scanned!
+            if selected_book and not scanned_imgs and not re.search(r"\b(image|photo|picture|diagram|figure|bill|receipt|screenshot)\b", question, re.I):
+                asks_image = False
 
             if asks_image and (recent_imgs or scanned_imgs) and vision is not None and not state.offline:
                 img_batch: list[tuple[bytes, str, str]] = list(scanned_imgs[:3])
@@ -1144,7 +1177,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         return self._json(200, {
                             "ok": True,
                             "answer": ans,
-                            "citations": citations,
+                            "citations": _sorted_citations(hits, ans),
                             "images_used": [n for _, _, n in img_batch],
                             "thinking_mode": thinking,
                             "model": "gemma4",
@@ -1152,10 +1185,9 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     except Exception:
                         pass
 
-            # 3. Build rich Claude-Projects-style grounded prompt for sarvam-105b
+            # 3. Build rich Claude-Projects-style grounded prompt for Sarvam 105B
             api_key = os.environ.get("SARVAM_API_KEY", "").strip()
             if not api_key or state.offline:
-                # Offline local fallback via retrieved excerpts
                 if hits:
                     summary = "\n\n".join(f"[{h['book']} — Page {h['page']}]\n{h['snippet']}" for h in hits[:5])
                     return self._json(200, {
@@ -1174,19 +1206,24 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
 
             sys_parts = [
                 "You are Sasayaku Knowledge Vault — an enterprise research & document analyst.",
-                "Answer clearly, accurately, and directly from the user's indexed Vault documents below.",
+                "Answer clearly, accurately, and thoroughly from the user's indexed Vault documents below.",
                 "ALWAYS cite exact sources inline as [Book Title, p. N] whenever drawing from a document.",
-                "Use clean, readable structure (short paragraphs or crisp bullet points when helpful).",
+                "Use clean, readable Markdown structure (concise ### headings, bold key terms, and crisp bullet points).",
+                "NEVER refuse or give a vague one-liner when document pages are provided — synthesize the real facts, concepts, dates, figures, and takeaways directly.",
             ]
             if thinking == "fast":
-                sys_parts.append("MODE: FAST. Be concise, sharp, and immediate.")
+                sys_parts.append("MODE: FAST. Be concise, crisp, and immediately actionable.")
             elif thinking == "deep":
                 sys_parts.append(
-                    "MODE: DEEP THINKING. Perform thorough multi-passage synthesis, compare evidence "
-                    "across pages, highlight nuances or edge cases, and provide an authoritative, complete answer."
+                    "MODE: DEEP THINKING. Synthesize across all provided pages, surface patterns, details, "
+                    "and key takeaways with precision citations. Keep internal reasoning tight (<1200 tokens) "
+                    "and devote full output budget to a polished, complete final answer."
                 )
             else:
-                sys_parts.append("MODE: BALANCED. Be clear, thorough, and well-structured.")
+                sys_parts.append(
+                    "MODE: BALANCED. Deliver a clear, well-structured, well-cited answer. "
+                    "Keep internal reasoning brief (<700 tokens) so the full answer is never truncated."
+                )
 
             if vault_instructions:
                 sys_parts.append(f"VAULT PROJECT INSTRUCTIONS:\n{vault_instructions}")
@@ -1198,15 +1235,17 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             if recent_imgs:
                 sys_parts.append("UPLOADED IMAGES IN VAULT: " + ", ".join(u["filename"] for u in recent_imgs[:8]))
             if hits:
-                excerpts = "\n\n".join(f"--- [{h['book']} — Page {h['page']}] ---\n{h['snippet']}" for h in hits)
-                sys_parts.append(f"RETRIEVED VAULT PASSAGES (Hybrid BM25 + RRF):\n{excerpts}")
+                # Present pages in clean ascending order for summaries, or relevance order for targeted QA
+                ordered_ctx = sorted(hits, key=lambda h: (h["book"].lower(), int(h["page"]))) if is_summary_intent else hits
+                excerpts = "\n\n".join(f"--- [{h['book']} — Page {h['page']}] ---\n{h['snippet']}" for h in ordered_ctx)
+                ctx_label = "FULL DOCUMENT ORDERED PAGES" if is_summary_intent else "RETRIEVED VAULT PASSAGES (Hybrid BM25 + RRF)"
+                sys_parts.append(f"{ctx_label}:\n{excerpts}")
             if reply_lang and reply_lang != "auto":
                 sys_parts.append(f"MANDATORY: Reply in {reply_lang} using its native script.")
 
             # Strictly sanitize history to enforce alternating [system, user, assistant, ..., user]
-            # (sarvam-105b returns HTTP 400 if two consecutive user or assistant messages are sent!)
             clean_turns: list[dict] = []
-            for turn in history[-16:]:
+            for turn in history[-14:]:
                 role = turn.get("role")
                 content = str(turn.get("text") or turn.get("content") or "").strip()[:6000]
                 if role not in ("user", "assistant") or not content:
@@ -1219,28 +1258,41 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 else:
                     clean_turns.append({"role": role, "content": content})
             if clean_turns and clean_turns[-1]["role"] == "user":
-                # Client included the current question or prior user turn had no reply -> replace cleanly
-                if clean_turns[-1]["content"].strip() == question.strip():
-                    clean_turns[-1]["content"] = question
-                else:
-                    clean_turns[-1]["content"] = question
+                clean_turns[-1]["content"] = question
             else:
                 clean_turns.append({"role": "user", "content": question})
             msgs: list[dict] = [{"role": "system", "content": "\n\n".join(sys_parts)}, *clean_turns]
 
-            # Map thinking_mode to Sarvam 105B reasoning_effort & token budget
-            req_body: dict = {
-                "model": "sarvam-105b",
-                "messages": msgs,
-                "max_tokens": 2048 if thinking == "fast" else (4096 if thinking == "balanced" else 8192),
-                "temperature": 0.45 if thinking == "fast" else (0.7 if thinking == "balanced" else 0.9),
-            }
+            # Empirically benchmarked Sarvam 105B budgets (prevents reasoning_content from starving final content!):
+            # - fast:     sarvam-105b-conversations (~2.3s, 0 reasoning waste, guaranteed direct answer)
+            # - balanced: sarvam-105b (reasoning_effort="medium", max_tokens=10240)
+            # - deep:     sarvam-105b (reasoning_effort="high",   max_tokens=16384)
             if thinking == "fast":
-                req_body["reasoning_effort"] = None
+                model_used = "sarvam-105b-conversations"
+                req_body: dict = {
+                    "model": model_used,
+                    "messages": msgs,
+                    "max_tokens": 3500,
+                    "temperature": 0.45,
+                }
             elif thinking == "deep":
-                req_body["reasoning_effort"] = "high"
+                model_used = "sarvam-105b"
+                req_body = {
+                    "model": model_used,
+                    "messages": msgs,
+                    "max_tokens": 16384,
+                    "temperature": 0.85,
+                    "reasoning_effort": "high",
+                }
             else:
-                req_body["reasoning_effort"] = "medium"
+                model_used = "sarvam-105b"
+                req_body = {
+                    "model": model_used,
+                    "messages": msgs,
+                    "max_tokens": 10240,
+                    "temperature": 0.65,
+                    "reasoning_effort": "medium",
+                }
 
             try:
                 r = _httpx.post(
@@ -1255,31 +1307,54 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 usage = data.get("usage") or {}
                 if usage:
                     voice.ledger.record(
-                        "LLM (sarvam-105b)",
+                        f"LLM ({model_used})",
                         f"{usage.get('prompt_tokens', 0)} in / {usage.get('completion_tokens', 0)} out (vault-{thinking})",
-                        llm_cost("sarvam-105b", int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)),
+                        llm_cost(model_used, int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)),
                     )
-                msg_out = (data.get("choices") or [{}])[0].get("message") or {}
+                choice0 = (data.get("choices") or [{}])[0]
+                msg_out = choice0.get("message") or {}
                 ans = (msg_out.get("content") or "").strip()
-                reasoning_summary = (msg_out.get("reasoning_content") or "").strip()[:1200]
-                if not ans and req_body.get("reasoning_effort") is not None:
-                    # Fallback if reasoning exhausted max_tokens before emitting final content
+                reasoning_summary = (msg_out.get("reasoning_content") or "").strip()[:1600]
+
+                # Bulletproof Non-Empty Fallback: if reasoning hit token ceiling before emitting content,
+                # immediately synthesize the grounded answer with sarvam-105b-conversations (~2s, 0 reasoning burn)!
+                if not ans:
+                    fb_body = {
+                        "model": "sarvam-105b-conversations",
+                        "messages": msgs,
+                        "max_tokens": 4096,
+                        "temperature": 0.45,
+                    }
                     r2 = _httpx.post(
                         "https://api.sarvam.ai/v2/chat/completions",
                         headers={"Authorization": f"Bearer {api_key}"},
-                        json={**req_body, "reasoning_effort": None, "temperature": 0.5, "max_tokens": 3000},
+                        json=fb_body,
                         timeout=60.0,
                     )
                     if r2.status_code == 200:
                         d2 = r2.json()
+                        u2 = d2.get("usage") or {}
+                        if u2:
+                            voice.ledger.record(
+                                "LLM (sarvam-105b-conversations)",
+                                f"{u2.get('prompt_tokens', 0)} in / {u2.get('completion_tokens', 0)} out (vault-fallback)",
+                                llm_cost("sarvam-105b-conversations", int(u2.get("prompt_tokens") or 0), int(u2.get("completion_tokens") or 0)),
+                            )
                         ans = (((d2.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
+                        model_used = "sarvam-105b-conversations"
+
+                if not ans and hits:
+                    ans = "Here are the relevant passages from your Vault documents:\n\n" + "\n\n".join(
+                        f"### {h['book']} (p.{h['page']})\n{h['snippet'][:600]}" for h in hits[:4]
+                    )
+
                 return self._json(200, {
                     "ok": True,
-                    "answer": ans or "I reviewed your Vault documents, please ask a more specific question.",
+                    "answer": ans or "No indexed documents matched yet — upload a PDF, DOCX, or image to get started.",
                     "reasoning": reasoning_summary,
-                    "citations": citations,
+                    "citations": _sorted_citations(hits, ans),
                     "thinking_mode": thinking,
-                    "model": "sarvam-105b",
+                    "model": model_used,
                 })
             except Exception as exc:
                 return self._json(400, {"message": f"Vault chat failed: {exc}"})

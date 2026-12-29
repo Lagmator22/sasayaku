@@ -476,9 +476,9 @@ class BookLibrary:
                     })
 
             results: list[dict] = []
-            width = 900 if expand_neighbors else 560
+            width = 1050 if expand_neighbors else 720
             for h in bm25_hits:
-                snippet = _excerpt(h["text"], tokens or [query.strip()], width=width)
+                snippet = _best_passage(h["text"], tokens or [query.strip()], width=width)
                 if expand_neighbors:
                     adj = db.execute(
                         "SELECT page_num, text FROM pages WHERE book_id = ? AND page_num IN (?, ?) ORDER BY page_num",
@@ -486,13 +486,78 @@ class BookLibrary:
                     ).fetchall()
                     for ar in adj:
                         if ar["text"]:
-                            snippet += f"\n[Adjacent Page {ar['page_num']}] {ar['text'][:420].strip()}"
+                            snippet += f"\n[Adjacent Page {ar['page_num']}] {ar['text'][:380].strip()}"
                 results.append({
                     "book": h["book"],
                     "page": h["page"],
                     "snippet": snippet,
                 })
         return results
+
+    def get_ordered_overview(self, book: str = "", max_pages: int = 12,
+                             max_chars: int = 13500) -> list[dict]:
+        """Return cleanly deduplicated pages in natural ascending page order for
+        whole-document summaries, overviews, and key-takeaway queries.
+        - Short docs (<= max_pages): returns every text page 1..N in order.
+        - Large books (> max_pages): returns Front/TOC + evenly sampled section pages."""
+        all_books = self.list_books()
+        if not all_books:
+            return []
+        if book.strip():
+            found = self._find_book(book)
+            targets = [found] if found else all_books[:3]
+        else:
+            targets = all_books[:3]
+
+        pages_out: list[dict] = []
+        per_book_pages = max(3, max_pages // max(1, len(targets)))
+        per_page_budget = max(650, min(1500, max_chars // max(1, max_pages)))
+
+        with closing(self._open()) as db:
+            for meta in targets:
+                rows = db.execute(
+                    "SELECT page_num, text FROM pages WHERE book_id = ? AND length(trim(text)) > 0 ORDER BY page_num",
+                    (meta["id"],),
+                ).fetchall()
+                if not rows:
+                    continue
+                if len(rows) <= per_book_pages:
+                    chosen = rows
+                else:
+                    # Always include opening pages (1..3) + evenly spaced representative pages + closing page
+                    idxs: list[int] = [0]
+                    if len(rows) > 1:
+                        idxs.append(1)
+                    if len(rows) > 2:
+                        idxs.append(2)
+                    rem = max(1, per_book_pages - len(idxs) - 1)
+                    span_start = 3
+                    span_end = len(rows) - 1
+                    for j in range(rem):
+                        pos = span_start + int((span_end - span_start) * (j + 1) / (rem + 1))
+                        if pos not in idxs:
+                            idxs.append(pos)
+                    if (len(rows) - 1) not in idxs:
+                        idxs.append(len(rows) - 1)
+                    chosen = [rows[i] for i in sorted(set(idxs))[:per_book_pages]]
+                for r in chosen:
+                    pages_out.append({
+                        "book": meta["title"],
+                        "page": r["page_num"],
+                        "snippet": r["text"].strip()[:per_page_budget],
+                    })
+
+        # Enforce total character ceiling gracefully while preserving page order
+        total = 0
+        trimmed: list[dict] = []
+        for item in pages_out:
+            rem_chars = max_chars - total
+            if rem_chars <= 200:
+                break
+            snip = item["snippet"][:rem_chars]
+            trimmed.append({**item, "snippet": snip})
+            total += len(snip)
+        return trimmed
 
 
 _RAG_STOPWORDS = {
@@ -504,8 +569,36 @@ _RAG_STOPWORDS = {
     "summary", "overview", "doc", "docs", "document", "documents", "file", "files",
     "pdf", "pdfs", "book", "books", "vault", "uploaded", "upload", "uploads",
     "image", "images", "photo", "photos", "picture", "pictures", "page", "pages",
-    "there", "here", "inside", "content", "contents",
+    "there", "here", "inside", "content", "contents", "key", "takeaways", "exact",
+    "citation", "citations", "points", "main", "brief", "briefly", "detail", "details",
 }
+
+
+def _best_passage(text: str, tokens: list[str], width: int = 720) -> str:
+    """Parent-Child passage selector: scores overlapping child windows inside a
+    matched page by keyword + char-ngram density and returns the highest-signal window."""
+    clean = (text or "").strip()
+    if len(clean) <= width:
+        return clean
+    low_tokens = [t.lower() for t in tokens if len(t) >= 2]
+    if not low_tokens:
+        return clean[:width].strip() + "..."
+    step = max(180, width // 3)
+    best_score = -1.0
+    best_start = 0
+    for start in range(0, max(1, len(clean) - width // 2), step):
+        win = clean[start:start + width].lower()
+        distinct = sum(1 for tok in low_tokens if tok in win)
+        freq = sum(win.count(tok) for tok in low_tokens)
+        score = distinct * 3.0 + min(freq, 12) * 0.6
+        if score > best_score:
+            best_score = score
+            best_start = start
+    if best_score <= 0:
+        return _excerpt(clean, tokens, width=width)
+    end = min(len(clean), best_start + width)
+    piece = clean[best_start:end].strip()
+    return ("..." if best_start > 0 else "") + piece + ("..." if end < len(clean) else "")
 
 
 def _extract_docx_text(src: Path) -> str:

@@ -21,7 +21,12 @@ IST = timezone(timedelta(hours=5, minutes=30))
 
 STT_PER_MINUTE = 0.49
 TTS_PER_1K_CHARS = {"bulbul:v4-flash": 2.00, "bulbul:v3": 3.00}
-LLM_PER_1M = {"sarvam-105b": (10.0, 25.0), "gemma4": (35.0, 90.0)}  # input, output
+LLM_PER_1M = {
+    "sarvam-105b": (10.0, 25.0),
+    "sarvam-105b-conversations": (10.0, 25.0),
+    "sarvam-30b": (5.0, 15.0),
+    "gemma4": (35.0, 90.0),
+}  # input, output
 DOC_AI_EXTRACT_PER_PAGE = 1.00       # basic mode, per page
 TRANSLATE_PER_1K_CHARS = 2.00        # formal/colloquial, per 1,000 chars
 
@@ -43,7 +48,7 @@ def tts_cost(model: str, chars: int) -> float:
 
 def llm_cost(model: str, prompt_tokens: int, completion_tokens: int) -> float:
     """Upper bound: cached input is cheaper, and is billed here in full."""
-    price_in, price_out = LLM_PER_1M[model]
+    price_in, price_out = LLM_PER_1M.get(model, (10.0, 25.0))
     return (prompt_tokens * price_in + completion_tokens * price_out) / 1e6
 
 

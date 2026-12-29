@@ -197,6 +197,52 @@ def test_server_new_endpoints_end_to_end(tmp_path):
         # 5. Tasks AI offline graceful fallback
         r_ai = httpx.post(f"{base}/api/tasks/ai", headers=hdr, json={"prompt": "Finish hackathon demo"})
         assert r_ai.status_code == 200 and r_ai.json()["ok"]
+
+        # 6. Vault summary query returns ordered ascending page citations (p.1, p.2, ...)
+        r_sum = httpx.post(
+            f"{base}/api/vault/chat",
+            headers=hdr,
+            json={"message": 'Summarize "Surgery Notes" with key takeaways and exact page citations.', "thinking_mode": "deep"},
+        )
+        assert r_sum.status_code == 200
+        sum_data = r_sum.json()
+        pages = [c["page"] for c in sum_data["citations"]]
+        assert pages == sorted(pages) and pages[0] == 1
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_ledger_conversations_pricing_and_overview(tmp_path):
+    from pathlib import Path
+    from sarvam_voice.books import BookLibrary
+    from sarvam_voice.ledger import llm_cost
+
+    assert llm_cost("sarvam-105b-conversations", 1000, 1000) > 0
+    assert llm_cost("unknown-future-model", 1000, 1000) > 0
+
+    lib = BookLibrary(db_path=tmp_path / "b.db", files_dir=tmp_path / "files")
+    pages = "\f".join(f"Chapter {i}: Detailed concepts for section {i} covering milestone {i*10}." for i in range(1, 16))
+    src = tmp_path / "Assessment_Module_ELC.txt"
+    src.write_text(pages, encoding="utf-8")
+    lib.ingest_file(src)
+
+    ov = lib.get_ordered_overview(book="Assessment_Module_ELC", max_pages=10, max_chars=12000)
+    assert 5 <= len(ov) <= 10
+    pnums = [h["page"] for h in ov]
+    assert pnums == sorted(pnums)
+    assert pnums[0] == 1 and pnums[-1] == 15
+
+
+def test_ui_smooth_transitions_caret_and_fullscreen():
+    from pathlib import Path
+    html = (Path(__file__).resolve().parent.parent / "sarvam_voice/static/app.html").read_text(encoding="utf-8")
+    assert "@starting-style" in html
+    assert "transition-behavior:allow-discrete" in html
+    assert "closeDialogSmooth(" in html
+    assert "smooth-caret" in html and "smoothCaret" in html
+    assert "formatBreakableName(" in html
+    assert "formatInlineMd(" in html
+    assert "max-height:calc(100dvh - 146px)" in html
+    assert "vaultInstDialog" not in html
+

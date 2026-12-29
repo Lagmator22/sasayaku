@@ -175,11 +175,12 @@ button{
   font:inherit;color:inherit;border:none;background:none;cursor:pointer;
   -webkit-tap-highlight-color:transparent;
   transition:
-    background-color 240ms var(--ease) 35ms,
-    border-color 240ms var(--ease) 35ms,
-    color 220ms var(--ease) 35ms,
-    transform 240ms var(--spring) 20ms,
-    box-shadow 260ms var(--ease) 35ms;
+    background-color 140ms cubic-bezier(0.22,1,0.36,1),
+    border-color 140ms cubic-bezier(0.22,1,0.36,1),
+    color 130ms cubic-bezier(0.22,1,0.36,1),
+    transform 160ms cubic-bezier(0.22,1,0.36,1),
+    box-shadow 160ms cubic-bezier(0.22,1,0.36,1),
+    opacity 130ms ease;
 }
 @media (hover:hover) and (pointer:fine){
   .pill:hover:not(:disabled){background:var(--surface-hover);border-color:var(--border-hover)}
@@ -221,9 +222,10 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   background:var(--tip-bg);color:var(--tip-ink);border:1px solid var(--border-strong);
   white-space:nowrap;pointer-events:none;opacity:0;z-index:90;
   box-shadow:0 6px 16px rgba(0,0,0,0.16);
-  transition:opacity 200ms var(--ease) 65ms,transform 240ms var(--spring) 65ms;
+  transition:opacity 140ms cubic-bezier(0.22,1,0.36,1),transform 160ms cubic-bezier(0.22,1,0.36,1);
 }
 [data-tip-pos="bottom"]::after{bottom:auto;top:calc(100% + 9px);transform:translate3d(-50%,-5px,0) scale(0.96)}
+[data-tip-pos="right"]::after{left:calc(100% + 10px);bottom:auto;top:50%;transform:translate3d(-5px,-50%,0) scale(0.96)}
 [data-tip-align="right"]::after{left:auto !important;right:0 !important;transform:translate3d(0,5px,0) scale(0.96)}
 [data-tip-align="left"]::after{left:0 !important;right:auto !important;transform:translate3d(0,5px,0) scale(0.96)}
 [data-tip-pos="bottom"][data-tip-align="right"]::after{transform:translate3d(0,-5px,0) scale(0.96)}
@@ -232,6 +234,7 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 @media (hover:hover) and (pointer:fine){
   [data-tip]:hover::after,[data-tip]:focus-visible::after{opacity:1;transform:translate3d(-50%,0,0) scale(1)}
   [data-tip-pos="bottom"]:hover::after,[data-tip-pos="bottom"]:focus-visible::after{transform:translate3d(-50%,0,0) scale(1)}
+  [data-tip-pos="right"]:hover::after,[data-tip-pos="right"]:focus-visible::after{opacity:1;transform:translate3d(0,-50%,0) scale(1)}
   [data-tip-align="right"]:hover::after,[data-tip-align="right"]:focus-visible::after{opacity:1;transform:translate3d(0,0,0) scale(1) !important}
   [data-tip-align="left"]:hover::after,[data-tip-align="left"]:focus-visible::after{opacity:1;transform:translate3d(0,0,0) scale(1) !important}
 }
@@ -254,22 +257,49 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   width:236px;flex-shrink:0;display:flex;flex-direction:column;gap:14px;
   padding:calc(env(safe-area-inset-top, 0px) + 18px) 12px calc(env(safe-area-inset-bottom, 0px) + 14px);
   background:var(--rail);border-right:1px solid var(--border);
-  min-height:0;overflow:hidden;
-  transition:width 360ms var(--ease) 35ms,padding 360ms var(--ease) 35ms,opacity 260ms var(--ease) 35ms,border-color 260ms;
+  min-height:0;overflow:hidden;position:relative;z-index:60;
+  transition:width 280ms cubic-bezier(0.22,1,0.36,1),padding 280ms cubic-bezier(0.22,1,0.36,1),border-color 200ms ease;
 }
-.shell.nav-collapsed .sidebar{
-  width:0;padding-left:0;padding-right:0;opacity:0;border-right-color:transparent;pointer-events:none;
+/* ChatGPT-Style Desktop Icon-Only Collapsed Rail (Shows Clean Icons + Right Tooltips!) */
+@media (min-width:861px){
+  .shell:not(.nav-collapsed) .sidebar [data-tip-rail]::after{display:none !important}
+  .shell.nav-collapsed .sidebar{
+    width:62px;padding-left:10px;padding-right:10px;overflow:visible;
+    align-items:center;gap:12px;
+  }
+  .shell.nav-collapsed .sidebar .side-top{padding:2px 0;width:100%;justify-content:center}
+  .shell.nav-collapsed .sidebar .brand{
+    margin-left:0;padding:4px;gap:0;width:40px;height:40px;justify-content:center;
+  }
+  .shell.nav-collapsed .sidebar .brand > span{display:none}
+  .shell.nav-collapsed .sidebar #newChatBtn{
+    width:40px !important;height:40px;padding:0;justify-content:center !important;gap:0;
+  }
+  .shell.nav-collapsed .sidebar #newChatBtn > span{display:none}
+  .shell.nav-collapsed .sidebar .nav-list{width:100%;align-items:center;gap:6px}
+  .shell.nav-collapsed .sidebar .nav-btn{
+    width:40px;height:40px;padding:0;justify-content:center;gap:0;
+  }
+  .shell.nav-collapsed .sidebar .nav-btn > span:not(.nav-ic){display:none}
+  .shell.nav-collapsed .sidebar .sec-lbl{opacity:0;height:0;padding:0;margin:0;overflow:hidden;pointer-events:none}
+  .shell.nav-collapsed .sidebar .history-list{opacity:0;pointer-events:none;overflow:hidden;width:0}
+  .shell.nav-collapsed .sidebar .side-foot{width:100%;align-items:center;padding-top:10px;gap:10px}
+  .shell.nav-collapsed .sidebar .theme-row{padding:0;justify-content:center}
+  .shell.nav-collapsed .sidebar .theme-row > span{display:none}
+  .shell.nav-collapsed .sidebar .theme-dots{flex-direction:column;gap:8px}
+  .shell.nav-collapsed .sidebar .t-dot{width:16px;height:16px}
+  .shell.nav-collapsed .sidebar .t-dot::after{left:calc(100% + 10px) !important;right:auto !important;bottom:auto;top:50%;transform:translate3d(-5px,-50%,0) scale(0.96)}
+  .shell.nav-collapsed .sidebar .t-dot:hover::after,.shell.nav-collapsed .sidebar .t-dot:focus-visible::after{transform:translate3d(0,-50%,0) scale(1) !important}
 }
 .sidebar .nav-btn,.sidebar .rec-btn{
-  transition:background-color 220ms var(--ease) 30ms,border-color 220ms var(--ease) 30ms,color 200ms var(--ease) 30ms,transform 260ms var(--spring) 20ms,opacity 260ms var(--ease);
+  transition:background-color 130ms cubic-bezier(0.22,1,0.36,1),border-color 130ms cubic-bezier(0.22,1,0.36,1),color 120ms ease,transform 160ms cubic-bezier(0.22,1,0.36,1),opacity 180ms ease;
 }
-.shell.nav-collapsed .sidebar .nav-btn{transform:translateX(-10px);opacity:0}
 .side-top{display:flex;align-items:center;justify-content:space-between;padding:2px 6px}
 .brand{
   display:inline-flex;align-items:center;gap:10px;padding:4px 8px 4px 4px;margin-left:-4px;
   border-radius:var(--r-pill);border:1px solid transparent;background:transparent;
   font-family:var(--font-display);font-size:18px;font-weight:600;letter-spacing:-0.02em;color:var(--ink);
-  cursor:pointer;transition:background-color 200ms var(--ease),transform 220ms var(--spring),opacity 180ms var(--ease);
+  cursor:pointer;transition:background-color 130ms cubic-bezier(0.22,1,0.36,1),transform 160ms cubic-bezier(0.22,1,0.36,1),opacity 140ms ease;
 }
 .brand:hover{background:var(--surface-hover)}
 .brand:active{transform:scale(0.96)}
@@ -308,7 +338,7 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   position:relative;display:flex;align-items:center;gap:4px;
   min-height:34px;padding:2px 4px 2px 10px;border-radius:var(--r-pill);
   border:1px solid transparent;color:var(--ink-2);
-  transition:background-color 220ms var(--ease) 25ms,border-color 220ms var(--ease) 25ms,color 200ms var(--ease) 25ms,transform 260ms var(--spring) 20ms;
+  transition:background-color 130ms cubic-bezier(0.22,1,0.36,1),border-color 130ms ease,color 120ms ease,transform 160ms cubic-bezier(0.22,1,0.36,1);
 }
 .hist-row:hover{background:var(--surface-hover);color:var(--ink)}
 .hist-row.active{background:var(--surface);color:var(--ink);border-color:var(--border-strong)}
@@ -324,7 +354,7 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   width:28px;height:28px;border-radius:50%;flex-shrink:0;
   display:inline-flex;align-items:center;justify-content:center;
   color:var(--muted);opacity:0.42;
-  transition:opacity 200ms var(--ease) 25ms,background-color 200ms var(--ease) 25ms,color 180ms var(--ease) 25ms,transform 260ms var(--spring) 15ms;
+  transition:opacity 130ms ease,background-color 130ms ease,color 120ms ease,transform 160ms cubic-bezier(0.22,1,0.36,1);
 }
 .hist-row:hover .hist-dots,.hist-row.active .hist-dots,.hist-row.menu-open .hist-dots,.hist-dots:focus-visible{
   opacity:1;
@@ -346,7 +376,7 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   box-shadow:var(--shadow);display:flex;flex-direction:column;gap:2px;
   transform-origin:top left;
   opacity:0;transform:translate3d(0,-6px,0) scale(0.92);pointer-events:none;
-  transition:opacity 240ms var(--ease) 25ms,transform 320ms var(--spring) 25ms;
+  transition:opacity 160ms cubic-bezier(0.22,1,0.36,1),transform 200ms cubic-bezier(0.22,1,0.36,1);
 }
 .hist-menu.open{opacity:1;transform:none;pointer-events:auto}
 .hist-menu-item{
@@ -437,7 +467,7 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 /* Custom Animated Dropdown Menu (100% Opaque Solid Surface + Staggered Reveal) */
 .dd-wrap{position:relative;z-index:55}
 .dd-wrap.open{z-index:85}
-.dd-wrap .ic{transition:transform 300ms var(--spring) 30ms}
+.dd-wrap .ic{transition:transform 200ms cubic-bezier(0.22,1,0.36,1)}
 .dd-wrap.open > button .ic{transform:rotate(180deg)}
 .dd-menu{
   position:absolute;top:calc(100% + 8px);right:0;min-width:214px;padding:8px;
@@ -852,7 +882,6 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 :root[data-theme="obsidian"] #confirmEditDialog,
 :root[data-theme="obsidian"] #connectDialog,
 :root[data-theme="obsidian"] #prismDialog,
-:root[data-theme="obsidian"] #vaultInstDialog,
 :root[data-theme="obsidian"] #vaultMemDialog{
   background:#060709;
   border-color:rgba(255,255,255,0.12);
@@ -890,9 +919,13 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   display:none;align-items:center;justify-content:space-between;gap:10px;
   padding-bottom:10px;border-bottom:1px solid var(--border);flex-shrink:0;
 }
-.vault-wrap.in-chat .vault-chat-bar{display:flex}
+.vault-wrap.in-chat .vault-chat-bar{display:flex;animation:vaultChatIn 300ms var(--spring) both}
 .vault-wrap.in-chat .vault-home-head,
 .vault-wrap.in-chat #vaultRecentsWrap{display:none}
+.vault-wrap.anim-home .vault-home-head,
+.vault-wrap.anim-home #vaultRecentsWrap{animation:vaultHomeIn 280ms var(--ease) both}
+.vault-wrap.anim-home .vault-composer{animation:vaultHomeIn 300ms var(--spring) both}
+.vault-wrap.in-chat .vault-composer{animation:vaultChatIn 320ms var(--spring) both}
 .vault-chat-title{
   font-family:var(--font-display);font-size:18px;font-weight:600;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;
@@ -901,7 +934,30 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   display:none;flex:1;min-height:0;overflow-y:auto;
   flex-direction:column;gap:14px;padding:12px 6px 14px;scroll-behavior:smooth;
 }
-.vault-wrap.in-chat .vault-thread{display:flex}
+.vault-wrap.in-chat .vault-thread{display:flex;animation:vaultChatIn 320ms var(--ease) both}
+@keyframes vaultChatIn{from{opacity:0;transform:translate3d(0,14px,0) scale(0.985)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+@keyframes vaultHomeIn{from{opacity:0;transform:translate3d(0,-10px,0) scale(0.99)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+.pane-swap{animation:paneSwapIn 240ms var(--ease) both}
+@keyframes paneSwapIn{from{opacity:0;transform:translate3d(0,7px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+
+/* Rich Markdown & Inline Citation Pills inside Chat Bubbles */
+.md-body{display:flex;flex-direction:column;gap:7px}
+.md-body h2,.md-body h3,.md-body h4{font-family:var(--font-display);font-weight:600;letter-spacing:-0.015em;line-height:1.3;margin:6px 0 2px;color:var(--ink)}
+.md-body h2{font-size:16.5px}.md-body h3{font-size:15px}.md-body h4{font-size:14px}
+.md-body p{margin:0;line-height:1.64}
+.md-body ul,.md-body ol{margin:2px 0;padding-left:20px;display:flex;flex-direction:column;gap:5px}
+.md-body li{line-height:1.58}
+.md-body hr{border:none;border-top:1px solid var(--border);margin:6px 0}
+.md-cite{
+  display:inline-flex;align-items:center;padding:1px 7px;margin:0 2px;border-radius:999px;
+  font-family:var(--mono);font-size:11px;font-weight:500;vertical-align:baseline;
+  background:var(--accent-soft);color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 28%, transparent);
+}
+.vault-file-title{
+  font-size:13.5px;font-weight:500;line-height:1.35;color:var(--ink);
+  word-break:normal;overflow-wrap:break-word;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
 .vault-composer{
   background:var(--surface);border:1px solid var(--border-strong);border-radius:22px;
   padding:14px 16px 12px;display:flex;flex-direction:column;gap:10px;flex-shrink:0;
@@ -1012,13 +1068,48 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .prio-seg[data-active-prio="urgent"] .seg-mask{background:#e11d48 !important}
 .prio-seg .seg-mask-lbl{color:#ffffff !important}
 
-/* Skydive Fullscreen Mode (Native + CSS Fallback for Safari / Mobile!) */
+/* Skydive Fullscreen Mode (Generous Balanced Frame + Native & CSS Safari/Mobile Support!) */
 body.sky-fs .sidebar,body.sky-fs .topbar,body.sky-fs .float-orb{display:none !important}
-body.sky-fs #view-skydive{position:fixed;inset:0;z-index:90;background:#050608;padding:12px}
-body.sky-fs .sky-stage{max-width:none;height:100%;gap:10px}
-body.sky-fs .screen-frame{flex:1;aspect-ratio:auto;min-height:0;height:100%;border-radius:14px}
-#skyStage:fullscreen{background:#050608;padding:14px;width:100vw;height:100vh;max-width:none;display:flex;flex-direction:column}
-#skyStage:fullscreen .screen-frame{flex:1;aspect-ratio:auto;min-height:0;height:100%}
+body.sky-fs #view-skydive{position:fixed;inset:0;z-index:90;background:#050608;padding:12px 20px 14px}
+body.sky-fs .sky-stage,
+#skyStage:fullscreen{
+  background:#050608;padding:12px 20px 14px;width:100vw;height:100dvh;max-width:none;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;
+}
+body.sky-fs .sky-top-row,
+#skyStage:fullscreen .sky-top-row{max-width:min(90vw,1380px)}
+body.sky-fs .sky-stage .screen-frame,
+body.sky-fs .screen-frame,
+#skyStage:fullscreen .screen-frame{
+  flex:1 1 auto;
+  width:min(90vw, calc((100dvh - 146px) * 16 / 9));
+  max-width:1380px;
+  max-height:calc(100dvh - 146px);
+  aspect-ratio:auto;min-height:0;height:100%;border-radius:16px;
+  transition:width 280ms var(--ease),max-height 280ms var(--ease),border-color 280ms var(--ease);
+}
+
+/* Smooth Gliding Monkeytype / VS-Code Style Text Caret (GPU-Composited!) */
+.smooth-caret-active{caret-color:transparent !important}
+.smooth-caret{
+  position:fixed;top:0;left:0;width:2.2px;height:18px;border-radius:999px;
+  background:var(--accent);
+  box-shadow:0 0 8px color-mix(in srgb,var(--accent) 45%, transparent);
+  pointer-events:none;z-index:2147483000;opacity:0;
+  will-change:transform,height,opacity;
+  transition:
+    transform 82ms cubic-bezier(0.22,1,0.36,1),
+    height 90ms ease,
+    opacity 130ms ease;
+}
+.smooth-caret.instant{transition:opacity 130ms ease}
+.smooth-caret.visible{opacity:1}
+.smooth-caret.visible.idle{animation:caretBreathe 1.28s ease-in-out infinite}
+@keyframes caretBreathe{0%,100%{opacity:1}50%{opacity:0.26}}
+@media (prefers-reduced-motion: reduce){
+  .smooth-caret{display:none !important}
+  .smooth-caret-active{caret-color:auto !important}
+}
 
 /* Top-Layer Popover Toasts (Always Above Open <dialog> Modals!) */
 .toasts[popover]{
@@ -1031,8 +1122,8 @@ body.sky-fs .screen-frame{flex:1;aspect-ratio:auto;min-height:0;height:100%;bord
 /* Task Composer, Edit, Confirm & Vault Dialogs */
 #taskComposerDialog{width:min(94vw,620px);max-height:min(86dvh,660px);overflow:hidden}
 #taskComposerDialog[open]{display:flex;flex-direction:column}
-#taskEditDialog,#confirmEditDialog,#vaultInstDialog,#vaultMemDialog{width:min(94vw,520px);max-height:min(84dvh,620px);overflow:hidden}
-#taskEditDialog[open],#confirmEditDialog[open],#vaultInstDialog[open],#vaultMemDialog[open]{display:flex;flex-direction:column}
+#taskEditDialog,#confirmEditDialog,#vaultMemDialog{width:min(94vw,520px);max-height:min(84dvh,620px);overflow:hidden}
+#taskEditDialog[open],#confirmEditDialog[open],#vaultMemDialog[open]{display:flex;flex-direction:column}
 .diff-box{
   display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:16px;
   background:var(--surface-2);border:1px solid var(--border);font-size:13.5px;
@@ -1328,7 +1419,7 @@ input[type="range"].knob-range:active{cursor:grabbing}
 }
 .disc-btn .ic{transition:transform 260ms var(--ease)}
 .disclosure.open .disc-btn .ic{transform:rotate(180deg)}
-.disc-grid{display:grid;grid-template-rows:0fr;transition:grid-template-rows 300ms var(--ease) 25ms}
+.disc-grid{display:grid;grid-template-rows:0fr;transition:grid-template-rows 240ms cubic-bezier(0.22,1,0.36,1)}
 .disclosure.open .disc-grid{grid-template-rows:1fr}
 .disc-inner{overflow:hidden;min-height:0}
 .disc-body{padding:0 18px 18px;display:flex;flex-direction:column;gap:12px}
@@ -1407,14 +1498,48 @@ input[type="range"].knob-range:active{cursor:grabbing}
 #skyScreenImg{pointer-events:none;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 
 /* ==================== CLAUDE-STYLE SETTINGS MODAL (<dialog>) ==================== */
+/* Modern Top-Layer Entry & Exit Animations (@starting-style + allow-discrete + overlay) */
 dialog:modal{
   overscroll-behavior:contain;margin:auto;padding:0;
   border:1px solid var(--border-strong);border-radius:var(--r-card);
   background:var(--popover);color:var(--ink);box-shadow:var(--shadow);
+  opacity:0;
+  transition-property:opacity,transform,display,overlay;
+  transition-duration:270ms;
+  transition-timing-function:cubic-bezier(0.22,1,0.36,1);
+  transition-behavior:allow-discrete;
 }
-dialog::backdrop{overflow:hidden;overscroll-behavior:contain;background:rgba(0,0,0,0.58);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-dialog[open]{animation:dlgPop 320ms var(--spring) both}
-@keyframes dlgPop{from{opacity:0;transform:translate3d(0,12px,0) scale(0.94)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+dialog::backdrop{
+  overflow:hidden;overscroll-behavior:contain;
+  background:rgba(0,0,0,0);
+  backdrop-filter:blur(0px);-webkit-backdrop-filter:blur(0px);
+  transition-property:background-color,backdrop-filter,-webkit-backdrop-filter,display,overlay;
+  transition-duration:240ms;
+  transition-timing-function:ease-out;
+  transition-behavior:allow-discrete;
+}
+@media (prefers-reduced-motion: no-preference){
+  dialog:modal{transform:translate3d(0,14px,0) scale(0.952)}
+}
+dialog:modal[open]:where(:not([data-closing])){
+  opacity:1;
+  @starting-style{opacity:0}
+  @media (prefers-reduced-motion: no-preference){
+    transform:translate3d(0,0,0) scale(1);
+    @starting-style{transform:translate3d(0,14px,0) scale(0.952)}
+  }
+  &::backdrop{
+    background:rgba(0,0,0,0.58);
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    @starting-style{
+      background:rgba(0,0,0,0);
+      backdrop-filter:blur(0px);-webkit-backdrop-filter:blur(0px);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce){
+  dialog:modal,dialog::backdrop{transition-duration:100ms}
+}
 
 #settingsDialog{width:min(94vw,760px);height:min(84dvh,560px)}
 #settingsDialog[open]{display:flex;flex-direction:column;overflow:hidden}
@@ -1423,7 +1548,7 @@ dialog[open]{animation:dlgPop 320ms var(--spring) both}
 .set-shell{flex:1;min-height:0;display:grid;grid-template-columns:196px 1fr;overflow:hidden}
 .set-nav{padding:12px;border-right:1px solid var(--border);display:flex;flex-direction:column;gap:4px;overflow-y:auto}
 .set-pane{padding:20px 24px;overflow-y:auto;overflow-x:hidden;display:none;flex-direction:column;gap:18px}
-.set-pane.active{display:flex;animation:paneIn 280ms var(--ease) 35ms both}
+.set-pane.active{display:flex;animation:paneIn 220ms cubic-bezier(0.22,1,0.36,1) both}
 @keyframes paneIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .set-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--border)}
 .set-row:last-child{border-bottom:none}
@@ -1440,8 +1565,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 #cmdDialog{width:min(94vw,660px)}
 #cmdSearch{flex:none;flex-shrink:0;width:100%;height:48px;min-height:48px;font-size:15px;padding:0 20px}
 #taskComposerDialog input.field,#taskComposerDialog textarea.field,
-#taskEditDialog input.field,#taskEditDialog textarea.field,
-#vaultInstDialog textarea.field{flex:0 0 auto;width:100%}
+#taskEditDialog input.field,#taskEditDialog textarea.field{flex:0 0 auto;width:100%}
 #taskComposerDialog input.field,#taskEditDialog input.field{height:42px;min-height:42px}
 #taskComposerDialog .field[type="datetime-local"]{flex:1;width:auto;height:42px;min-height:42px}
 .dlg-body{padding:22px;display:flex;flex-direction:column;gap:14px}
@@ -1549,30 +1673,30 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 <div class="shell" id="shell">
   <div class="mob-backdrop" id="mobBackdrop"></div>
 
-  <!-- Minimal Collapsible Left Sidebar -->
+  <!-- Minimal Collapsible Left Sidebar (Desktop Icon-Only Mini-Rail when Collapsed!) -->
   <aside class="sidebar" aria-label="Workspace">
     <div class="side-top">
-      <button type="button" class="brand" id="brandHomeBtn" aria-label="Go to Voice home"><img class="brand-logo" src="/static/logo.png" alt="Sasayaku"><span>Sasayaku</span></button>
+      <button type="button" class="brand" id="brandHomeBtn" data-tip="Sasayaku" data-tip-pos="right" data-tip-rail aria-label="Go to Voice home"><img class="brand-logo" src="/static/logo.png" alt="Sasayaku"><span>Sasayaku</span></button>
     </div>
 
-    <button type="button" class="pill" id="newChatBtn" style="width:100%;justify-content:flex-start">
+    <button type="button" class="pill" id="newChatBtn" data-tip="New session" data-tip-pos="right" data-tip-rail style="width:100%;justify-content:flex-start">
       <svg class="ic ic-sm"><use href="#ic-plus"/></svg><span>New session</span>
     </button>
 
     <nav class="nav-list" role="tablist">
-      <button type="button" class="nav-btn active" data-view="voice" role="tab" aria-selected="true">
+      <button type="button" class="nav-btn active" data-view="voice" data-tip="Voice" data-tip-pos="right" data-tip-rail role="tab" aria-selected="true">
         <span class="nav-ic"><svg class="ic ic-out"><use href="#ic-mic"/></svg><svg class="ic ic-fill"><use href="#ic-mic-fill"/></svg></span><span>Voice</span>
       </button>
-      <button type="button" class="nav-btn" data-view="skydive" role="tab">
+      <button type="button" class="nav-btn" data-view="skydive" data-tip="Skydive" data-tip-pos="right" data-tip-rail role="tab">
         <span class="nav-ic"><svg class="ic ic-out"><use href="#ic-desktop"/></svg><svg class="ic ic-fill"><use href="#ic-desktop-fill"/></svg></span><span>Skydive</span>
       </button>
-      <button type="button" class="nav-btn" data-view="books" role="tab">
+      <button type="button" class="nav-btn" data-view="books" data-tip="Vault" data-tip-pos="right" data-tip-rail role="tab">
         <span class="nav-ic"><svg class="ic ic-out"><use href="#ic-book"/></svg><svg class="ic ic-fill"><use href="#ic-book-fill"/></svg></span><span>Vault</span><span class="nav-cnt" id="navBooksCnt">0</span>
       </button>
-      <button type="button" class="nav-btn" data-view="tasks" role="tab">
+      <button type="button" class="nav-btn" data-view="tasks" data-tip="Tasks" data-tip-pos="right" data-tip-rail role="tab">
         <span class="nav-ic"><svg class="ic ic-out"><use href="#ic-check"/></svg><svg class="ic ic-fill"><use href="#ic-check-fill"/></svg></span><span>Tasks</span><span class="nav-cnt" id="navTasksCnt">0</span>
       </button>
-      <button type="button" class="nav-btn" data-view="terminal" role="tab">
+      <button type="button" class="nav-btn" data-view="terminal" data-tip="Terminal" data-tip-pos="right" data-tip-rail role="tab">
         <span class="nav-ic"><svg class="ic ic-out"><use href="#ic-terminal"/></svg><svg class="ic ic-fill"><use href="#ic-terminal-fill"/></svg></span><span>Terminal</span>
       </button>
     </nav>
@@ -1589,7 +1713,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
           <button type="button" class="t-dot t-dot-sag" data-set-theme="sage" data-tip="Sage Ink" data-tip-align="right" aria-label="Sage Ink theme"></button>
         </div>
       </div>
-      <button type="button" class="nav-btn" id="openSettingsBtn">
+      <button type="button" class="nav-btn" id="openSettingsBtn" data-tip="Settings" data-tip-pos="right" data-tip-rail>
         <svg class="ic"><use href="#ic-settings"/></svg><span>Settings</span>
       </button>
     </div>
@@ -1784,7 +1908,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
           <div class="vault-main" id="vaultMainCol">
             <!-- Home Header -->
             <div class="vault-head vault-home-head">
-              <h1 class="vault-title" data-i18n="vault_title">Knowledge Vault</h1>
+              <h1 class="vault-title" data-i18n="vault_title">Talk To Your Knowledge Vault</h1>
             </div>
 
             <!-- Active Chat Header (Only visible when chatting!) -->
@@ -2040,14 +2164,14 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
       <div style="display:flex;flex-direction:column;gap:10px;padding-bottom:16px;border-bottom:1px solid var(--border)">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
           <div>
-            <strong style="font-size:14px">Voice Assistant System Prompt</strong>
+            <strong style="font-size:14px" data-i18n="voice_sys_prompt">Voice Assistant System Prompt</strong>
             <div class="sub-text" data-i18n="prompt_desc">Enterprise voice system prompt applied automatically for the active role.</div>
           </div>
           <div class="seg" id="voiceStyleSeg">
-            <button type="button" class="active" data-vstyle="default">Default</button>
-            <button type="button" data-vstyle="concise">Concise</button>
-            <button type="button" data-vstyle="points">In Points</button>
-            <button type="button" data-vstyle="expressive">Expressive</button>
+            <button type="button" class="active" data-vstyle="default" data-i18n="default_lbl">Default</button>
+            <button type="button" data-vstyle="concise" data-i18n="style_concise">Concise</button>
+            <button type="button" data-vstyle="points" data-i18n="style_points">In Points</button>
+            <button type="button" data-vstyle="expressive" data-i18n="expressive">Expressive</button>
           </div>
         </div>
         <textarea id="customInst" rows="8" class="field" style="border-radius:16px;height:auto;padding:12px 14px;line-height:1.52;font-size:12.5px;flex:0 0 auto;width:100%"></textarea>
@@ -2061,20 +2185,20 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
       <div style="display:flex;flex-direction:column;gap:10px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
           <div>
-            <strong style="font-size:14px">Knowledge Vault (Text LLM) System Prompt</strong>
+            <strong style="font-size:14px" data-i18n="vault_sys_prompt">Knowledge Vault (Text LLM) System Prompt</strong>
             <div class="sub-text" data-i18n="vault_inst_sub">Applied by default to all Knowledge Vault document &amp; image chats.</div>
           </div>
           <div class="seg" id="vaultStyleSeg">
-            <button type="button" class="active" data-kstyle="default">Default</button>
-            <button type="button" data-kstyle="concise">Concise</button>
-            <button type="button" data-kstyle="points">In Points</button>
-            <button type="button" data-kstyle="expressive">Expressive</button>
+            <button type="button" class="active" data-kstyle="default" data-i18n="default_lbl">Default</button>
+            <button type="button" data-kstyle="concise" data-i18n="style_concise">Concise</button>
+            <button type="button" data-kstyle="points" data-i18n="style_points">In Points</button>
+            <button type="button" data-kstyle="expressive" data-i18n="expressive">Expressive</button>
           </div>
         </div>
         <textarea id="vaultSysPrompt" rows="8" class="field" style="border-radius:16px;height:auto;padding:12px 14px;line-height:1.52;font-size:12.5px;flex:0 0 auto;width:100%"></textarea>
         <div style="display:flex;gap:8px;justify-content:flex-end">
-          <button type="button" class="pill pill-sm" id="resetVaultPromptBtn">Reset Default</button>
-          <button type="button" class="pill pill-pri pill-sm" id="saveVaultPromptBtn">Save Vault Prompt</button>
+          <button type="button" class="pill pill-sm" id="resetVaultPromptBtn" data-i18n="reset_default">Reset Default</button>
+          <button type="button" class="pill pill-pri pill-sm" id="saveVaultPromptBtn" data-i18n="save_vault_prompt">Save Vault Prompt</button>
         </div>
       </div>
     </div>
@@ -2352,24 +2476,6 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
     <div class="dlg-actions">
       <button type="button" class="pill" id="confirmEditCancelBtn" data-i18n="cancel">Cancel</button>
       <button type="button" class="pill pill-pri" id="confirmEditOkBtn" data-i18n="confirm">Confirm</button>
-    </div>
-  </div>
-</dialog>
-
-<!-- Vault Project Instructions Modal -->
-<dialog id="vaultInstDialog" closedby="any" aria-labelledby="vaultInstTitle">
-  <div class="set-top">
-    <h1 id="vaultInstTitle" data-i18n="vault_inst_title">Vault Instructions</h1>
-    <button type="button" class="pill pill-ghost pill-icon pill-sm" id="closeVaultInstBtn" aria-label="Close">
-      <svg class="ic ic-sm"><use href="#ic-x"/></svg>
-    </button>
-  </div>
-  <div class="dlg-body">
-    <div class="sub-text" data-i18n="vault_inst_sub">Custom system instructions applied automatically to every Knowledge Vault chat (e.g. exam style, legal citations, financial formatting).</div>
-    <textarea id="vaultInstText" class="field" rows="7" style="border-radius:16px;height:auto;padding:12px 14px;line-height:1.5" placeholder="e.g. Answer like a senior medical professor with high-yield exam takeaways and exact textbook page citations…"></textarea>
-    <div class="dlg-actions">
-      <button type="button" class="pill" id="clearVaultInstBtn" data-i18n="clear">Clear</button>
-      <button type="button" class="pill pill-pri" id="saveVaultInstBtn" data-i18n="save">Save</button>
     </div>
   </div>
 </dialog>
@@ -3729,16 +3835,110 @@ function cleanCaptionText(s) {
     .replace(/\s+/g, ' ')
     .trim();
 }
-function formatTranscriptHtml(s) {
-  const safe = esc(String(s ?? '')
-    .replace(/<\/?(?:happy|sad|angry|fear|confused|lust|whisper|shout)>/gi, '')
-    .replace(/\[(?:LAUGH|CRY|SIGH|COUGH)\]/gi, ''));
-  return safe
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/__([^_]+)__/g, '<strong>$1</strong>')
+function formatInlineMd(raw) {
+  return esc(raw)
+    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/__([^_\n]+)__/g, '<strong>$1</strong>')
     .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
-    .replace(/`([^`]+)`/g, '<code style="font-family:var(--mono);font-size:12px;padding:1px 5px;border-radius:6px;background:var(--surface)">$1</code>')
-    .replace(/\n/g, '<br>');
+    .replace(/`([^`\n]+)`/g, '<code style="font-family:var(--mono);font-size:12px;padding:1px 5px;border-radius:6px;background:var(--surface-2)">$1</code>')
+    .replace(/\[([^\]\n]{2,64},\s*(?:p\.?\s*|page\s*)\d+(?:[\s,\-–p\.]+\d+)*)\]/gi, '<span class="md-cite">$1</span>');
+}
+function formatTranscriptHtml(s) {
+  const cleaned = String(s ?? '')
+    .replace(/<\/?(?:happy|sad|angry|fear|confused|lust|whisper|shout)>/gi, '')
+    .replace(/\[(?:LAUGH|CRY|SIGH|COUGH)\]/gi, '')
+    .replace(/\r\n/g, '\n')
+    .trim();
+  if (!cleaned) return '';
+  const lines = cleaned.split('\n');
+  const out = [];
+  let inUl = false, inOl = false;
+  const closeLists = () => {
+    if (inUl) { out.push('</ul>'); inUl = false; }
+    if (inOl) { out.push('</ol>'); inOl = false; }
+  };
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) { closeLists(); continue; }
+    const hm = line.match(/^(#{1,4})\s+(.+)$/);
+    if (hm) {
+      closeLists();
+      const lvl = Math.min(4, Math.max(2, hm[1].length));
+      out.push(`<h${lvl}>${formatInlineMd(hm[2])}</h${lvl}>`);
+      continue;
+    }
+    if (/^[-*_]{3,}$/.test(line)) { closeLists(); out.push('<hr>'); continue; }
+    const ulm = line.match(/^[-*•]\s+(.+)$/);
+    if (ulm) {
+      if (inOl) { out.push('</ol>'); inOl = false; }
+      if (!inUl) { out.push('<ul>'); inUl = true; }
+      out.push(`<li>${formatInlineMd(ulm[1])}</li>`);
+      continue;
+    }
+    const olm = line.match(/^\d+[.)]\s+(.+)$/);
+    if (olm) {
+      if (inUl) { out.push('</ul>'); inUl = false; }
+      if (!inOl) { out.push('<ol>'); inOl = true; }
+      out.push(`<li>${formatInlineMd(olm[1])}</li>`);
+      continue;
+    }
+    closeLists();
+    out.push(`<p>${formatInlineMd(line)}</p>`);
+  }
+  closeLists();
+  return `<div class="md-body">${out.join('')}</div>`;
+}
+
+function formatBreakableName(name) {
+  return esc(String(name || '')).replace(/([_\-/.])/g, '$1<wbr>');
+}
+
+function animatePanelSwap(el) {
+  if (!el) return;
+  el.classList.remove('pane-swap');
+  void el.offsetWidth;
+  el.classList.add('pane-swap');
+}
+
+/* Modern Web Guidance Smooth Top-Layer Dialog Exit Fallback (Safari & Firefox!) */
+let _supportsDisplayTransition;
+function canTransitionDisplay() {
+  if (_supportsDisplayTransition !== undefined) return _supportsDisplayTransition;
+  if (!window.CSS?.supports?.('transition-behavior', 'allow-discrete') || !document.body) return false;
+  const probe = document.createElement('div');
+  probe.style.cssText = 'transition: display 1s allow-discrete !important; display: block;';
+  document.body.appendChild(probe);
+  getComputedStyle(probe).display;
+  probe.style.display = 'none';
+  _supportsDisplayTransition = getComputedStyle(probe).display === 'block';
+  probe.remove();
+  return _supportsDisplayTransition;
+}
+function supportsTopLayerExit() {
+  return Boolean(window.CSS?.supports?.('overlay', 'auto') && canTransitionDisplay());
+}
+async function closeDialogSmooth(dlg, returnVal) {
+  if (!dlg || !dlg.open) return;
+  if (!supportsTopLayerExit()) {
+    if (dlg.hasAttribute('data-closing')) return;
+    dlg.setAttribute('data-closing', '');
+    const anims = dlg.getAnimations ? dlg.getAnimations({subtree: true}) : [];
+    if (anims.length > 0) {
+      await Promise.race([
+        Promise.allSettled(anims.map(a => a.finished)),
+        new Promise(r => setTimeout(r, 420)),
+      ]);
+    }
+    if (!dlg.hasAttribute('data-closing')) return;
+    dlg.removeAttribute('data-closing');
+  }
+  if (returnVal !== undefined) dlg.close(returnVal);
+  else dlg.close();
+}
+function openDialogSmooth(dlg) {
+  if (!dlg) return;
+  dlg.removeAttribute('data-closing');
+  if (!dlg.open) dlg.showModal();
 }
 
 function buildChatMsgEl(m, opts = {}) {
@@ -4321,14 +4521,14 @@ $$('#tsLangPop .act-dd-item').forEach(b => b.onclick = () => {
 $('#toggleLogBtn').onclick = () => {
   const dlg = $('#transcriptDialog');
   if (!dlg) return;
-  if (dlg.open) dlg.close();
+  if (dlg.open) closeDialogSmooth(dlg);
   else {
     renderTranscriptFromSession(getActiveSession());
-    dlg.showModal();
+    openDialogSmooth(dlg);
     requestAnimationFrame(() => { $('#tsBody').scrollTop = $('#tsBody').scrollHeight; });
   }
 };
-$('#closeLogBtn').onclick = () => $('#transcriptDialog')?.close();
+$('#closeLogBtn').onclick = () => closeDialogSmooth($('#transcriptDialog'));
 
 function currentTranscriptPayload() {
   const sess = getActiveSession();
@@ -4775,15 +4975,15 @@ async function uploadFiles(files, scanBill=false) {
   for (const file of files) {
     if (scanBill) {
       toast(`Scanning ${file.name}…`);
-      const r = await fetch('/api/bill', {
+      const res = await fetchJsonTunnelSafe('/api/bill', {
         method:'POST',
         headers:{...H, 'Content-Type':file.type||'application/octet-stream',
           'X-Bill-Filename':encodeURIComponent(file.name),
           'X-Bill-Language':state.lang==='auto'?'en-IN':state.lang},
         body:file,
       });
-      const d = await r.json();
-      if (!r.ok) { toast(d.message || 'Scan failed'); continue; }
+      const d = res.data || {};
+      if (!res.ok) { toast(d.message || 'Scan failed'); continue; }
       switchView('voice');
       $('#capUser').textContent = `Scanned ${file.name}`;
       $('#capAi').textContent = cleanCaptionText(d.confirmation || d.description || 'Document extracted.');
@@ -4826,8 +5026,10 @@ dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove('drag'); uploadFile
 $$('#vaultTabSeg button').forEach(b => b.onclick = () => {
   $$('#vaultTabSeg button').forEach(x => x.classList.toggle('active', x === b));
   syncSegThumb($('#vaultTabSeg'));
-  $('#booksList').style.display = b.dataset.vtab === 'docs' ? 'flex' : 'none';
-  $('#uploadsList').style.display = b.dataset.vtab === 'imgs' ? 'flex' : 'none';
+  const showDocs = b.dataset.vtab === 'docs';
+  $('#booksList').style.display = showDocs ? 'flex' : 'none';
+  $('#uploadsList').style.display = showDocs ? 'none' : 'flex';
+  animatePanelSwap(showDocs ? $('#booksList') : $('#uploadsList'));
 });
 $('#refreshVaultBtn').onclick = async () => {
   const btn = $('#refreshVaultBtn');
@@ -4839,9 +5041,11 @@ $('#refreshVaultBtn').onclick = async () => {
 $$('#taskTabSeg button').forEach(b => b.onclick = () => {
   $$('#taskTabSeg button').forEach(x => x.classList.toggle('active', x === b));
   syncSegThumb($('#taskTabSeg'));
-  $('#todosList').style.display = b.dataset.ttab === 'todos' ? 'flex' : 'none';
-  $('#remindersList').style.display = b.dataset.ttab === 'reminders' ? 'flex' : 'none';
-  $('#draftsList').style.display = b.dataset.ttab === 'drafts' ? 'flex' : 'none';
+  const tab = b.dataset.ttab;
+  $('#todosList').style.display = tab === 'todos' ? 'flex' : 'none';
+  $('#remindersList').style.display = tab === 'reminders' ? 'flex' : 'none';
+  $('#draftsList').style.display = tab === 'drafts' ? 'flex' : 'none';
+  animatePanelSwap(tab === 'todos' ? $('#todosList') : (tab === 'reminders' ? $('#remindersList') : $('#draftsList')));
 });
 
 /* ---------- Clean OpenAI-Skydive Visuals: Sleek Cursor + Curved Arrow + Hover-Pinned Write-On Box ---------- */
@@ -5223,15 +5427,15 @@ const connDlg = $('#connectDialog');
 $('#connectDevBtn').onclick = () => {
   $('#connShareUrl').textContent = location.origin + '/';
   loadDesktopStatus();
-  connDlg.showModal();
+  openDialogSmooth(connDlg);
 };
-$('#closeConnectBtn').onclick = () => connDlg.close();
+$('#closeConnectBtn').onclick = () => closeDialogSmooth(connDlg);
 $('#copyShareUrlBtn').onclick = async () => {
   const ok = await copyTextToClipboard(location.origin + '/');
   btnFlash($('#copyShareUrlBtn'));
   toast(ok ? 'Copied live device link' : 'Copy failed');
 };
-$('#openTermFromConnBtn').onclick = () => { connDlg.close(); switchView('terminal'); };
+$('#openTermFromConnBtn').onclick = () => { closeDialogSmooth(connDlg); switchView('terminal'); };
 $('#andRefreshBtn').onclick = () => { loadDesktopStatus(); toast('Checked Android devices'); };
 $('#andConnectBtn').onclick = async () => {
   const hp = $('#andHostInput').value.trim();
@@ -5249,22 +5453,27 @@ $('#andConnectBtn').onclick = async () => {
     loadDesktopStatus();
     if (d.ok && !code) {
       $('#skyAndBtn').click();
-      connDlg.close();
+      closeDialogSmooth(connDlg);
     }
   } catch (err) { toast(err.message || 'Android connection failed'); }
 };
 
-/* Safari Light-Dismiss Fallback for Native <dialog closedby="any"> */
-if (!('closedBy' in HTMLDialogElement.prototype)) {
-  [$('#settingsDialog'), $('#cmdDialog'), $('#connectDialog'), $('#transcriptDialog'), $('#taskComposerDialog'), $('#taskEditDialog'), $('#vaultInstDialog'), $('#vaultMemDialog')].forEach(dlg => {
-    if (!dlg) return;
+/* Smooth Exit Routing + Light-Dismiss Fallback across ALL <dialog> Modals */
+$$('dialog').forEach(dlg => {
+  dlg.addEventListener('cancel', (ev) => {
+    if (!supportsTopLayerExit()) {
+      ev.preventDefault();
+      closeDialogSmooth(dlg);
+    }
+  });
+  if (dlg.getAttribute('closedby') === 'any' && (!('closedBy' in HTMLDialogElement.prototype) || !supportsTopLayerExit())) {
     dlg.addEventListener('click', (ev) => {
       if (ev.target !== dlg) return;
       const r = dlg.getBoundingClientRect();
-      if (ev.clientY < r.top || ev.clientY > r.bottom || ev.clientX < r.left || ev.clientX > r.right) dlg.close();
+      if (ev.clientY < r.top || ev.clientY > r.bottom || ev.clientX < r.left || ev.clientX > r.right) closeDialogSmooth(dlg);
     });
-  });
-}
+  }
+});
 
 $('#islandPill').onclick = () => {
   if (state.skydiveActive) switchView('skydive');
@@ -5486,10 +5695,10 @@ $$('#speedGroup button').forEach(b => b.onclick = async () => {
 const setDlg = $('#settingsDialog');
 $('#openSettingsBtn').onclick = () => {
   loadPrefs(); loadAudit(); loadStatus();
-  setDlg.showModal();
+  openDialogSmooth(setDlg);
   requestAnimationFrame(() => { syncAllSegs(true); syncAllRanges(); bindDraggableSwitches(); });
 };
-$('#closeSettingsBtn').onclick = () => setDlg.close();
+$('#closeSettingsBtn').onclick = () => closeDialogSmooth(setDlg);
 $$('[data-spane]').forEach(b => b.onclick = () => {
   $$('[data-spane]').forEach(x => x.classList.toggle('active', x === b));
   $$('.set-pane').forEach(p => p.classList.toggle('active', p.id === 'spane-' + b.dataset.spane));
@@ -5572,7 +5781,7 @@ function renderCmds(q='') {
     b.className = 'dd-item' + (idx === cmdActiveIdx ? ' active' : '');
     b.style.opacity = '1'; b.style.transform = 'none';
     b.innerHTML = `<span>${esc(c.label)}</span>${c.slash ? `<span style="font-family:var(--mono);font-size:11px;color:var(--muted)">${esc(c.slash)}</span>` : ''}`;
-    b.onclick = () => { cmdDlg.close(); c.run(); };
+    b.onclick = () => { closeDialogSmooth(cmdDlg); c.run(); };
     list.appendChild(b);
   });
 }
@@ -5580,7 +5789,7 @@ function openCmdPalette(prefill='') {
   cmdActiveIdx = 0;
   $('#cmdSearch').value = prefill;
   renderCmds(prefill);
-  cmdDlg.showModal();
+  openDialogSmooth(cmdDlg);
   $('#cmdSearch').focus();
   $('#cmdSearch').setSelectionRange(prefill.length, prefill.length);
 }
@@ -5600,7 +5809,7 @@ $('#cmdSearch').addEventListener('keydown', (e) => {
     e.preventDefault();
     if (btns[cmdActiveIdx]) { btns[cmdActiveIdx].click(); return; }
     const q = $('#cmdSearch').value.trim();
-    if (q) { cmdDlg.close(); runTextInstruction(q); }
+    if (q) { closeDialogSmooth(cmdDlg); runTextInstruction(q); }
   }
 });
 
@@ -5807,12 +6016,13 @@ async function loadBooks() {
     list.innerHTML = books.length ? '' : `<div class="sub-text">${esc(t('no_docs'))}</div>`;
     books.forEach(b => {
       const el = document.createElement('div'); el.className = 'list-row';
-      el.innerHTML = `<div style="flex:1;min-width:0"><div class="txt">${esc(b.title)}</div><div class="meta">${b.pages_total} pages</div></div>`;
+      el.innerHTML = `<div style="flex:1;min-width:0"><div class="vault-file-title" title="${esc(b.title)}">${formatBreakableName(b.title)}</div><div class="meta">${b.pages_total} pages</div></div>`;
       const acts = document.createElement('div'); acts.className = 'row-acts';
       const ask = document.createElement('button'); ask.type='button'; ask.className='pill pill-sm'; ask.textContent=t('ask');
       ask.onclick = () => {
+        activeVaultChatId = null;
         $('#vaultChatInput').value = `Summarize "${b.title}" with key takeaways and exact page citations.`;
-        sendVaultChatMessage();
+        sendVaultChatMessage({book: b.title, newChatTitle: b.title});
       };
       const del = document.createElement('button'); del.type='button'; del.className='pill pill-ghost pill-icon pill-sm'; del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
       del.onclick = async () => { await fetch(`/api/books/${b.id}/delete`, {method:'POST', headers:H}); loadBooks(); };
@@ -5828,13 +6038,15 @@ async function loadUploads() {
     const list = $('#uploadsList');
     list.innerHTML = items.length ? '' : `<div class="sub-text">${esc(t('no_imgs'))}</div>`;
     items.forEach(u => {
+      const fname = u.filename || u.name || 'Image';
       const el = document.createElement('div'); el.className = 'list-row';
-      el.innerHTML = `<div style="flex:1;min-width:0"><div class="txt">${esc(u.filename || u.name || 'Image')}</div><div class="meta">${esc(u.mime || '')}</div></div>`;
+      el.innerHTML = `<div style="flex:1;min-width:0"><div class="vault-file-title" title="${esc(fname)}">${formatBreakableName(fname)}</div><div class="meta">${esc(u.mime || '')}</div></div>`;
       const acts = document.createElement('div'); acts.className = 'row-acts';
       const ask = document.createElement('button'); ask.type='button'; ask.className='pill pill-sm'; ask.textContent=t('ask');
       ask.onclick = () => {
-        $('#vaultChatInput').value = `Inspect and explain the uploaded image "${u.filename || u.name || 'image'}".`;
-        sendVaultChatMessage();
+        activeVaultChatId = null;
+        $('#vaultChatInput').value = `Inspect and explain the uploaded image "${fname}".`;
+        sendVaultChatMessage({newChatTitle: fname});
       };
       const del = document.createElement('button'); del.type='button'; del.className='pill pill-ghost pill-icon pill-sm'; del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
       del.onclick = async () => { await fetch(`/api/uploads/${u.id}/delete`, {method:'POST', headers:H}); loadUploads(); };
@@ -6224,15 +6436,16 @@ function openTaskStudio(mode = 'ai', kind = 'todo') {
   $('#tcKindDraft').style.display = kind === 'draft' ? 'flex' : 'none';
   $('#tcPrioSeg')?.setAttribute('data-active-prio', tcState.prio);
   $('#tcRemPrioSeg')?.setAttribute('data-active-prio', tcState.remPrio);
-  tcDlg?.showModal();
+  openDialogSmooth(tcDlg);
   requestAnimationFrame(() => syncAllSegs(true));
 }
-$('#closeTaskComposerBtn').onclick = () => tcDlg?.close();
+$('#closeTaskComposerBtn').onclick = () => closeDialogSmooth(tcDlg);
 $$('#tcModeSeg button').forEach(b => b.onclick = () => {
   tcState.mode = b.dataset.tcmode;
   $$('#tcModeSeg button').forEach(x => x.classList.toggle('active', x === b));
   $('#tcAiPane').style.display = tcState.mode === 'ai' ? 'flex' : 'none';
   $('#tcManualPane').style.display = tcState.mode === 'manual' ? 'flex' : 'none';
+  animatePanelSwap(tcState.mode === 'ai' ? $('#tcAiPane') : $('#tcManualPane'));
   syncSegThumb($('#tcModeSeg'));
   requestAnimationFrame(() => syncAllSegs(true));
 });
@@ -6242,6 +6455,7 @@ $$('#tcKindSeg button').forEach(b => b.onclick = () => {
   $('#tcKindTodo').style.display = tcState.kind === 'todo' ? 'flex' : 'none';
   $('#tcKindReminder').style.display = tcState.kind === 'reminder' ? 'flex' : 'none';
   $('#tcKindDraft').style.display = tcState.kind === 'draft' ? 'flex' : 'none';
+  animatePanelSwap(tcState.kind === 'todo' ? $('#tcKindTodo') : (tcState.kind === 'reminder' ? $('#tcKindReminder') : $('#tcKindDraft')));
   syncSegThumb($('#tcKindSeg'));
   requestAnimationFrame(() => syncAllSegs(true));
 });
@@ -6256,11 +6470,6 @@ $$('#tcRemPrioSeg button').forEach(b => b.onclick = () => {
   $('#tcRemPrioSeg').setAttribute('data-active-prio', tcState.remPrio);
   $$('#tcRemPrioSeg button').forEach(x => x.classList.toggle('active', x === b));
   syncSegThumb($('#tcRemPrioSeg'));
-});
-$$('#tcChanSeg button').forEach(b => b.onclick = () => {
-  tcState.chan = b.dataset.chan;
-  $$('#tcChanSeg button').forEach(x => x.classList.toggle('active', x === b));
-  syncSegThumb($('#tcChanSeg'));
 });
 
 async function runTasksAiPrompt(promptText, opts = {}) {
@@ -6354,7 +6563,7 @@ $('#tcManualSaveBtn').onclick = async () => {
       await fetch('/api/drafts', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({recipient, text})});
       $('#tcDraftRec').value = ''; $('#tcDraftBody').value = '';
     }
-    tcDlg?.close();
+    closeDialogSmooth(tcDlg);
     loadTasks();
     toast('Saved');
   } catch { toast('Could not save'); }
@@ -6374,7 +6583,7 @@ function openTaskEditModal(kind, item) {
     $('#teRecInput').value = item.recipient || '';
     $('#teTextInput').value = item.body || item.text || '';
   }
-  teDlg?.showModal();
+  openDialogSmooth(teDlg);
   requestAnimationFrame(() => syncAllSegs(true));
 }
 $$('#tePrioSeg button').forEach(b => b.onclick = () => {
@@ -6383,7 +6592,7 @@ $$('#tePrioSeg button').forEach(b => b.onclick = () => {
   $$('#tePrioSeg button').forEach(x => x.classList.toggle('active', x === b));
   syncSegThumb($('#tePrioSeg'));
 });
-$('#closeTaskEditBtn').onclick = $('#cancelTaskEditBtn').onclick = () => teDlg?.close();
+$('#closeTaskEditBtn').onclick = $('#cancelTaskEditBtn').onclick = () => closeDialogSmooth(teDlg);
 $('#saveTaskEditBtn').onclick = async () => {
   if (!editTarget) return;
   const {kind, item, prio} = editTarget;
@@ -6395,7 +6604,7 @@ $('#saveTaskEditBtn').onclick = async () => {
   else { url = `/api/drafts/${item.id}/edit`; payload = {recipient: $('#teRecInput').value.trim(), text: txt}; }
   const r = await fetch(url, {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify(payload)});
   if (!r.ok) { toast((await r.json().catch(()=>({}))).message || 'Update failed'); return; }
-  teDlg?.close();
+  closeDialogSmooth(teDlg);
   loadTasks();
   toast('Updated');
 };
@@ -6413,14 +6622,14 @@ function openConfirmEditModal(act) {
     ? 'Will be permanently deleted'
     : [after.text || before.text, after.due ? `(${after.due})` : '', after.priority ? `[${after.priority}]` : ''].filter(Boolean).join(' ');
   $('#confirmEditDiff').innerHTML = `<div class="diff-old">${esc(oldStr)}</div><div class="diff-new">${esc(newStr)}</div>`;
-  ceDlg.showModal();
+  openDialogSmooth(ceDlg);
 }
 $('#confirmEditCancelBtn').onclick = async () => {
   if (activeConfirmAct) {
     await fetch(`/api/tasks/pending/${activeConfirmAct.id}/cancel`, {method:'POST', headers:H}).catch(()=>{});
     activeConfirmAct = null;
   }
-  ceDlg?.close();
+  closeDialogSmooth(ceDlg);
   loadTasks();
 };
 $('#confirmEditOkBtn').onclick = async () => {
@@ -6429,7 +6638,7 @@ $('#confirmEditOkBtn').onclick = async () => {
     activeConfirmAct = null;
     if (r.ok) toast('Change confirmed');
   }
-  ceDlg?.close();
+  closeDialogSmooth(ceDlg);
   loadTasks();
 };
 
@@ -6460,9 +6669,19 @@ function relTime(ts) {
 function setVaultChatMode(inChat) {
   const stage = $('#vaultStage');
   if (!stage) return;
-  stage.classList.toggle('in-chat', Boolean(inChat));
+  const wasInChat = stage.classList.contains('in-chat');
+  const next = Boolean(inChat);
+  stage.classList.toggle('in-chat', next);
+  if (!next && wasInChat) {
+    stage.classList.remove('anim-home');
+    void stage.offsetWidth;
+    stage.classList.add('anim-home');
+    setTimeout(() => stage.classList.remove('anim-home'), 360);
+  } else if (next) {
+    stage.classList.remove('anim-home');
+  }
   const chat = getActiveVaultChat();
-  if (inChat && chat) {
+  if (next && chat) {
     $('#vaultActiveTitle').textContent = chat.title || 'Vault Chat';
     requestAnimationFrame(() => {
       const th = $('#vaultChatThread');
@@ -6542,16 +6761,24 @@ $$('#vaultThinkDD .act-dd-item').forEach(b => b.onclick = () => {
 });
 syncVaultThinkUI();
 
-async function sendVaultChatMessage() {
+async function sendVaultChatMessage(opts = {}) {
   const input = $('#vaultChatInput');
   const text = (input?.value || '').trim();
   if (!text) return;
   input.value = '';
   let chat = getActiveVaultChat();
   if (!chat) {
-    chat = {id: 'vc_' + Date.now(), title: text.slice(0, 48), updatedAt: Date.now(), messages: []};
+    chat = {
+      id: 'vc_' + Date.now(),
+      title: (opts.newChatTitle || text).slice(0, 56),
+      book: opts.book || '',
+      updatedAt: Date.now(),
+      messages: [],
+    };
     vaultChats.unshift(chat);
     activeVaultChatId = chat.id;
+  } else if (opts.book) {
+    chat.book = opts.book;
   }
   // Capture prior alternating history BEFORE appending the new user message!
   const priorHistory = chat.messages.slice(-14).map(m => ({role: m.role, text: m.text}));
@@ -6577,6 +6804,7 @@ async function sendVaultChatMessage() {
       method:'POST', headers:{...H, 'Content-Type':'application/json'},
       body: JSON.stringify({
         message: text,
+        book: opts.book || chat.book || '',
         thinking_mode: vaultThinkingMode,
         instructions: getEffectiveVaultPrompt(),
         history: priorHistory,
@@ -6878,10 +7106,10 @@ async function renderVaultMemories() {
     });
   } catch {}
 }
-const openVaultMem = () => { renderVaultMemories(); vmDlg?.showModal(); };
+const openVaultMem = () => { renderVaultMemories(); openDialogSmooth(vmDlg); };
 $('#vaultMemRow').onclick = openVaultMem;
 $('#vaultMemRow').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openVaultMem(); } };
-$('#closeVaultMemBtn').onclick = () => vmDlg?.close();
+$('#closeVaultMemBtn').onclick = () => closeDialogSmooth(vmDlg);
 $('#vaultMemAddBtn').onclick = async () => {
   const key = $('#vaultMemKey').value.trim();
   const content = $('#vaultMemVal').value.trim();
@@ -6972,6 +7200,146 @@ async function pollEvents() {
     }
   } catch {}
 }
+
+/* ---------- Smooth Gliding Caret Engine (Monkeytype / VS Code Style across ALL Inputs & Textareas) ---------- */
+(() => {
+  const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const caret = document.createElement('div');
+  caret.id = 'smoothCaret';
+  caret.className = 'smooth-caret';
+  caret.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(caret);
+
+  const mirror = document.createElement('div');
+  mirror.setAttribute('aria-hidden', 'true');
+  mirror.style.cssText = 'position:fixed;top:-9999px;left:-9999px;visibility:hidden;pointer-events:none;overflow:hidden;';
+  document.body.appendChild(mirror);
+
+  const COPY_PROPS = [
+    'direction', 'boxSizing', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle',
+    'letterSpacing', 'wordSpacing', 'lineHeight', 'textTransform', 'textIndent',
+    'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+    'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+    'tabSize', 'textAlign',
+  ];
+
+  let activeEl = null, idleTimer = null, rafId = 0, composing = false, lastEl = null;
+
+  function isEligible(el) {
+    if (!el || el.readOnly || el.disabled) return false;
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA') return true;
+    if (tag === 'INPUT') {
+      const tp = (el.type || 'text').toLowerCase();
+      return tp === 'text' || tp === 'search' || tp === 'url' || tp === 'email' || tp === 'tel';
+    }
+    return false;
+  }
+
+  function hideCaret() {
+    clearTimeout(idleTimer);
+    caret.classList.remove('visible', 'idle');
+    if (activeEl) activeEl.classList.remove('smooth-caret-active');
+  }
+
+  function updateCaret(instant = false) {
+    const el = activeEl;
+    if (!el || !isEligible(el) || reducedMotion() || composing) { hideCaret(); return; }
+    if (document.activeElement !== el) { hideCaret(); activeEl = null; return; }
+    const start = el.selectionStart, end = el.selectionEnd;
+    if (start == null || end == null || start !== end) {
+      // Show native selection highlight cleanly when selecting text!
+      hideCaret();
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 8 || rect.height < 8) { hideCaret(); return; }
+
+    // Ensure caret lives in the same top-layer host as any open <dialog>!
+    const host = el.closest('dialog[open]') || document.body;
+    if (caret.parentNode !== host) host.appendChild(caret);
+
+    const cs = getComputedStyle(el);
+    for (const p of COPY_PROPS) mirror.style[p] = cs[p];
+    const isTA = el.tagName === 'TEXTAREA';
+    mirror.style.width = isTA ? cs.width : 'auto';
+    mirror.style.height = 'auto';
+    mirror.style.whiteSpace = isTA ? 'pre-wrap' : 'pre';
+    mirror.style.overflowWrap = isTA ? 'break-word' : 'normal';
+    mirror.style.wordBreak = isTA ? cs.wordBreak : 'normal';
+
+    const before = el.value.slice(0, start);
+    mirror.textContent = before;
+    const mark = document.createElement('span');
+    mark.textContent = '\u200b';
+    mirror.appendChild(mark);
+
+    const fs = parseFloat(cs.fontSize) || 14;
+    const lh = parseFloat(cs.lineHeight) || Math.round(fs * 1.42);
+    const caretH = Math.max(15, Math.min(Math.round(fs * 1.28), Math.round(lh)));
+    const padL = parseFloat(cs.paddingLeft) || 0;
+    const padR = parseFloat(cs.paddingRight) || 0;
+    const padT = parseFloat(cs.paddingTop) || 0;
+    const padB = parseFloat(cs.paddingBottom) || 0;
+
+    let x = rect.left + mark.offsetLeft - el.scrollLeft;
+    let y = isTA
+      ? rect.top + mark.offsetTop - el.scrollTop + Math.max(0, Math.round((lh - caretH) / 2))
+      : rect.top + Math.round((rect.height - caretH) / 2);
+
+    // Hide cleanly if caret scrolled outside the field's visible box
+    if (x < rect.left + padL - 3 || x > rect.right - padR + 3 ||
+        (isTA && (y < rect.top + padT - 4 || y + caretH > rect.bottom - padB + 6))) {
+      caret.classList.remove('visible', 'idle');
+      return;
+    }
+
+    el.classList.add('smooth-caret-active');
+    const shouldSnap = instant || lastEl !== el || !caret.classList.contains('visible');
+    lastEl = el;
+    if (shouldSnap) caret.classList.add('instant');
+    caret.style.height = caretH + 'px';
+    caret.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+    caret.classList.add('visible');
+    caret.classList.remove('idle');
+    if (shouldSnap) {
+      void caret.offsetWidth;
+      requestAnimationFrame(() => caret.classList.remove('instant'));
+    }
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      if (activeEl === el && caret.classList.contains('visible')) caret.classList.add('idle');
+    }, 480);
+  }
+
+  function scheduleUpdate(instant = false) {
+    cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(() => updateCaret(instant));
+  }
+
+  document.addEventListener('focusin', (e) => {
+    if (isEligible(e.target)) {
+      activeEl = e.target;
+      scheduleUpdate(true);
+    } else {
+      hideCaret();
+      activeEl = null;
+    }
+  }, true);
+  document.addEventListener('focusout', () => {
+    setTimeout(() => {
+      if (!isEligible(document.activeElement)) { hideCaret(); activeEl = null; }
+    }, 0);
+  }, true);
+  document.addEventListener('compositionstart', () => { composing = true; hideCaret(); }, true);
+  document.addEventListener('compositionend', () => { composing = false; scheduleUpdate(false); }, true);
+  ['input', 'keydown', 'keyup', 'click', 'pointerup'].forEach(ev => {
+    document.addEventListener(ev, (e) => { if (activeEl && e.target === activeEl) scheduleUpdate(false); }, true);
+  });
+  document.addEventListener('selectionchange', () => { if (activeEl) scheduleUpdate(false); });
+  document.addEventListener('scroll', () => { if (activeEl) scheduleUpdate(true); }, true);
+  window.addEventListener('resize', () => { if (activeEl) scheduleUpdate(true); });
+})();
 
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 
