@@ -338,7 +338,7 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .brand:hover{background:var(--surface-hover)}
 .brand:active{transform:scale(0.96)}
 .brand:focus-visible{outline:none;box-shadow:0 0 0 2px var(--border-strong)}
-.brand-logo{width:32px;height:32px;object-fit:contain;display:block;flex-shrink:0;background:transparent;border-radius:0;box-shadow:none}
+.brand-logo{width:32px;height:32px;object-fit:contain;display:block;flex-shrink:0;background:transparent;border-radius:0;box-shadow:none;-webkit-user-drag:none;user-select:none;pointer-events:none}
 :root[data-theme="alpine"] .brand-logo,:root[data-theme="sage"] .brand-logo{filter:drop-shadow(0 1px 1.5px rgba(11,18,32,0.48))}
 
 .nav-list{display:flex;flex-direction:column;gap:3px}
@@ -491,7 +491,7 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   .island-pill:hover{border-color:rgba(255,255,255,0.32);box-shadow:0 8px 24px rgba(0,0,0,0.3)}
 }
 .island-pill.live{border-color:rgba(255,255,255,0.36);box-shadow:0 0 0 2px rgba(255,255,255,0.14),0 6px 20px rgba(0,0,0,0.28)}
-.island-logo{width:24px;height:24px;object-fit:contain;background:transparent;flex-shrink:0;display:block}
+.island-logo{width:24px;height:24px;object-fit:contain;background:transparent;flex-shrink:0;display:block;-webkit-user-drag:none;user-select:none;pointer-events:none}
 .island-txt{overflow:hidden;text-overflow:ellipsis;color:#f8fafc}
 @media (max-width:480px){.island-txt{display:none}.island-pill{padding:0 5px;width:34px;justify-content:center}}
 @media (max-width:520px){.topbar.has-stop .island-txt{display:none}.topbar.has-stop .island-pill{padding:0 5px;width:34px;justify-content:center}.topbar.has-stop #globalStopBtn span{display:none}.topbar.has-stop #globalStopBtn{width:32px;padding:0}}
@@ -981,14 +981,44 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .pane-swap{animation:paneSwapIn 240ms var(--ease) both}
 @keyframes paneSwapIn{from{opacity:0;transform:translate3d(0,7px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
 
-/* Rich Markdown & Inline Citation Pills inside Chat Bubbles */
-.md-body{display:flex;flex-direction:column;gap:7px}
+/* Rich Full Markdown (Code Blocks, Tables, Quotes, Lists, Links) & Live Streaming Cursor */
+.md-body{display:flex;flex-direction:column;gap:8px;min-width:0}
 .md-body h2,.md-body h3,.md-body h4{font-family:var(--font-display);font-weight:600;letter-spacing:-0.015em;line-height:1.3;margin:6px 0 2px;color:var(--ink)}
 .md-body h2{font-size:16.5px}.md-body h3{font-size:15px}.md-body h4{font-size:14px}
 .md-body p{margin:0;line-height:1.64}
 .md-body ul,.md-body ol{margin:2px 0;padding-left:20px;display:flex;flex-direction:column;gap:5px}
 .md-body li{line-height:1.58}
 .md-body hr{border:none;border-top:1px solid var(--border);margin:6px 0}
+.md-body blockquote{
+  margin:2px 0;padding:8px 13px;border-left:3px solid var(--accent);
+  background:var(--surface-2);border-radius:0 10px 10px 0;color:var(--ink-2);font-size:13.5px;
+}
+.md-body a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+.md-code-wrap{
+  margin:4px 0;border-radius:12px;overflow:hidden;border:1px solid var(--border-strong);
+  background:#090b0f;color:#e5e7eb;
+}
+.md-code-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:6px 11px;background:rgba(255,255,255,0.04);border-bottom:1px solid rgba(255,255,255,0.08);
+  font-family:var(--mono);font-size:11px;color:#9ca3af;
+}
+.md-code-copy{
+  padding:2px 8px;border-radius:6px;font-size:11px;font-weight:500;color:#e5e7eb;
+  background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);cursor:pointer;
+}
+.md-code-copy:hover{background:rgba(255,255,255,0.16)}
+.md-code-wrap pre{margin:0;padding:11px 13px;overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.55}
+.md-tbl-wrap{overflow-x:auto;margin:4px 0;border-radius:12px;border:1px solid var(--border)}
+.md-tbl{width:100%;border-collapse:collapse;font-size:13px}
+.md-tbl th,.md-tbl td{padding:7px 11px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+.md-tbl th{background:var(--surface-2);font-weight:600;color:var(--ink)}
+.md-tbl tr:last-child td{border-bottom:none}
+.stream-caret{
+  display:inline-block;width:2.5px;height:14px;margin-left:3px;border-radius:99px;
+  background:var(--accent);vertical-align:-2px;
+  animation:caretBreathe 0.9s ease-in-out infinite;
+}
 .md-cite{
   display:inline-flex;align-items:center;padding:1px 7px;margin:0 2px;border-radius:999px;
   font-family:var(--mono);font-size:11px;font-weight:500;vertical-align:baseline;
@@ -1756,7 +1786,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
     <div class="side-top">
       <button type="button" class="brand" id="brandHomeBtn" data-tip="Toggle sidebar · ⇧⌘S" data-tip-pos="right" data-tip-rail aria-label="Sasayaku home / expand sidebar">
         <span class="brand-ic-swap">
-          <img class="brand-logo" src="/static/logo.png?v=2" alt="" onerror="if(!this.dataset.rt){this.dataset.rt=1;setTimeout(()=>this.src='/static/logo.png?v=2&t='+Date.now(),700)}">
+          <img class="brand-logo" src="/static/logo.png?v=2" alt="" draggable="false" onerror="if(!this.dataset.rt){this.dataset.rt=1;setTimeout(()=>this.src='/static/logo.png?v=2&t='+Date.now(),700)}">
           <svg class="ic brand-expand-ic"><use href="#ic-sidebar"/></svg>
         </span>
         <span class="brand-txt">Sasayaku</span>
@@ -1837,7 +1867,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 
       <!-- Dynamic Island / Notch Live Status Capsule (Centered in Grid Column 2) -->
       <button type="button" class="island-pill" id="islandPill" aria-label="Sasayaku status">
-        <img class="island-logo" src="/static/logo.png?v=2" alt="" onerror="if(!this.dataset.rt){this.dataset.rt=1;setTimeout(()=>this.src='/static/logo.png?v=2&t='+Date.now(),700)}">
+        <img class="island-logo" src="/static/logo.png?v=2" alt="" draggable="false" onerror="if(!this.dataset.rt){this.dataset.rt=1;setTimeout(()=>this.src='/static/logo.png?v=2&t='+Date.now(),700)}">
         <span class="island-txt text-morph" id="islandTxt">Sasayaku</span>
       </button>
 
@@ -3968,30 +3998,92 @@ function cleanCaptionText(s) {
     .trim();
 }
 function formatInlineMd(raw) {
-  return esc(raw)
+  const codeSpans = [];
+  let s = esc(String(raw ?? '')).replace(/`([^`\n]+)`/g, (_, c) => {
+    const idx = codeSpans.length;
+    codeSpans.push(`<code style="font-family:var(--mono);font-size:12px;padding:1px 6px;border-radius:6px;background:var(--surface-2)">${c}</code>`);
+    return `\u0000CODE${idx}\u0000`;
+  });
+  s = s
+    .replace(/\[([^\]\n]{1,80})\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
     .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
     .replace(/__([^_\n]+)__/g, '<strong>$1</strong>')
+    .replace(/~~([^~\n]+)~~/g, '<del>$1</del>')
     .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
-    .replace(/`([^`\n]+)`/g, '<code style="font-family:var(--mono);font-size:12px;padding:1px 5px;border-radius:6px;background:var(--surface-2)">$1</code>')
-    .replace(/\[([^\]\n]{2,64},\s*(?:p\.?\s*|page\s*)\d+(?:[\s,\-–p\.]+\d+)*)\]/gi, '<span class="md-cite">$1</span>');
+    .replace(/\[([^\]\n]{2,72},\s*(?:pp?\.?\s*|pages?\s*)\d+(?:[\s,\-–—p\.]+\d+)*)\]/gi, '<span class="md-cite">$1</span>');
+  return s.replace(/\u0000CODE(\d+)\u0000/g, (_, i) => codeSpans[Number(i)] || '');
 }
-function formatTranscriptHtml(s) {
+function formatTranscriptHtml(s, opts = {}) {
   const cleaned = String(s ?? '')
     .replace(/<\/?(?:happy|sad|angry|fear|confused|lust|whisper|shout)>/gi, '')
     .replace(/\[(?:LAUGH|CRY|SIGH|COUGH)\]/gi, '')
+    .replace(/\s*\[(?:USER\s+PERSISTENT\s+MEMORY|PERSISTENT\s+MEMORY|REMEMBERED\s+USER\s+CONTEXT|MEMORY)[^\]]*\]/gi, '')
     .replace(/\r\n/g, '\n')
     .trim();
   if (!cleaned) return '';
+
   const lines = cleaned.split('\n');
   const out = [];
-  let inUl = false, inOl = false;
+  let inUl = false, inOl = false, inCode = false, codeLang = '', codeBuf = [];
   const closeLists = () => {
     if (inUl) { out.push('</ul>'); inUl = false; }
     if (inOl) { out.push('</ol>'); inOl = false; }
   };
-  for (const rawLine of lines) {
+  const emitCode = () => {
+    const rawCode = codeBuf.join('\n');
+    const langLbl = codeLang ? esc(codeLang) : 'code';
+    out.push(
+      `<div class="md-code-wrap"><div class="md-code-head"><span>${langLbl}</span>` +
+      `<button type="button" class="md-code-copy" data-copy-code="1">Copy</button></div>` +
+      `<pre><code>${esc(rawCode)}</code></pre></div>`
+    );
+    codeBuf = [];
+    codeLang = '';
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i];
     const line = rawLine.trim();
+
+    if (inCode) {
+      if (/^```/.test(line)) {
+        emitCode();
+        inCode = false;
+      } else {
+        codeBuf.push(rawLine);
+      }
+      continue;
+    }
+
+    const fenceOpen = line.match(/^```([\w.+#-]*)\s*$/);
+    if (fenceOpen) {
+      closeLists();
+      inCode = true;
+      codeLang = fenceOpen[1] || '';
+      codeBuf = [];
+      continue;
+    }
+
     if (!line) { closeLists(); continue; }
+
+    // Markdown Table detection: header row + separator row (|---|---|)
+    if (line.includes('|') && i + 1 < lines.length && /^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(lines[i + 1].trim())) {
+      closeLists();
+      const splitCells = r => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+      const headers = splitCells(line);
+      i += 2;
+      const bodyRows = [];
+      while (i < lines.length && lines[i].trim().includes('|')) {
+        bodyRows.push(splitCells(lines[i]));
+        i++;
+      }
+      i--;
+      const ths = headers.map(h => `<th>${formatInlineMd(h)}</th>`).join('');
+      const trs = bodyRows.map(r => `<tr>${r.map(c => `<td>${formatInlineMd(c)}</td>`).join('')}</tr>`).join('');
+      out.push(`<div class="md-tbl-wrap"><table class="md-tbl"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`);
+      continue;
+    }
+
     const hm = line.match(/^(#{1,4})\s+(.+)$/);
     if (hm) {
       closeLists();
@@ -4000,6 +4092,12 @@ function formatTranscriptHtml(s) {
       continue;
     }
     if (/^[-*_]{3,}$/.test(line)) { closeLists(); out.push('<hr>'); continue; }
+    const bqm = line.match(/^>\s?(.*)$/);
+    if (bqm) {
+      closeLists();
+      out.push(`<blockquote>${formatInlineMd(bqm[1])}</blockquote>`);
+      continue;
+    }
     const ulm = line.match(/^[-*•]\s+(.+)$/);
     if (ulm) {
       if (inOl) { out.push('</ol>'); inOl = false; }
@@ -4017,9 +4115,22 @@ function formatTranscriptHtml(s) {
     closeLists();
     out.push(`<p>${formatInlineMd(line)}</p>`);
   }
+  if (inCode) emitCode();
   closeLists();
-  return `<div class="md-body">${out.join('')}</div>`;
+  const caretHtml = opts.streaming ? '<span class="stream-caret" aria-hidden="true"></span>' : '';
+  return `<div class="md-body">${out.join('')}${caretHtml}</div>`;
 }
+document.addEventListener('click', async (e) => {
+  const btn = e.target.closest?.('.md-code-copy');
+  if (!btn) return;
+  const code = btn.closest('.md-code-wrap')?.querySelector('pre code')?.textContent || '';
+  const ok = await copyTextToClipboard(code);
+  if (ok) {
+    const old = btn.textContent;
+    btn.textContent = 'Copied';
+    setTimeout(() => { btn.textContent = old; }, 1200);
+  }
+});
 
 function formatBreakableName(name) {
   return esc(String(name || '')).replace(/([_\-/.])/g, '$1<wbr>');
@@ -6184,11 +6295,12 @@ async function loadBooks() {
 async function loadUploads() {
   try {
     const items = (await (await fetch('/api/uploads', {headers:H})).json()).uploads || [];
-    state._uploadsCount = items.filter(u => u.kind === 'image').length;
+    const imgs = items.filter(u => u.kind === 'image');
+    state._uploadsCount = imgs.length;
     updateVaultContextCount();
     const list = $('#uploadsList');
-    list.innerHTML = items.length ? '' : `<div class="sub-text">${esc(t('no_imgs'))}</div>`;
-    items.forEach(u => {
+    list.innerHTML = imgs.length ? '' : `<div class="sub-text">${esc(t('no_imgs'))}</div>`;
+    imgs.forEach(u => {
       const fname = u.filename || u.name || 'Image';
       const el = document.createElement('div'); el.className = 'list-row';
       el.innerHTML = `<div style="flex:1;min-width:0"><div class="vault-file-title" title="${esc(fname)}">${formatBreakableName(fname)}</div><div class="meta">${esc(u.mime || '')}</div></div>`;
@@ -6926,7 +7038,6 @@ async function sendVaultChatMessage(opts = {}) {
   } else if (opts.book) {
     chat.book = opts.book;
   }
-  // Capture prior alternating history BEFORE appending the new user message!
   const priorHistory = chat.messages.slice(-14).map(m => ({role: m.role, text: m.text}));
   chat.messages.push({role:'user', text, at:new Date().toISOString()});
   chat.updatedAt = Date.now();
@@ -6935,19 +7046,51 @@ async function sendVaultChatMessage(opts = {}) {
   renderVaultRecents();
 
   const thread = $('#vaultChatThread');
-  const loader = document.createElement('div');
-  loader.className = 'chat-msg assistant';
+  const wrap = document.createElement('div');
+  wrap.className = 'chat-msg assistant';
+  const bubble = document.createElement('div');
+  bubble.className = 'chat-bubble';
   const modeLbl = vaultThinkingMode === 'deep'
-    ? 'Deep Thinking & retrieving Vault passages…'
-    : (vaultThinkingMode === 'fast' ? 'Fast lookup…' : 'Searching Knowledge Vault…');
-  loader.innerHTML = `<div class="chat-bubble"><span class="sk-loader"><span class="sk-dots"><i></i><i></i><i></i></span><span>${esc(modeLbl)}</span></span></div>`;
-  thread.appendChild(loader);
+    ? 'Deep Thinking…'
+    : (vaultThinkingMode === 'fast' ? 'Writing…' : 'Thinking…');
+  const statusEl = document.createElement('div');
+  statusEl.innerHTML = `<span class="sk-loader"><span class="sk-dots"><i></i><i></i><i></i></span><span class="v-st-lbl">${esc(modeLbl)}</span></span>`;
+  const reasonDet = document.createElement('details');
+  reasonDet.className = 'vault-reason';
+  reasonDet.style.display = 'none';
+  reasonDet.innerHTML = `<summary>${esc(t('thinking_summary'))}</summary><div class="v-r-body" style="margin-top:6px;white-space:pre-wrap"></div>`;
+  const bodyEl = document.createElement('div');
+  bubble.append(reasonDet, statusEl, bodyEl);
+  wrap.appendChild(bubble);
+  thread.appendChild(wrap);
   thread.scrollTop = thread.scrollHeight;
   $('#vaultSendBtn').disabled = true;
 
+  let fullText = '', fullReason = '', shownLen = 0, streamDone = false, paintRaf = 0;
+  let finalData = null;
+
+  const paintStream = () => {
+    paintRaf = 0;
+    if (fullText.length > shownLen) {
+      // Smooth adaptive catch-up glide (fast enough to stay real-time, silky per-frame Markdown reveal)
+      const lag = fullText.length - shownLen;
+      const step = Math.max(2, Math.ceil(lag * 0.28));
+      shownLen = Math.min(fullText.length, shownLen + step);
+      statusEl.style.display = 'none';
+      bodyEl.innerHTML = formatTranscriptHtml(fullText.slice(0, shownLen), {streaming: !streamDone || shownLen < fullText.length});
+      const nearBottom = (thread.scrollHeight - thread.scrollTop - thread.clientHeight) < 120;
+      if (nearBottom) thread.scrollTop = thread.scrollHeight;
+      if (shownLen < fullText.length) {
+        paintRaf = requestAnimationFrame(paintStream);
+      }
+    }
+  };
+  const schedulePaint = () => { if (!paintRaf) paintRaf = requestAnimationFrame(paintStream); };
+
   try {
-    const res = await fetchJsonTunnelSafe('/api/vault/chat', {
-      method:'POST', headers:{...H, 'Content-Type':'application/json'},
+    const startR = await fetch('/api/vault/chat/stream', {
+      method: 'POST',
+      headers: {...H, 'Content-Type': 'application/json', 'X-Async-Job': '1'},
       body: JSON.stringify({
         message: text,
         book: opts.book || chat.book || '',
@@ -6957,17 +7100,58 @@ async function sendVaultChatMessage(opts = {}) {
         language: state.lang || 'auto',
       }),
     });
-    const d = res.data || {};
-    loader.remove();
-    if (!res.ok) {
-      toast(d.message || 'Vault chat failed');
-      return;
+    const startD = await startR.json().catch(() => ({}));
+    if (!startR.ok || !startD.job_id) {
+      throw new Error(startD.message || `Vault stream failed (${startR.status})`);
     }
+    const jid = startD.job_id;
+    let cursor = 0;
+    const deadline = Date.now() + 95000;
+    while (Date.now() < deadline) {
+      const pr = await fetch(`/api/jobs/${encodeURIComponent(jid)}?after=${cursor}`, {headers: H, cache: 'no-store'});
+      if (!pr.ok) { await new Promise(r => setTimeout(r, 250)); continue; }
+      const pd = await pr.json().catch(() => ({}));
+      for (const ev of (pd.events || [])) {
+        if (ev.type === 'status' && ev.text) {
+          const lbl = statusEl.querySelector('.v-st-lbl');
+          if (lbl) lbl.textContent = ev.text;
+        } else if (ev.type === 'reasoning' && ev.text) {
+          fullReason = (fullReason + ev.text).slice(0, 1800);
+          reasonDet.style.display = 'block';
+          const rb = reasonDet.querySelector('.v-r-body');
+          if (rb) rb.textContent = fullReason;
+          const lbl = statusEl.querySelector('.v-st-lbl');
+          if (lbl && !fullText) lbl.textContent = 'Thinking…';
+        } else if (ev.type === 'delta' && ev.text) {
+          fullText += ev.text;
+          schedulePaint();
+        } else if (ev.type === 'done') {
+          finalData = ev;
+          if (ev.answer) fullText = ev.answer;
+          if (ev.reasoning) fullReason = ev.reasoning;
+        } else if (ev.type === 'error') {
+          throw new Error(ev.message || 'Vault chat failed');
+        }
+      }
+      cursor = typeof pd.cursor === 'number' ? pd.cursor : cursor;
+      if (pd.done || finalData) break;
+    }
+
+    // Finish smooth visual drain cleanly (max ~240ms) before committing final formatted message
+    streamDone = true;
+    const waitDrain = Date.now() + 260;
+    while (shownLen < fullText.length && Date.now() < waitDrain) {
+      await new Promise(r => setTimeout(r, 32));
+    }
+    if (paintRaf) cancelAnimationFrame(paintRaf);
+    wrap.remove();
+
+    const finalAns = (finalData?.answer || fullText || 'No response.').trim();
     chat.messages.push({
-      role:'assistant',
-      text: d.answer || 'No response.',
-      citations: d.citations || [],
-      reasoning: d.reasoning || '',
+      role: 'assistant',
+      text: finalAns,
+      citations: Array.isArray(finalData?.citations) ? finalData.citations : [],
+      reasoning: (finalData?.reasoning || fullReason || '').trim(),
       at: new Date().toISOString(),
     });
     chat.updatedAt = Date.now();
@@ -6976,7 +7160,8 @@ async function sendVaultChatMessage(opts = {}) {
     renderVaultRecents();
     loadStatus();
   } catch (err) {
-    loader.remove();
+    if (paintRaf) cancelAnimationFrame(paintRaf);
+    wrap.remove();
     toast(err.message || 'Vault chat failed');
   } finally {
     $('#vaultSendBtn').disabled = false;

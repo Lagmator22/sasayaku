@@ -408,22 +408,51 @@
   }
   .mkey:active { background: var(--surface-hover); color: var(--accent); }
 
-  /* Minimal Theme-Matched Compact Glass Pill Dock (Attach · Slash · Mic) */
+  /* Minimal Theme-Matched Compact Glass Pill Dock (Attach · Slash · ! · Mic -> Smoothly Morphs to DROP HERE!) */
   #dock {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 5px; border-radius: 999px;
+    position: relative;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-width: 196px; height: 54px; padding: 5px; border-radius: 999px;
     background: var(--dock-bg); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
     border: 1px solid var(--dock-border);
     box-shadow: var(--shadow);
+    transition:
+      min-width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      padding 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 180ms ease,
+      box-shadow 220ms ease,
+      transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  #dock.drop-active {
+    min-width: 268px; padding: 5px 22px; gap: 0;
+    border: 1.5px dashed var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-soft), 0 14px 36px rgba(0, 0, 0, 0.36);
+    transform: translateY(-3px) scale(1.03);
   }
   .dock-ico {
     position: relative;
     width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line);
     background: var(--surface); color: var(--ink);
-    display: inline-flex; align-items: center; justify-content: center;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
     cursor: pointer; touch-action: manipulation;
-    transition: background-color 220ms var(--ease) 28ms, color 200ms var(--ease) 28ms, border-color 220ms var(--ease) 28ms, transform 240ms var(--spring) 18ms, box-shadow 240ms var(--ease) 28ms;
+    transition: background-color 140ms ease, color 130ms ease, border-color 140ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, width 240ms cubic-bezier(0.22, 1, 0.36, 1);
   }
+  #dock.drop-active .dock-ico {
+    width: 0; height: 0; opacity: 0; border-width: 0; padding: 0; overflow: hidden;
+    transform: scale(0.5); pointer-events: none;
+  }
+  #dock-drop-lbl {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; pointer-events: none;
+    font: 600 13px/1 -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent);
+    transform: scale(0.86);
+    transition: max-width 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  #dock.drop-active #dock-drop-lbl {
+    max-width: 220px; opacity: 1; transform: scale(1);
+  }
+  #dock-drop-lbl svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
   .dock-ico:hover { background: var(--surface-hover); color: var(--accent); transform: translateY(-1px); }
   .dock-ico:active { transform: scale(0.92); transition-delay: 0ms; }
   .dock-ico svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
@@ -491,15 +520,16 @@
     transition: opacity 0.2s var(--ease), transform 0.22s var(--ease); z-index: 60;
     max-width: 92vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-  #drop-veil {
-    display: none; position: fixed; inset: 14px; z-index: 80;
-    background: var(--dock-bg); backdrop-filter: blur(10px);
-    align-items: center; justify-content: center;
-    border: 1.5px dashed var(--accent); border-radius: 20px;
-    font: 600 16px/1.4 -apple-system, BlinkMacSystemFont, "Inter", sans-serif; color: var(--accent);
+  /* Clean Transparent Dashed Drop Frame Around Terminal (No Grey Veil — Drop Anywhere!) */
+  #drop-frame {
+    position: fixed; inset: 8px; z-index: 75; pointer-events: none;
+    border: 2px dashed var(--accent); border-radius: 18px; background: transparent;
+    box-shadow: inset 0 0 0 1px var(--accent-soft);
+    opacity: 0; transform: scale(0.992);
+    transition: opacity 180ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
   }
-  #drop-veil.show { display: flex; }
+  body.drop-active #drop-frame { opacity: 1; transform: scale(1); }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
   @keyframes eqWave { from { transform: scaleY(0.28); } to { transform: scaleY(1.05); } }
   @keyframes popUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -537,7 +567,7 @@
 </head>
 <body>
 <header>
-  <div class="brand"><img class="brand-logo" src="/static/logo.png" alt=""><span id="dot" class="dot"></span>Sasayaku</div>
+  <div class="brand"><img class="brand-logo" src="/static/logo.png?v=2" alt="" draggable="false" style="-webkit-user-drag:none;user-select:none;pointer-events:none"><span id="dot" class="dot"></span>Sasayaku</div>
   <span id="os-badge" class="os-badge">OVAT</span>
   <span id="status-pill">Connecting…</span>
   <span class="spacer"></span>
@@ -610,6 +640,10 @@
       <svg class="mic-ic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
       <span id="vu" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
     </button>
+    <span id="dock-drop-lbl" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
+      DROP HERE
+    </span>
   </div>
 </div>
 
@@ -647,7 +681,7 @@
 </div>
 
 <div id="toast" role="status" aria-live="polite"></div>
-<div id="drop-veil">Drop PDFs, notes, or images anywhere</div>
+<div id="drop-frame" aria-hidden="true"></div>
 <audio id="voice-player" playsinline preload="auto"></audio>
 
 <script src="/static/vendor/xterm.js"></script>
@@ -1689,13 +1723,43 @@ async function uploadFiles(files) {
 $("upload-btn").onclick = () => { $("upload-input").click(); unlockAudio(); };
 $("upload-input").onchange = ev => { const f = Array.from(ev.target.files || []); ev.target.value = ""; uploadFiles(f); };
 
-let dragDepth = 0;
-window.addEventListener("dragenter", e => { e.preventDefault(); dragDepth++; $("drop-veil").classList.add("show"); });
-window.addEventListener("dragover", e => { e.preventDefault(); });
-window.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("drop-veil").classList.remove("show"); } });
+let dragDepth = 0, dragClearTimer = null;
+const isFileDrag = e => Array.from(e.dataTransfer?.types || []).includes("Files");
+const setDockDrop = on => {
+  const active = Boolean(on);
+  document.body.classList.toggle("drop-active", active);
+  const dock = $("dock");
+  if (dock) dock.classList.toggle("drop-active", active);
+};
+window.addEventListener("dragenter", e => {
+  if (!isFileDrag(e)) return;
+  e.preventDefault();
+  clearTimeout(dragClearTimer);
+  dragDepth++;
+  setDockDrop(true);
+});
+window.addEventListener("dragover", e => {
+  if (!isFileDrag(e)) return;
+  e.preventDefault();
+  clearTimeout(dragClearTimer);
+  if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+  setDockDrop(true);
+});
+window.addEventListener("dragleave", e => {
+  if (!isFileDrag(e)) return;
+  if (--dragDepth <= 0) {
+    dragDepth = 0;
+    dragClearTimer = setTimeout(() => setDockDrop(false), 60);
+  }
+});
 window.addEventListener("drop", e => {
-  e.preventDefault(); dragDepth = 0; $("drop-veil").classList.remove("show");
-  const f = Array.from(e.dataTransfer?.files || []); if (f.length) uploadFiles(f);
+  dragDepth = 0;
+  clearTimeout(dragClearTimer);
+  setDockDrop(false);
+  if (!isFileDrag(e)) return;
+  e.preventDefault();
+  const f = Array.from(e.dataTransfer?.files || []);
+  if (f.length) uploadFiles(f);
 });
 
 // --- Segmented 105B | Private Switch ---

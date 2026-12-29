@@ -1067,7 +1067,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         path = req.url.path
         if req.method != "GET" and not _same_origin(req):
             return JSONResponse({"message": "Not allowed"}, status_code=403)
-        if path in ("/api/bill", "/api/turn", "/api/vision", "/api/vault/chat", "/api/tasks/ai"):
+        if path in ("/api/bill", "/api/turn", "/api/vision", "/api/vault/chat", "/api/vault/chat/stream", "/api/tasks/ai"):
             err = _check_daily_cap(1.0 if path == "/api/bill" else 0.5, req=req)
             if err:
                 return JSONResponse({"message": err}, status_code=429)
@@ -1306,6 +1306,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/api/tasks/ai", api_proxy, methods=["POST"]),
         Route("/api/export", api_proxy, methods=["POST"]),
         Route("/api/vault/chat", api_proxy, methods=["POST"]),
+        Route("/api/vault/chat/stream", api_stream_proxy, methods=["POST"]),
         Route("/api/memories", api_proxy, methods=["GET", "POST"]),
         Route("/api/memories/{mid:str}/delete", api_proxy, methods=["POST"]),
         Route("/api/books", api_proxy, methods=["GET", "POST"]),

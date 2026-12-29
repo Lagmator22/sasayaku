@@ -616,6 +616,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 return self._export_doc(size)
             if self.path == "/api/vault/chat":
                 return self._vault_chat(size)
+            if self.path == "/api/vault/chat/stream":
+                return self._vault_chat_stream(size)
             if self.path == "/api/memories":
                 body = json.loads(self.rfile.read(size) or b"{}")
                 try:
@@ -1061,19 +1063,14 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 "snapshot": voice.store.snapshot(),
             })
 
-        def _vault_chat(self, size: int) -> None:
-            """Claude-Projects-style Knowledge Vault text/document/image chat with
-            Hybrid BM25+RRF book retrieval, Gemma 4 Vision for images, custom Vault
-            instructions, persistent memory, and Fast / Balanced / Deep Thinking modes."""
-            import httpx as _httpx
-            from sarvam_voice.ledger import llm_cost
-            try:
-                body = json.loads(self.rfile.read(size) or b"{}")
-            except Exception:
-                return self._json(400, {"message": "Invalid JSON body."})
+        def _prepare_vault_turn(self, body: dict) -> dict:
+            """Smart enterprise Vault query router:
+            - Only attaches document context when documents actually match OR user asks about files/docs
+            - Prevents personal/memory/chitchat queries ('whats my name') from dumping unrelated PDF pages
+            - Produces clean, strictly grounded, ascending-sorted citations and zero leaked prompt markers."""
             question = (body.get("message") or body.get("question") or "").strip()[:8000]
             if not question:
-                return self._json(400, {"message": "Ask a question about your documents or images."})
+                return {"error": (400, "Ask a question about your documents or images.")}
 
             thinking = str(body.get("thinking_mode") or "balanced").strip().lower()
             if thinking not in ("fast", "balanced", "deep"):
@@ -1084,10 +1081,6 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             include_images = bool(body.get("include_images", True))
             reply_lang = str(body.get("language") or "auto").strip()
 
-            # 1. Enterprise Query-Intent Routing:
-            #    - Auto-scope to any indexed document explicitly mentioned in the question
-            #    - Broad/summary/overview queries -> ordered full-document overview (p.1..p.N, zero duplicate bloat!)
-            #    - Specific queries -> Hybrid BM25 + Hashed Char-NGram RRF + Parent-Child passage extraction
             books_list = book_lib.list_books()
             if not selected_book and books_list:
                 q_low = question.lower()
@@ -1103,6 +1096,12 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 r"outline|highlights|table of contents|list all topics|search docs|all pages)\b",
                 question, re.I,
             ))
+            asks_docs_explicit = bool(selected_book or is_summary_intent or re.search(
+                r"\b(doc|docs|document|documents|pdf|pdfs|file|files|book|books|page|pages|"
+                r"chapter|section|module|notes|report|slide|slides|vault|uploaded|upload|"
+                r"quote|cite|passage|curriculum|syllabus|assessment)\b",
+                question, re.I,
+            ))
 
             top_k = 4 if thinking == "fast" else (6 if thinking == "balanced" else 9)
             expand_adj = thinking == "deep"
@@ -1114,15 +1113,15 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             else:
                 hits = book_lib.search(question, book=selected_book, top_k=top_k, expand_neighbors=expand_adj)
 
-            # Fallback if FTS found <2 hits OR scanned image-only PDF:
-            if (len(hits) < 2) and books_list:
+            # ONLY fall back to document overview when the user actually asked about documents/files
+            # or explicitly scoped a book — NEVER dump unrelated PDF pages on personal/memory chat!
+            if (len(hits) < 2) and books_list and asks_docs_explicit:
                 overview_fb = book_lib.get_ordered_overview(book=selected_book, max_pages=6, max_chars=9000)
                 seen_bp = {(h["book"], h["page"]) for h in hits}
                 for item in overview_fb:
                     if (item["book"], item["page"]) not in seen_bp:
                         hits.append(item)
                         seen_bp.add((item["book"], item["page"]))
-                # Scanned / image-only PDFs with zero selectable text -> render Page 1 for Gemma 4 Vision!
                 targets = [b for b in books_list if (not selected_book or selected_book.lower() in b["title"].lower())][:3]
                 for tb in targets:
                     if not any(h["book"] == tb["title"] for h in hits) and tb["path"].lower().endswith(".pdf"):
@@ -1132,118 +1131,52 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         except Exception:
                             pass
 
-            def _sorted_citations(raw_hits: list[dict], answer_text: str = "") -> list[dict]:
-                unique: dict[tuple[str, int], dict] = {}
-                for h in raw_hits:
-                    key = (str(h["book"]), int(h["page"]))
-                    unique[key] = {"book": key[0], "page": key[1]}
-                ordered = sorted(unique.values(), key=lambda c: (c["book"].lower(), c["page"]))
-                if answer_text and len(ordered) > 6:
-                    cited_pages = {int(m) for m in re.findall(r"(?:\bp\.?\s*|page\s+)(\d+)", answer_text, re.I)}
-                    filtered = [c for c in ordered if c["page"] in cited_pages]
-                    if filtered:
-                        return filtered[:10]
-                return ordered[:10]
-
-            citations = _sorted_citations(hits)
-
-            # 2. True Multimodal Vision Fusion: inspect uploaded images OR scanned PDF pages with Gemma 4 Vision!
             recent_imgs = book_lib.recent_uploads(kind="image", limit=4) if include_images else []
             asks_image = bool(re.search(
-                r"\b(image|images|photo|photos|picture|diagram|bill|receipt|invoice|chart|graph|x-?ray|ecg|scan|screenshot|figure|compare|shown|look at|what is this|describe)\b",
+                r"\b(image|images|photo|photos|picture|diagram|bill|receipt|invoice|chart|graph|x-?ray|ecg|scan|screenshot|figure|compare|shown|look at|describe this)\b",
                 question, re.I,
-            )) or (bool(recent_imgs) and not books_list) or bool(scanned_imgs)
-            # If user explicitly named an indexed PDF/doc (e.g. "Summarize Assessment_Module_ELC"), keep text RAG unless scanned!
+            )) or bool(scanned_imgs)
             if selected_book and not scanned_imgs and not re.search(r"\b(image|photo|picture|diagram|figure|bill|receipt|screenshot)\b", question, re.I):
                 asks_image = False
 
-            if asks_image and (recent_imgs or scanned_imgs) and vision is not None and not state.offline:
-                img_batch: list[tuple[bytes, str, str]] = list(scanned_imgs[:3])
-                for u in recent_imgs[:max(0, 4 - len(img_batch))]:
-                    p = Path(u["path"])
-                    if p.is_file():
-                        img_batch.append((p.read_bytes(), u.get("mime") or "image/jpeg", u.get("filename") or p.name))
-                if img_batch:
-                    try:
-                        ctx_note = ""
-                        if hits:
-                            ctx_note = "\n\nRelevant indexed document excerpts:\n" + "\n\n".join(
-                                f"[{h['book']} — Page {h['page']}]\n{h['snippet']}" for h in hits[:5]
-                            )
-                        v_prompt = question + ctx_note
-                        if vault_instructions:
-                            v_prompt = f"Project Instructions:\n{vault_instructions}\n\nQuestion:\n{v_prompt}"
-                        ans = vision.explain_many(img_batch, question=v_prompt)
-                        return self._json(200, {
-                            "ok": True,
-                            "answer": ans,
-                            "citations": _sorted_citations(hits, ans),
-                            "images_used": [n for _, _, n in img_batch],
-                            "thinking_mode": thinking,
-                            "model": "gemma4",
-                        })
-                    except Exception:
-                        pass
-
-            # 3. Build rich Claude-Projects-style grounded prompt for Sarvam 105B
-            api_key = os.environ.get("SARVAM_API_KEY", "").strip()
-            if not api_key or state.offline:
-                if hits:
-                    summary = "\n\n".join(f"[{h['book']} — Page {h['page']}]\n{h['snippet']}" for h in hits[:5])
-                    return self._json(200, {
-                        "ok": True,
-                        "answer": f"Offline Vault search results:\n\n{summary}",
-                        "citations": citations,
-                        "thinking_mode": thinking,
-                        "model": "offline-fts5",
-                    })
-                return self._json(503, {"message": "Vault AI chat requires online mode or indexed documents."})
-
-            try:
-                voice.ledger.check(0.5)
-            except BudgetExceeded as exc:
-                return self._json(400, {"message": str(exc)})
-
             sys_parts = [
-                "You are Sasayaku Knowledge Vault — an enterprise research & document analyst.",
-                "Answer clearly, accurately, and thoroughly from the user's indexed Vault documents below.",
-                "ALWAYS cite exact sources inline as [Book Title, p. N] whenever drawing from a document.",
-                "Use clean, readable Markdown structure (concise ### headings, bold key terms, and crisp bullet points).",
-                "NEVER refuse or give a vague one-liner when document pages are provided — synthesize the real facts, concepts, dates, figures, and takeaways directly.",
+                "You are Sasayaku Knowledge Vault — an enterprise research, document, and personal assistant.",
+                "Answer clearly, accurately, and naturally using clean Markdown (concise headings, bold key terms, bullet lists, tables, or fenced code blocks whenever helpful).",
+                "CITATION RULE: ONLY include inline citations like [Document Title, p. N] when actually drawing facts from the retrieved document passages below.",
+                "NEVER cite, bracket, or echo internal system headers such as [USER PERSISTENT MEMORY], [Memory], or profile — when answering from user memory or general knowledge, speak naturally without artificial brackets.",
+                "NEVER refuse or give a vague one-liner when document pages are provided — synthesize real facts, concepts, figures, and takeaways directly.",
             ]
             if thinking == "fast":
                 sys_parts.append("MODE: FAST. Be concise, crisp, and immediately actionable.")
             elif thinking == "deep":
                 sys_parts.append(
-                    "MODE: DEEP THINKING. Synthesize across all provided pages, surface patterns, details, "
-                    "and key takeaways with precision citations. Keep internal reasoning tight (<1200 tokens) "
-                    "and devote full output budget to a polished, complete final answer."
+                    "MODE: DEEP THINKING. Synthesize across all relevant evidence, surface nuances and key takeaways "
+                    "with crisp Markdown formatting. Keep internal reasoning tight (<1200 tokens) and devote full output "
+                    "budget to a polished, complete answer."
                 )
             else:
                 sys_parts.append(
-                    "MODE: BALANCED. Deliver a clear, well-structured, well-cited answer. "
+                    "MODE: BALANCED. Deliver a clear, well-structured answer. "
                     "Keep internal reasoning brief (<700 tokens) so the full answer is never truncated."
                 )
 
             if vault_instructions:
-                sys_parts.append(f"VAULT PROJECT INSTRUCTIONS:\n{vault_instructions}")
+                sys_parts.append(f"Project preferences:\n{vault_instructions}")
             mem = voice.store.memory_prompt_block()
             if mem:
-                sys_parts.append(f"USER PERSISTENT MEMORY:\n{mem[:2000]}")
-            if books_list:
-                sys_parts.append("INDEXED VAULT FILES: " + ", ".join(f"{b['title']} ({b['pages_total']}p)" for b in books_list[:20]))
-            if recent_imgs:
-                sys_parts.append("UPLOADED IMAGES IN VAULT: " + ", ".join(u["filename"] for u in recent_imgs[:8]))
+                sys_parts.append(f"Remembered user context (use naturally without citing this header):\n{mem[:2000]}")
+            if books_list and asks_docs_explicit:
+                sys_parts.append("Available Vault documents: " + ", ".join(f"{b['title']} ({b['pages_total']}p)" for b in books_list[:20]))
+            if recent_imgs and (asks_docs_explicit or asks_image):
+                sys_parts.append("Available Vault images: " + ", ".join(u["filename"] for u in recent_imgs[:8]))
             if hits:
-                # Present pages in clean ascending order for summaries, or relevance order for targeted QA
                 ordered_ctx = sorted(hits, key=lambda h: (h["book"].lower(), int(h["page"]))) if is_summary_intent else hits
                 excerpts = "\n\n".join(f"--- [{h['book']} — Page {h['page']}] ---\n{h['snippet']}" for h in ordered_ctx)
-                ctx_label = "FULL DOCUMENT ORDERED PAGES" if is_summary_intent else "RETRIEVED VAULT PASSAGES (Hybrid BM25 + RRF)"
+                ctx_label = "FULL DOCUMENT ORDERED PAGES" if is_summary_intent else "RETRIEVED DOCUMENT PASSAGES"
                 sys_parts.append(f"{ctx_label}:\n{excerpts}")
             if reply_lang and reply_lang != "auto":
                 sys_parts.append(f"MANDATORY: Reply in {reply_lang} using its native script.")
 
-            # Strictly sanitize history to enforce alternating [system, user, assistant, ..., user]
             clean_turns: list[dict] = []
             for turn in history[-14:]:
                 role = turn.get("role")
@@ -1263,37 +1196,146 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 clean_turns.append({"role": "user", "content": question})
             msgs: list[dict] = [{"role": "system", "content": "\n\n".join(sys_parts)}, *clean_turns]
 
-            # Empirically benchmarked Sarvam 105B budgets (prevents reasoning_content from starving final content!):
-            # - fast:     sarvam-105b-conversations (~2.3s, 0 reasoning waste, guaranteed direct answer)
-            # - balanced: sarvam-105b (reasoning_effort="medium", max_tokens=10240)
-            # - deep:     sarvam-105b (reasoning_effort="high",   max_tokens=16384)
             if thinking == "fast":
                 model_used = "sarvam-105b-conversations"
-                req_body: dict = {
-                    "model": model_used,
-                    "messages": msgs,
-                    "max_tokens": 3500,
-                    "temperature": 0.45,
-                }
+                req_body: dict = {"model": model_used, "messages": msgs, "max_tokens": 3500, "temperature": 0.45}
             elif thinking == "deep":
                 model_used = "sarvam-105b"
-                req_body = {
-                    "model": model_used,
-                    "messages": msgs,
-                    "max_tokens": 16384,
-                    "temperature": 0.85,
-                    "reasoning_effort": "high",
-                }
+                req_body = {"model": model_used, "messages": msgs, "max_tokens": 16384, "temperature": 0.85, "reasoning_effort": "high"}
             else:
                 model_used = "sarvam-105b"
-                req_body = {
-                    "model": model_used,
-                    "messages": msgs,
-                    "max_tokens": 10240,
-                    "temperature": 0.65,
-                    "reasoning_effort": "medium",
-                }
+                req_body = {"model": model_used, "messages": msgs, "max_tokens": 10240, "temperature": 0.65, "reasoning_effort": "medium"}
 
+            return {
+                "question": question,
+                "thinking": thinking,
+                "vault_instructions": vault_instructions,
+                "selected_book": selected_book,
+                "is_summary_intent": is_summary_intent,
+                "asks_docs_explicit": asks_docs_explicit,
+                "hits": hits,
+                "scanned_imgs": scanned_imgs,
+                "recent_imgs": recent_imgs,
+                "asks_image": asks_image,
+                "msgs": msgs,
+                "model_used": model_used,
+                "req_body": req_body,
+            }
+
+        @staticmethod
+        def _clean_vault_answer(text: str) -> str:
+            """Strip any accidentally leaked internal prompt headers like [USER PERSISTENT MEMORY, profile]."""
+            s = (text or "").strip()
+            s = re.sub(r"\s*\[(?:USER\s+PERSISTENT\s+MEMORY|PERSISTENT\s+MEMORY|REMEMBERED\s+USER\s+CONTEXT|MEMORY)[^\]]*\]", "", s, flags=re.I)
+            s = re.sub(r"[ \t]+\.", ".", s)
+            return s.strip()
+
+        @staticmethod
+        def _grounded_citations(raw_hits: list[dict], answer_text: str,
+                                selected_book: str = "", is_summary_intent: bool = False) -> list[dict]:
+            """Return strictly grounded, ascending-sorted page citations — NEVER attaches
+            unrelated PDF chips when the answer came from memory or general chat."""
+            if not raw_hits:
+                return []
+            unique: dict[tuple[str, int], dict] = {}
+            for h in raw_hits:
+                key = (str(h["book"]), int(h["page"]))
+                unique[key] = {"book": key[0], "page": key[1]}
+            ordered = sorted(unique.values(), key=lambda c: (c["book"].lower(), c["page"]))
+            if not answer_text:
+                return ordered[:10]
+
+            # Extract explicitly cited single pages and page ranges (e.g. p. 1-3, pp. 2–5, Page 4)
+            cited_pages: set[int] = set()
+            for m in re.finditer(r"(?:\bpp?\.?\s*|pages?\s+)(\d+)(?:\s*[-–—]\s*(\d+))?", answer_text, re.I):
+                a = int(m.group(1))
+                b = int(m.group(2)) if m.group(2) else a
+                if b >= a and (b - a) <= 20:
+                    cited_pages.update(range(a, b + 1))
+                else:
+                    cited_pages.add(a)
+            if cited_pages:
+                matched = [c for c in ordered if c["page"] in cited_pages]
+                if matched:
+                    return matched[:10]
+
+            # If answer didn't cite page numbers, only keep chips if a matched document was actually discussed!
+            ans_low = answer_text.lower()
+            book_mentioned = any(
+                (c["book"].lower() in ans_low) or (c["book"].lower().replace("_", " ") in ans_low)
+                for c in ordered
+            )
+            if book_mentioned or selected_book or is_summary_intent:
+                return ordered[:6]
+            return []
+
+        def _vault_chat(self, size: int) -> None:
+            """Non-streaming Knowledge Vault chat endpoint (used by tests & direct JSON callers)."""
+            import httpx as _httpx
+            from sarvam_voice.ledger import llm_cost
+            try:
+                body = json.loads(self.rfile.read(size) or b"{}")
+            except Exception:
+                return self._json(400, {"message": "Invalid JSON body."})
+
+            ctx = self._prepare_vault_turn(body)
+            if "error" in ctx:
+                return self._json(ctx["error"][0], {"message": ctx["error"][1]})
+
+            hits = ctx["hits"]
+            scanned_imgs = ctx["scanned_imgs"]
+            recent_imgs = ctx["recent_imgs"]
+            thinking = ctx["thinking"]
+
+            if ctx["asks_image"] and (recent_imgs or scanned_imgs) and vision is not None and not state.offline:
+                img_batch: list[tuple[bytes, str, str]] = list(scanned_imgs[:3])
+                for u in recent_imgs[:max(0, 4 - len(img_batch))]:
+                    p = Path(u["path"])
+                    if p.is_file():
+                        img_batch.append((p.read_bytes(), u.get("mime") or "image/jpeg", u.get("filename") or p.name))
+                if img_batch:
+                    try:
+                        ctx_note = ""
+                        if hits:
+                            ctx_note = "\n\nRelevant indexed document excerpts:\n" + "\n\n".join(
+                                f"[{h['book']} — Page {h['page']}]\n{h['snippet']}" for h in hits[:5]
+                            )
+                        v_prompt = ctx["question"] + ctx_note
+                        if ctx["vault_instructions"]:
+                            v_prompt = f"Project Instructions:\n{ctx['vault_instructions']}\n\nQuestion:\n{v_prompt}"
+                        ans = self._clean_vault_answer(vision.explain_many(img_batch, question=v_prompt))
+                        return self._json(200, {
+                            "ok": True,
+                            "answer": ans,
+                            "citations": self._grounded_citations(hits, ans, ctx["selected_book"], ctx["is_summary_intent"]),
+                            "images_used": [n for _, _, n in img_batch],
+                            "thinking_mode": thinking,
+                            "model": "gemma4",
+                        })
+                    except Exception:
+                        pass
+
+            api_key = os.environ.get("SARVAM_API_KEY", "").strip()
+            if not api_key or state.offline:
+                if hits:
+                    summary = "\n\n".join(f"[{h['book']} — Page {h['page']}]\n{h['snippet']}" for h in hits[:5])
+                    return self._json(200, {
+                        "ok": True,
+                        "answer": f"Offline Vault search results:\n\n{summary}",
+                        "citations": self._grounded_citations(hits, summary, ctx["selected_book"], True),
+                        "thinking_mode": thinking,
+                        "model": "offline-fts5",
+                    })
+                return self._json(503, {"message": "Vault AI chat requires online mode or indexed documents."})
+
+            try:
+                voice.ledger.check(0.5)
+            except BudgetExceeded as exc:
+                return self._json(400, {"message": str(exc)})
+
+            model_used = ctx["model_used"]
+            req_body = ctx["req_body"]
+            msgs = ctx["msgs"]
             try:
                 r = _httpx.post(
                     "https://api.sarvam.ai/v2/chat/completions",
@@ -1311,20 +1353,12 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         f"{usage.get('prompt_tokens', 0)} in / {usage.get('completion_tokens', 0)} out (vault-{thinking})",
                         llm_cost(model_used, int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)),
                     )
-                choice0 = (data.get("choices") or [{}])[0]
-                msg_out = choice0.get("message") or {}
-                ans = (msg_out.get("content") or "").strip()
+                msg_out = ((data.get("choices") or [{}])[0]).get("message") or {}
+                ans = self._clean_vault_answer(msg_out.get("content") or "")
                 reasoning_summary = (msg_out.get("reasoning_content") or "").strip()[:1600]
 
-                # Bulletproof Non-Empty Fallback: if reasoning hit token ceiling before emitting content,
-                # immediately synthesize the grounded answer with sarvam-105b-conversations (~2s, 0 reasoning burn)!
                 if not ans:
-                    fb_body = {
-                        "model": "sarvam-105b-conversations",
-                        "messages": msgs,
-                        "max_tokens": 4096,
-                        "temperature": 0.45,
-                    }
+                    fb_body = {"model": "sarvam-105b-conversations", "messages": msgs, "max_tokens": 4096, "temperature": 0.45}
                     r2 = _httpx.post(
                         "https://api.sarvam.ai/v2/chat/completions",
                         headers={"Authorization": f"Bearer {api_key}"},
@@ -1340,7 +1374,7 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                                 f"{u2.get('prompt_tokens', 0)} in / {u2.get('completion_tokens', 0)} out (vault-fallback)",
                                 llm_cost("sarvam-105b-conversations", int(u2.get("prompt_tokens") or 0), int(u2.get("completion_tokens") or 0)),
                             )
-                        ans = (((d2.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
+                        ans = self._clean_vault_answer((((d2.get("choices") or [{}])[0].get("message") or {}).get("content") or ""))
                         model_used = "sarvam-105b-conversations"
 
                 if not ans and hits:
@@ -1352,12 +1386,208 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     "ok": True,
                     "answer": ans or "No indexed documents matched yet — upload a PDF, DOCX, or image to get started.",
                     "reasoning": reasoning_summary,
-                    "citations": _sorted_citations(hits, ans),
+                    "citations": self._grounded_citations(hits, ans, ctx["selected_book"], ctx["is_summary_intent"]),
                     "thinking_mode": thinking,
                     "model": model_used,
                 })
             except Exception as exc:
                 return self._json(400, {"message": f"Vault chat failed: {exc}"})
+
+        def _vault_chat_stream(self, size: int) -> None:
+            """Real-time NDJSON streaming Knowledge Vault chat (token-by-token reasoning & Markdown)."""
+            import httpx as _httpx
+            import time as _time
+            from sarvam_voice.ledger import llm_cost
+            try:
+                body = json.loads(self.rfile.read(size) or b"{}")
+            except Exception:
+                return self._json(400, {"message": "Invalid JSON body."})
+
+            ctx = self._prepare_vault_turn(body)
+            if "error" in ctx:
+                return self._json(ctx["error"][0], {"message": ctx["error"][1]})
+
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+
+            hits = ctx["hits"]
+            scanned_imgs = ctx["scanned_imgs"]
+            recent_imgs = ctx["recent_imgs"]
+            thinking = ctx["thinking"]
+
+            try:
+                # 1. Multimodal Vision path (Gemma 4)
+                if ctx["asks_image"] and (recent_imgs or scanned_imgs) and vision is not None and not state.offline:
+                    img_batch: list[tuple[bytes, str, str]] = list(scanned_imgs[:3])
+                    for u in recent_imgs[:max(0, 4 - len(img_batch))]:
+                        p = Path(u["path"])
+                        if p.is_file():
+                            img_batch.append((p.read_bytes(), u.get("mime") or "image/jpeg", u.get("filename") or p.name))
+                    if img_batch:
+                        try:
+                            self._line({"type": "status", "text": "Inspecting image with Gemma 4 Vision…"})
+                            ctx_note = ""
+                            if hits:
+                                ctx_note = "\n\nRelevant indexed document excerpts:\n" + "\n\n".join(
+                                    f"[{h['book']} — Page {h['page']}]\n{h['snippet']}" for h in hits[:5]
+                                )
+                            v_prompt = ctx["question"] + ctx_note
+                            if ctx["vault_instructions"]:
+                                v_prompt = f"Project Instructions:\n{ctx['vault_instructions']}\n\nQuestion:\n{v_prompt}"
+                            ans = self._clean_vault_answer(vision.explain_many(img_batch, question=v_prompt))
+                            self._line({"type": "delta", "text": ans})
+                            self._line({
+                                "type": "done",
+                                "answer": ans,
+                                "reasoning": "",
+                                "citations": self._grounded_citations(hits, ans, ctx["selected_book"], ctx["is_summary_intent"]),
+                                "images_used": [n for _, _, n in img_batch],
+                                "thinking_mode": thinking,
+                                "model": "gemma4",
+                            })
+                            return
+                        except Exception:
+                            pass
+
+                api_key = os.environ.get("SARVAM_API_KEY", "").strip()
+                if not api_key or state.offline:
+                    if hits:
+                        summary = "\n\n".join(f"### {h['book']} (p.{h['page']})\n{h['snippet']}" for h in hits[:5])
+                        self._line({"type": "delta", "text": summary})
+                        self._line({
+                            "type": "done",
+                            "answer": summary,
+                            "reasoning": "",
+                            "citations": self._grounded_citations(hits, summary, ctx["selected_book"], True),
+                            "thinking_mode": thinking,
+                            "model": "offline-fts5",
+                        })
+                        return
+                    self._line({"type": "error", "message": "Vault AI chat requires online mode or indexed documents."})
+                    return
+
+                try:
+                    voice.ledger.check(0.5)
+                except BudgetExceeded as exc:
+                    self._line({"type": "error", "message": str(exc)})
+                    return
+
+                model_used = ctx["model_used"]
+                req_body = ctx["req_body"]
+                msgs = ctx["msgs"]
+
+                def _stream_sarvam(payload: dict) -> tuple[str, str, dict]:
+                    acc_c: list[str] = []
+                    acc_r: list[str] = []
+                    buf_c: list[str] = []
+                    buf_r: list[str] = []
+                    last_flush = _time.monotonic()
+                    usage_out: dict = {}
+
+                    def _flush(force: bool = False):
+                        nonlocal last_flush
+                        now_m = _time.monotonic()
+                        if not force and (now_m - last_flush) < 0.045 and sum(len(x) for x in buf_c) < 24 and sum(len(x) for x in buf_r) < 48:
+                            return
+                        if buf_r:
+                            self._line({"type": "reasoning", "text": "".join(buf_r)})
+                            buf_r.clear()
+                        if buf_c:
+                            self._line({"type": "delta", "text": "".join(buf_c)})
+                            buf_c.clear()
+                        last_flush = now_m
+
+                    with _httpx.stream(
+                        "POST",
+                        "https://api.sarvam.ai/v2/chat/completions",
+                        headers={"Authorization": f"Bearer {api_key}"},
+                        json={**payload, "stream": True},
+                        timeout=95.0,
+                    ) as resp:
+                        if resp.status_code != 200:
+                            err_txt = resp.read().decode("utf-8", errors="ignore")[:220]
+                            raise RuntimeError(f"Vault AI returned {resp.status_code}: {err_txt}")
+                        for raw_line in resp.iter_lines():
+                            ln = (raw_line or "").strip()
+                            if not ln or not ln.startswith("data:"):
+                                continue
+                            data_str = ln[5:].strip()
+                            if data_str == "[DONE]":
+                                break
+                            try:
+                                chunk = json.loads(data_str)
+                            except Exception:
+                                continue
+                            if chunk.get("usage"):
+                                usage_out = chunk["usage"]
+                            choices = chunk.get("choices") or []
+                            if not choices:
+                                continue
+                            delta = choices[0].get("delta") or {}
+                            rc = delta.get("reasoning_content")
+                            if rc:
+                                acc_r.append(rc)
+                                if sum(len(x) for x in acc_r) <= 2200:
+                                    buf_r.append(rc)
+                            cc = delta.get("content")
+                            if cc:
+                                acc_c.append(cc)
+                                buf_c.append(cc)
+                            _flush(False)
+                    _flush(True)
+                    return "".join(acc_c), "".join(acc_r), usage_out
+
+                self._line({"type": "status", "text": "Deep Thinking…" if thinking == "deep" else ("Thinking…" if thinking == "balanced" else "Writing…")})
+                raw_ans, raw_reason, usage = _stream_sarvam(req_body)
+
+                in_est = sum(len(str(m.get("content") or "")) for m in msgs) // 4
+                out_est = max(1, (len(raw_ans) + len(raw_reason)) // 4)
+                p_tok = int(usage.get("prompt_tokens") or in_est)
+                c_tok = int(usage.get("completion_tokens") or out_est)
+                voice.ledger.record(
+                    f"LLM ({model_used})",
+                    f"{p_tok} in / {c_tok} out (vault-{thinking}-stream)",
+                    llm_cost(model_used, p_tok, c_tok),
+                )
+
+                ans = self._clean_vault_answer(raw_ans)
+                if not ans:
+                    self._line({"type": "status", "text": "Synthesizing answer…"})
+                    fb_ans, _, u2 = _stream_sarvam({
+                        "model": "sarvam-105b-conversations",
+                        "messages": msgs,
+                        "max_tokens": 4096,
+                        "temperature": 0.45,
+                    })
+                    model_used = "sarvam-105b-conversations"
+                    p2 = int(u2.get("prompt_tokens") or in_est)
+                    c2 = int(u2.get("completion_tokens") or max(1, len(fb_ans) // 4))
+                    voice.ledger.record(
+                        "LLM (sarvam-105b-conversations)",
+                        f"{p2} in / {c2} out (vault-fallback-stream)",
+                        llm_cost("sarvam-105b-conversations", p2, c2),
+                    )
+                    ans = self._clean_vault_answer(fb_ans)
+
+                if not ans and hits:
+                    ans = "Here are the relevant passages from your Vault documents:\n\n" + "\n\n".join(
+                        f"### {h['book']} (p.{h['page']})\n{h['snippet'][:600]}" for h in hits[:4]
+                    )
+                    self._line({"type": "delta", "text": ans})
+
+                final_ans = ans or "No indexed documents matched yet — upload a PDF, DOCX, or image to get started."
+                self._line({
+                    "type": "done",
+                    "answer": final_ans,
+                    "reasoning": raw_reason.strip()[:1600],
+                    "citations": self._grounded_citations(hits, final_ans, ctx["selected_book"], ctx["is_summary_intent"]),
+                    "thinking_mode": thinking,
+                    "model": model_used,
+                })
+            except Exception as exc:
+                self._line({"type": "error", "message": f"Vault chat failed: {exc}"})
 
         def _translate(self, size: int) -> None:
             """Translate short text using Sarvam Translate API."""

@@ -208,6 +208,24 @@ def test_server_new_endpoints_end_to_end(tmp_path):
         sum_data = r_sum.json()
         pages = [c["page"] for c in sum_data["citations"]]
         assert pages == sorted(pages) and pages[0] == 1
+
+        # 7. Real-time Vault NDJSON stream endpoint works cleanly offline too
+        r_st = httpx.post(
+            f"{base}/api/vault/chat/stream",
+            headers=hdr,
+            json={"message": "McBurney point appendicitis", "thinking_mode": "fast"},
+        )
+        assert r_st.status_code == 200
+        ev_types = [json.loads(ln)["type"] for ln in r_st.text.splitlines() if ln.strip()]
+        assert "delta" in ev_types and "done" in ev_types
+
+        # 8. Personal/memory query ('whats my name') does NOT attach bogus PDF citations!
+        r_mem = httpx.post(
+            f"{base}/api/vault/chat",
+            headers=hdr,
+            json={"message": "whats my name", "thinking_mode": "fast"},
+        )
+        assert r_mem.status_code == 503  # Offline with zero unrelated PDF hits (not dumping Surgery Notes!)
     finally:
         httpd.shutdown()
         httpd.server_close()
