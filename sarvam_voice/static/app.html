@@ -1111,11 +1111,12 @@ body.sky-fs .screen-frame,
   .smooth-caret-active{caret-color:auto !important}
 }
 
-/* Top-Layer Popover Toasts (Always Above Open <dialog> Modals!) */
+/* Top-Layer Popover Toasts (ALWAYS Above Open <dialog> Modals!) */
 .toasts[popover]{
   margin:0;padding:0;border:none;background:transparent;overflow:visible;
-  position:fixed;top:64px;right:18px;left:auto;bottom:auto;z-index:999;
-  display:flex;flex-direction:column;gap:8px;pointer-events:none;max-width:min(90vw,360px);
+  position:fixed;top:66px;right:16px;left:auto;bottom:auto;z-index:2147483640;
+  display:flex;flex-direction:column;align-items:flex-end;gap:10px;
+  pointer-events:none;max-width:min(90vw,360px);
 }
 .toasts[popover]:not(:popover-open){display:none}
 
@@ -1577,8 +1578,32 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 .gauge-bg{fill:none;stroke:var(--border-strong);stroke-width:6}
 .gauge-fg{fill:none;stroke:var(--err);stroke-width:6;stroke-linecap:round;transition:stroke-dashoffset 500ms var(--ease)}
 
-.toasts{position:fixed;top:64px;right:18px;z-index:120;display:flex;flex-direction:column;gap:8px;pointer-events:none;max-width:min(90vw,340px)}
-.toast{pointer-events:auto;padding:10px 16px;border-radius:var(--r-pill);background:var(--popover);border:1px solid var(--border-strong);color:var(--ink);font-size:13px;font-weight:500;box-shadow:var(--shadow);animation:vFade 260ms var(--spring) both}
+.toasts{position:fixed;top:66px;right:16px;z-index:2147483640;display:flex;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none;max-width:min(90vw,360px)}
+.toast{
+  pointer-events:auto;position:relative;
+  padding:12px 16px;border-radius:7px;
+  background:linear-gradient(180deg,#181b22 0%,#090a0d 100%);
+  border:1px solid rgba(255,255,255,0.22);
+  color:#ffffff;font-size:13px;font-weight:500;line-height:1.4;letter-spacing:-0.01em;
+  box-shadow:
+    0 18px 42px rgba(0,0,0,0.56),
+    0 6px 14px rgba(0,0,0,0.36),
+    inset 0 1px 0 rgba(255,255,255,0.20),
+    inset 0 -1px 0 rgba(0,0,0,0.55);
+  will-change:transform,opacity;
+  animation:toastGlideIn 320ms cubic-bezier(0.22,1,0.36,1) both;
+}
+.toast.settled{animation:none}
+.toast.leaving{
+  animation:none;
+  transform:translate3d(calc(100% + 44px),0,0);
+  opacity:0;
+  transition:transform 420ms cubic-bezier(0.4,0,0.2,1),opacity 360ms ease;
+}
+@keyframes toastGlideIn{
+  from{opacity:0;transform:translate3d(calc(100% + 36px),0,0)}
+  to{opacity:1;transform:translate3d(0,0,0)}
+}
 
 /* Mobile Drawer Backdrop & Silky Safari-Safe Responsive Transitions */
 .mob-backdrop{
@@ -2670,24 +2695,31 @@ const state = {
 // Collapse sidebar initially on narrow screens
 if (window.matchMedia('(max-width: 860px)').matches) $('#shell').classList.add('nav-collapsed');
 
+function promoteToastsTopLayer() {
+  const box = $('#toasts');
+  if (!box || typeof box.showPopover !== 'function') return;
+  Array.from(box.children).forEach(ch => ch.classList.add('settled'));
+  try { if (box.matches(':popover-open')) box.hidePopover(); } catch {}
+  try { box.showPopover(); } catch {}
+}
+
 function toast(msg) {
   const box = $('#toasts');
   if (!box) return;
-  try { if (typeof box.showPopover === 'function') { box.hidePopover?.(); box.showPopover(); } } catch {}
+  promoteToastsTopLayer();
   const el = document.createElement('div');
   el.className = 'toast';
   el.textContent = msg;
   box.appendChild(el);
   setTimeout(() => {
-    el.style.opacity = '0';
-    el.style.transition = 'opacity 200ms';
+    el.classList.add('leaving');
     setTimeout(() => {
       el.remove();
       if (!box.children.length) {
-        try { box.hidePopover?.(); } catch {}
+        try { if (box.matches(':popover-open')) box.hidePopover(); } catch {}
       }
-    }, 220);
-  }, 3400);
+    }, 450);
+  }, 5000);
 }
 
 /* Tunnel-Proof Async JSON Fetcher (100% Immune to Serveo 5s Proxy 502 Drops!) */
@@ -3943,6 +3975,7 @@ function openDialogSmooth(dlg) {
   if (!dlg) return;
   dlg.removeAttribute('data-closing');
   if (!dlg.open) dlg.showModal();
+  if ($('#toasts')?.children.length) promoteToastsTopLayer();
 }
 
 function buildChatMsgEl(m, opts = {}) {
