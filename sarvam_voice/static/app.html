@@ -670,29 +670,41 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 }
 .field:focus{border-color:var(--border-hover);outline:none}
 
-/* Tactile Hold-and-Drag Spring Segmented Controls (Mouse Cursor + Mobile Touch) */
+/* Tactile Hold-and-Drag Spring Segmented Controls with Per-Pixel Clip-Path Wipe (Zero Color Glitch, Strictly Clamped!) */
 .seg{
   position:relative;display:inline-flex;padding:3px;border-radius:var(--r-pill);
   background:var(--surface-2);border:1px solid var(--border);gap:2px;flex-shrink:0;
-  -webkit-user-select:none;user-select:none;touch-action:none;
+  overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:none;
   box-shadow:inset 0 1px 2px rgba(0,0,0,0.12);
 }
 .seg .seg-thumb{
   position:absolute;top:3px;bottom:3px;left:0;border-radius:var(--r-pill);
-  background:var(--pill-pri-bg);z-index:0;pointer-events:none;
-  box-shadow:0 2px 8px rgba(0,0,0,0.18),0 1px 2px rgba(0,0,0,0.10);
+  background:transparent;z-index:0;pointer-events:none;
+  box-shadow:0 2px 10px rgba(0,0,0,0.22);
   will-change:transform,width;
   transition:
-    transform 360ms cubic-bezier(0.22,1.24,0.36,1),
-    width 320ms cubic-bezier(0.22,1.24,0.36,1),
-    box-shadow 220ms var(--ease);
+    transform 340ms cubic-bezier(0.22,1.22,0.36,1),
+    width 300ms cubic-bezier(0.22,1.22,0.36,1),
+    box-shadow 200ms var(--ease);
 }
-.seg.is-pressing .seg-thumb{
-  box-shadow:0 4px 14px rgba(0,0,0,0.28),0 0 0 1px var(--border-hover);
-}
+.seg.is-pressing .seg-thumb{box-shadow:0 4px 14px rgba(0,0,0,0.30)}
 .seg.is-dragging .seg-thumb{
-  transition:width 140ms var(--ease),box-shadow 140ms var(--ease);
-  box-shadow:0 6px 20px rgba(0,0,0,0.34),0 0 0 1.5px var(--border-hover);
+  transition:width 120ms var(--ease),box-shadow 140ms var(--ease);
+  box-shadow:0 6px 22px rgba(0,0,0,0.38);
+}
+.seg .seg-mask{
+  position:absolute;inset:0;padding:3px;display:flex;gap:2px;
+  border-radius:var(--r-pill);background:var(--pill-pri-bg);
+  pointer-events:none;z-index:2;
+  will-change:clip-path;
+  transition:clip-path 340ms cubic-bezier(0.22,1.22,0.36,1);
+}
+.seg.is-dragging .seg-mask{transition:none}
+.seg .seg-mask-lbl{
+  display:inline-flex;align-items:center;justify-content:center;
+  height:30px;padding:0 13px;border-radius:var(--r-pill);
+  font-size:12.5px;font-weight:500;color:var(--pill-pri-ink);white-space:nowrap;
+  flex-shrink:0;box-sizing:border-box;
 }
 .seg button{
   position:relative;z-index:1;height:30px;padding:0 13px;border-radius:var(--r-pill);
@@ -707,15 +719,14 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 }
 .seg button.active,.seg button.active:hover:not(:disabled){
   background:var(--pill-pri-bg) !important;color:var(--pill-pri-ink) !important;
-  font-weight:600;transform:none;box-shadow:0 2px 8px rgba(0,0,0,0.14);
+  font-weight:500;transform:none;box-shadow:0 2px 8px rgba(0,0,0,0.14);
   cursor:grab;
 }
 .seg.has-thumb button.active,.seg.has-thumb button.active:hover:not(:disabled){
-  background:transparent !important;box-shadow:none !important;
+  background:transparent !important;color:var(--ink-2) !important;box-shadow:none !important;
 }
 .seg.is-dragging,.seg.is-dragging button{cursor:grabbing !important}
 .seg.is-dragging button{color:var(--ink-2) !important;background:transparent !important}
-.seg.is-dragging button.drag-target{color:var(--pill-pri-ink) !important;font-weight:600}
 
 /* Animated Custom Tactile Hold-and-Drag Toggle Switch (Settings) */
 .sw{
@@ -726,7 +737,7 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .sw input{position:absolute;opacity:0;width:0;height:0}
 .sw-track{
   width:100%;height:100%;border-radius:999px;background:var(--surface-2);
-  border:1px solid var(--border-strong);position:relative;
+  border:1px solid var(--border-strong);position:relative;overflow:hidden;
   transition:background-color 260ms var(--ease),border-color 260ms var(--ease);
 }
 .sw-knob{
@@ -741,10 +752,19 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .sw:active input:checked + .sw-track .sw-knob{transform:translateX(16px)}
 .sw input:focus-visible + .sw-track{outline:2px solid var(--accent);outline-offset:2px}
 
-/* Custom Animated Range Knobs & Floating Live Value Readout */
-.range-wrap{position:relative;width:100%;display:flex;align-items:center}
+/* Custom 60fps Smooth Range Knobs (Zero Edge-Bleed Track + Floating Live Value Readout) */
+.range-wrap{position:relative;width:100%;height:26px;display:flex;align-items:center}
+.range-track{
+  position:absolute;left:0;right:0;height:6px;border-radius:999px;
+  background:var(--surface-2);border:1px solid var(--border);
+  overflow:hidden;pointer-events:none;
+}
+.range-fill{
+  height:100%;width:var(--pct,50%);border-radius:999px 0 0 999px;
+  background:var(--accent);will-change:width;
+}
 .range-bubble{
-  position:absolute;bottom:calc(100% + 10px);left:var(--pct,50%);
+  position:absolute;bottom:calc(100% + 6px);left:var(--pct,50%);
   transform:translate3d(-50%,4px,0) scale(0.86);opacity:0;pointer-events:none;
   padding:4px 9px;border-radius:999px;background:var(--pill-pri-bg);color:var(--pill-pri-ink);
   font-family:var(--mono);font-size:11px;font-weight:600;white-space:nowrap;
@@ -753,23 +773,29 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 }
 .range-wrap.dragging .range-bubble{opacity:1;transform:translate3d(-50%,0,0) scale(1)}
 input[type="range"].knob-range{
-  -webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:999px;
-  background:linear-gradient(to right,var(--accent) var(--pct,50%),var(--surface-2) var(--pct,50%));
-  border:1px solid var(--border);outline:none;cursor:grab;touch-action:none;
-  transition:background 100ms var(--ease);
+  position:relative;z-index:2;
+  -webkit-appearance:none;appearance:none;width:100%;height:26px;margin:0;
+  background:transparent;border:none;outline:none;cursor:grab;touch-action:none;
 }
 input[type="range"].knob-range:active{cursor:grabbing}
-input[type="range"].knob-range::-webkit-slider-thumb{
-  -webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;
-  background:var(--pill-pri-bg);border:2px solid var(--accent);
-  box-shadow:0 2px 8px rgba(0,0,0,0.3);
-  transition:transform 220ms var(--spring),box-shadow 220ms var(--ease);
+input[type="range"].knob-range::-webkit-slider-runnable-track{
+  height:6px;background:transparent;border:none;
 }
-input[type="range"].knob-range:hover::-webkit-slider-thumb{transform:scale(1.18);box-shadow:0 0 0 6px var(--accent-soft)}
-input[type="range"].knob-range:active::-webkit-slider-thumb{transform:scale(1.28);box-shadow:0 0 0 8px var(--accent-soft)}
+input[type="range"].knob-range::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;width:19px;height:19px;margin-top:-6.5px;border-radius:50%;
+  background:var(--pill-pri-bg);border:2px solid var(--accent);
+  box-shadow:0 2px 8px rgba(0,0,0,0.32);
+  transition:transform 200ms var(--spring),box-shadow 200ms var(--ease);
+}
+input[type="range"].knob-range:hover::-webkit-slider-thumb{transform:scale(1.15);box-shadow:0 0 0 6px var(--accent-soft)}
+input[type="range"].knob-range:active::-webkit-slider-thumb{transform:scale(1.24);box-shadow:0 0 0 9px var(--accent-soft)}
+input[type="range"].knob-range::-moz-range-track{
+  height:6px;background:transparent;border:none;
+}
 input[type="range"].knob-range::-moz-range-thumb{
-  width:18px;height:18px;border-radius:50%;background:var(--pill-pri-bg);border:2px solid var(--accent);
-  transition:transform 220ms var(--spring);
+  width:19px;height:19px;border-radius:50%;background:var(--pill-pri-bg);border:2px solid var(--accent);
+  box-shadow:0 2px 8px rgba(0,0,0,0.32);
+  transition:transform 200ms var(--spring),box-shadow 200ms var(--ease);
 }
 
 /* Tactile Task Drag-to-Reorder Handle & Lifted Card State */
@@ -1344,15 +1370,15 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
       </div>
       <div>
         <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span>Pace</span><strong id="paceVal" class="text-morph">1.00x</strong></div>
-        <input type="range" class="knob-range" id="paceRange" min="0.6" max="1.6" step="0.05" value="1.0">
+        <input type="range" class="knob-range" id="paceRange" min="0.6" max="1.6" step="0.01" value="1.0">
       </div>
       <div>
         <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span>Pitch</span><strong id="pitchVal" class="text-morph">0.00</strong></div>
-        <input type="range" class="knob-range" id="pitchRange" min="-0.3" max="0.3" step="0.05" value="0.0">
+        <input type="range" class="knob-range" id="pitchRange" min="-0.3" max="0.3" step="0.01" value="0.0">
       </div>
       <div>
         <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span>Loudness</span><strong id="loudVal" class="text-morph">1.00</strong></div>
-        <input type="range" class="knob-range" id="loudRange" min="0.5" max="1.8" step="0.1" value="1.0">
+        <input type="range" class="knob-range" id="loudRange" min="0.5" max="1.8" step="0.01" value="1.0">
       </div>
       <div><button type="button" class="pill pill-pri" id="savePrefsBtn">Save Voice</button></div>
     </div>
@@ -1373,7 +1399,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
       </div>
       <div>
         <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span>Safety Threshold</span><strong id="polThreshVal" class="text-morph">0.55</strong></div>
-        <input type="range" class="knob-range" id="polThresh" min="0.2" max="0.9" step="0.05" value="0.55">
+        <input type="range" class="knob-range" id="polThresh" min="0.2" max="0.9" step="0.01" value="0.55">
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <input type="text" class="field" id="prismTestInput" placeholder="Test action risk (e.g. Delete all files in Downloads)…">
@@ -1582,6 +1608,52 @@ function hapticTick(ms = 6) {
   try { if (navigator.vibrate) navigator.vibrate(ms); } catch {}
 }
 
+function applySegPill(seg, leftPx, widthPx, instant = false) {
+  const thumb = seg.querySelector('.seg-thumb');
+  const mask = seg.querySelector('.seg-mask');
+  const totalW = seg.clientWidth;
+  if (!thumb || !mask || !totalW) return;
+  const clampedL = Math.max(2, Math.min(totalW - 2, leftPx));
+  const clampedR = Math.max(2, totalW - (clampedL + widthPx));
+  if (instant) {
+    thumb.style.transition = 'none';
+    mask.style.transition = 'none';
+  }
+  thumb.style.width = `${widthPx.toFixed(1)}px`;
+  thumb.style.transform = `translate3d(${clampedL.toFixed(1)}px, 0, 0)`;
+  mask.style.clipPath = `inset(3px ${clampedR.toFixed(1)}px 3px ${clampedL.toFixed(1)}px round 9999px)`;
+  if (instant) {
+    mask.offsetWidth;
+    thumb.style.transition = '';
+    mask.style.transition = '';
+  }
+}
+
+function syncSegMaskLabels(seg) {
+  const btns = Array.from(seg.querySelectorAll('button'));
+  let mask = seg.querySelector('.seg-mask');
+  if (!mask) {
+    mask = document.createElement('div');
+    mask.className = 'seg-mask';
+    mask.setAttribute('aria-hidden', 'true');
+    seg.appendChild(mask);
+  }
+  if (mask.children.length !== btns.length) {
+    mask.innerHTML = '';
+    btns.forEach(() => {
+      const sp = document.createElement('span');
+      sp.className = 'seg-mask-lbl';
+      mask.appendChild(sp);
+    });
+  }
+  btns.forEach((b, i) => {
+    const sp = mask.children[i];
+    if (sp.textContent !== b.textContent) sp.textContent = b.textContent;
+    const bw = b.getBoundingClientRect().width;
+    if (bw > 0) sp.style.width = `${bw.toFixed(2)}px`;
+  });
+}
+
 function syncSegThumb(seg, instant = false) {
   if (!seg) return;
   const active = seg.querySelector('button.active');
@@ -1599,15 +1671,10 @@ function syncSegThumb(seg, instant = false) {
     seg.prepend(thumb);
     if (segRO) segRO.observe(seg);
   }
-  const left = actRect.left - segRect.left;
-  if (instant) thumb.style.transition = 'none';
-  thumb.style.width = `${actRect.width.toFixed(1)}px`;
-  thumb.style.transform = `translate3d(${left.toFixed(1)}px, 0, 0)`;
+  syncSegMaskLabels(seg);
+  const left = actRect.left - segRect.left - seg.clientLeft;
   seg.classList.add('has-thumb');
-  if (instant) {
-    thumb.offsetWidth;
-    thumb.style.transition = '';
-  }
+  applySegPill(seg, left, actRect.width, instant);
   bindSegDrag(seg);
 }
 
@@ -1634,13 +1701,10 @@ function bindSegDrag(seg) {
     if (!segRect.width || !actRect.width) return;
 
     syncSegThumb(seg, true);
-    const thumb = seg.querySelector('.seg-thumb');
-    if (!thumb) return;
-
     dragging = true;
     moved = false;
     startX = e.clientX;
-    thumbStartX = actRect.left - segRect.left;
+    thumbStartX = actRect.left - segRect.left - seg.clientLeft;
     thumbW = actRect.width;
     lastHoverBtn = active;
     seg.classList.add('is-pressing');
@@ -1654,40 +1718,45 @@ function bindSegDrag(seg) {
 
     const btns = Array.from(seg.querySelectorAll('button'));
     const segRect = seg.getBoundingClientRect();
-    const thumb = seg.querySelector('.seg-thumb');
-    if (!thumb || !btns.length) return;
+    if (!btns.length) return;
 
     if (!moved) {
       moved = true;
       seg.classList.add('is-dragging');
-      btns.forEach(b => b.classList.toggle('drag-target', b === lastHoverBtn));
     }
 
     const firstR = btns[0].getBoundingClientRect();
     const lastR = btns[btns.length - 1].getBoundingClientRect();
-    const minX = firstR.left - segRect.left;
+    const minX = firstR.left - segRect.left - seg.clientLeft;
     const rawX = thumbStartX + dx;
 
-    const centerClientX = segRect.left + rawX + thumbW / 2;
+    // Smoothly interpolate width between adjacent buttons based on exact pill center!
+    const centerX = rawX + thumbW / 2;
     let bestBtn = btns[0], bestDist = Infinity;
-    for (const b of btns) {
+    const centers = btns.map(b => {
       const r = b.getBoundingClientRect();
-      const d = Math.abs(centerClientX - (r.left + r.width / 2));
-      if (d < bestDist) { bestDist = d; bestBtn = b; }
+      return { btn: b, cx: (r.left - segRect.left - seg.clientLeft) + r.width / 2, w: r.width };
+    });
+    for (const c of centers) {
+      const d = Math.abs(centerX - c.cx);
+      if (d < bestDist) { bestDist = d; bestBtn = c.btn; }
     }
-    const targetW = bestBtn.getBoundingClientRect().width;
-    const maxX = (lastR.right - segRect.left) - targetW;
+    let interpW = bestBtn.getBoundingClientRect().width;
+    for (let i = 0; i < centers.length - 1; i++) {
+      if (centerX >= centers[i].cx && centerX <= centers[i + 1].cx) {
+        const t = (centerX - centers[i].cx) / Math.max(1, centers[i + 1].cx - centers[i].cx);
+        interpW = centers[i].w + (centers[i + 1].w - centers[i].w) * t;
+        break;
+      }
+    }
 
-    let x = rawX;
-    if (x < minX) x = minX + (x - minX) * 0.26;
-    else if (x > maxX) x = maxX + (x - maxX) * 0.26;
+    const maxX = (lastR.right - segRect.left - seg.clientLeft) - interpW;
+    const x = Math.max(minX, Math.min(maxX, rawX));
 
-    thumb.style.width = `${targetW.toFixed(1)}px`;
-    thumb.style.transform = `translate3d(${x.toFixed(1)}px, 0, 0) scaleY(1.06)`;
+    applySegPill(seg, x, interpW, false);
 
     if (bestBtn !== lastHoverBtn) {
       lastHoverBtn = bestBtn;
-      btns.forEach(b => b.classList.toggle('drag-target', b === bestBtn));
       hapticTick(6);
     }
   });
@@ -1697,8 +1766,6 @@ function bindSegDrag(seg) {
     dragging = false;
     seg.classList.remove('is-pressing', 'is-dragging');
     try { if (e && seg.hasPointerCapture(e.pointerId)) seg.releasePointerCapture(e.pointerId); } catch {}
-    const btns = Array.from(seg.querySelectorAll('button'));
-    btns.forEach(b => b.classList.remove('drag-target'));
 
     if (moved && !cancelled && lastHoverBtn) {
       suppressClickUntil = performance.now() + 260;
@@ -1755,9 +1822,7 @@ function bindDraggableSwitches() {
       const dx = e.clientX - startX;
       if (!moved && Math.abs(dx) < 4) return;
       if (!moved) { moved = true; sw.classList.add('is-dragging'); }
-      let nx = baseX + dx;
-      if (nx < 0) nx *= 0.25;
-      else if (nx > 16) nx = 16 + (nx - 16) * 0.25;
+      const nx = Math.max(0, Math.min(16, baseX + dx));
       curX = nx;
       knob.style.transform = `translateX(${nx.toFixed(1)}px)`;
       const previewOn = nx >= 8;
@@ -1802,6 +1867,12 @@ function ensureRangeBubble(inp) {
   const wrap = document.createElement('div');
   wrap.className = 'range-wrap';
   inp.parentNode.insertBefore(wrap, inp);
+  const track = document.createElement('div');
+  track.className = 'range-track';
+  const fill = document.createElement('div');
+  fill.className = 'range-fill';
+  track.appendChild(fill);
+  wrap.appendChild(track);
   wrap.appendChild(inp);
   const bub = document.createElement('span');
   bub.className = 'range-bubble';
@@ -3727,7 +3798,7 @@ async function loadAudit() {
     `).join('') : '<tr><td colspan="5" class="sub-text">No audit records yet.</td></tr>';
   } catch {}
 }
-$('#polThresh').oninput = (e) => { morphText($('#polThreshVal'), Number(e.target.value).toFixed(2)); syncRange(e.target); };
+$('#polThresh').oninput = (e) => { $('#polThreshVal').textContent = Number(e.target.value).toFixed(2); syncRange(e.target); };
 $('#savePolicyBtn').onclick = async () => {
   await fetch('/api/policy', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({
     role:state.role, prism_threshold:parseFloat($('#polThresh').value), maker_checker_enabled:$('#polMakerChecker').checked,
