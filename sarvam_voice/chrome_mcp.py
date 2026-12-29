@@ -26,7 +26,7 @@ from urllib.parse import quote_plus, urlparse
 from fastmcp import FastMCP
 
 from sarvam_voice.ledger import ROOT
-from sarvam_voice.sandbox import is_public, why_not_url
+from sarvam_voice.sandbox import is_public, way_out, why_not_url
 
 PROFILE_DIR = Path(os.environ.get("CHROME_PROFILE_DIR") or (ROOT / ".chrome_profile"))
 DEFAULT_CDP = os.environ.get("CHROME_CDP_URL", "http://127.0.0.1:9222")
@@ -229,7 +229,7 @@ class ChromeController:
 
         self._pw = sync_playwright().start()
         # 1. Try attaching to user's live Chrome over CDP first
-        if self.cdp_url and not self.headless:
+        if self.cdp_url and not self.headless and not is_public():
             try:
                 self._browser = self._pw.chromium.connect_over_cdp(self.cdp_url, timeout=1500)
                 self._context = (
@@ -263,26 +263,16 @@ class ChromeController:
             "permissions": [],  # Auto-deny geolocation/notifications popups
             "args": chrome_args,
         }
+        if way := way_out():
+            # Chrome goes around a proxy for this machine unless told not to.
+            launch_kw["proxy"] = {"server": way, "bypass": "<-loopback>"}
+            chrome_args.append("--force-webrtc-ip-handling-policy=disable_non_proxied_udp")
         try:
             self._context = self._pw.chromium.launch_persistent_context(
                 channel="chrome", **launch_kw
             )
         except Exception:
             self._context = self._pw.chromium.launch_persistent_context(**launch_kw)
-        if is_public():
-            # Links, scripts and forms on a page can also point at this host.
-            seen: dict[str, bool] = {}
-
-            def guard(route):
-                url = route.request.url
-                host = urlparse(url).netloc
-                if url.startswith(("data:", "blob:", "about:")):
-                    return route.continue_()
-                if host not in seen:
-                    seen[host] = why_not_url(url) is None
-                return route.continue_() if seen[host] else route.abort()
-
-            self._context.route("**/*", guard)
         for page in self._context.pages:
             self._register_page(page)
         return self._context
@@ -892,7 +882,7 @@ def web_fetch(url: str) -> str:
             blocked = why_not_url(target)
             if blocked:
                 return blocked
-            r = httpx.get(target, headers=headers, timeout=15)
+            r = httpx.get(target, headers=headers, timeout=15, proxy=way_out())
             if not r.has_redirect_location:
                 break
             target = str(r.next_request.url)

@@ -390,9 +390,11 @@ class BulbulNarrator:
         self.cancel()
 
 
-# Terminal commands that read or start something on the host itself.
-HOST_COMMANDS = ("serve", "workflow", "trust", "save", "load", "doctor",
-                 "telemetry", "log", "engine")
+# The terminal commands that stay on a shared host: none reads a file of the
+# host, starts a program there or edits the workflow.
+SAFE_COMMANDS = {"agents", "ask", "branch", "btw", "clear", "compact", "copy", "exit",
+                 "find", "help", "mcp", "rename", "resume", "retry", "rewind", "status",
+                 "theme", "thinking", "todo", "tools", "trace", "voice", "yolo"}
 
 
 def keep_visitors_inside() -> None:
@@ -401,6 +403,11 @@ def keep_visitors_inside() -> None:
     instead, and commands that load or start host files are gone."""
     from ovat.agentic import session
     from ovat.tui.agent_commands import OvatCommandRegistry
+    from ovat.tui.server.methods import host
+
+    # `@name` finds files in the visitor's own folder. Dropped files lie in one
+    # folder for the whole machine, so here nothing counts as dropped.
+    host._is_dropped = lambda raw: None
 
     def shell_now(self, command: str) -> None:
         try:
@@ -424,7 +431,7 @@ def keep_visitors_inside() -> None:
 
     def fewer(self):
         return {name: command for name, command in build(self).items()
-                if name not in HOST_COMMANDS}
+                if name in SAFE_COMMANDS}
 
     OvatCommandRegistry._build_commands = fewer
 

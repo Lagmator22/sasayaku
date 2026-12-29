@@ -204,3 +204,27 @@ def test_visitors_cannot_reach_the_host(tmp_path, monkeypatch):
     assert not sandbox.may_read(tmp_path / "mine" / ".." / ".env")
     for url in ("http://127.0.0.1:8793/", "file:///etc/passwd", "http://[::1]/", "http://169.254.169.254/"):
         assert sandbox.why_not_url(url)
+
+
+def test_the_way_out_leads_only_to_the_internet(monkeypatch):
+    monkeypatch.setenv("PUBLIC_SANDBOX", "1")
+    way = sandbox.way_out()
+    assert httpx.get("http://127.0.0.1:80/", proxy=way).status_code == 403
+    with pytest.raises(httpx.ProxyError):
+        httpx.get("https://localhost/", proxy=way)
+    # A name that looked fine and then points here (DNS rebinding).
+    monkeypatch.setattr(sandbox.socket, "getaddrinfo",
+                        lambda *a, **k: [(2, 1, 6, "", ("10.0.0.5", 80))])
+    with pytest.raises(PermissionError):
+        sandbox._connect("innocent.example", 80)
+
+
+def test_one_person_drives_the_desktop():
+    from sarvam_voice.server import Lease
+    desk, a, b = Lease(), object(), object()
+    assert desk.take(a) and desk.take(a) and not desk.take(b)
+    assert desk.held_by_other(b) and not desk.held_by_other(a)
+    desk.drop(b)
+    assert not desk.take(b)
+    desk.drop(a)
+    assert desk.take(b)

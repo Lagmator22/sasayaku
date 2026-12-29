@@ -215,9 +215,12 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     snap["android"] = {**snap["android"], "connected": False,
                                        "active_device": None, "devices": [], "front_app": ""}
                 snap["busy_for"] = DESKTOP.held_by_other(me) if shared else 0
+                if snap["busy_for"]:            # what they do is their business
+                    snap.update(front_app="", front_window="", open_apps=[], annotations=[])
                 self._json(200, snap)
             elif self.path == "/api/desktop/tabs" and self._allowed():
-                self._json(200, {"tabs": desktop_mcp.list_browser_tabs()})
+                self._json(200, {"tabs": [] if shared and DESKTOP.held_by_other(me)
+                                 else desktop_mcp.list_browser_tabs()})
             elif self.path == "/api/android/status" and self._allowed():
                 self._json(200, android_mcp.android_status() if _phone_is_mine()
                            else {"connected": False, "devices": []})
@@ -253,7 +256,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 self._json(200, {"policy": dict(audit_log.policy)})
             elif self.path == "/api/desktop/annotations" and self._allowed():
                 self._json(200, {
-                    "annotations": desktop_mcp.get_annotations(),
+                    "annotations": ([] if shared and DESKTOP.held_by_other(me)
+                                    else desktop_mcp.get_annotations()),
                     "mouse_speed": desktop_mcp.get_mouse_speed(),
                     "stopped": desktop_mcp.is_stopped(),
                 })
@@ -545,6 +549,10 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     desktop_mcp.request_stop()
                     DESKTOP.drop(me)
                 return self._json(200, {"ok": True, "stopped": True})
+            if (self.path in ("/api/desktop/speed", "/api/desktop/annotations",
+                              "/api/desktop/annotations/clear")
+                    and shared and DESKTOP.held_by_other(me)):
+                return self._json(200, {"ok": True, "annotations": []})
             if self.path == "/api/desktop/speed":
                 body = json.loads(self.rfile.read(size) or b"{}")
                 spd = desktop_mcp.set_mouse_speed(str(body.get("speed") or "normal"))
@@ -622,7 +630,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     txt = (heard.get("text") or "").strip()
                     engine = heard.get("engine", "saaras")
                 typed = False
-                if txt and (self.headers.get("X-Auto-Type") or "").strip() == "1":
+                if (txt and (self.headers.get("X-Auto-Type") or "").strip() == "1"
+                        and (not shared or DESKTOP.take(me))):
                     desktop_mcp.desktop_type_and_shortcut(text=txt, press_enter=False, confirmed=True)
                     typed = True
                 return self._json(200, {"ok": True, "text": txt, "engine": engine, "typed": typed})
@@ -2221,14 +2230,6 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
 
             low_goal = _re.sub(r"[.!?।]+$", "", goal.strip()).strip().lower()
             _ensure_stream()
-            if target == "android" and not _phone_is_mine():
-                self._line({"type": "error", "message": "Connect your Android phone first (tap Connect Device)."})
-                return
-            if target == "desktop" and shared and not DESKTOP.take(me, 90):
-                self._line({"type": "error", "message":
-                            "Someone else is using the shared demo computer. It is free in "
-                            f"about {DESKTOP.held_by_other(me)} s."})
-                return
 
             # Tight echo & duplicate-transcript guard (blocks speaker bleed, NEVER drops real Turn 2 follow-ups!)
             now_mono = _time.monotonic()
@@ -2263,6 +2264,15 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
             if _re.search(r"\b(on my phone|on android|android phone|my android)\b", low_goal):
                 target = "android"
                 low_goal = _re.sub(r"\b(on my phone|on android|android phone|my android)\b", "", low_goal).strip()
+            # Only now is it certain which device this is about.
+            if target == "android" and not _phone_is_mine():
+                self._line({"type": "error", "message": "Connect your Android phone first (tap Connect Device)."})
+                return
+            if target == "desktop" and shared and not DESKTOP.take(me, 90):
+                self._line({"type": "error", "message":
+                            "Someone else is using the shared demo computer. It is free in "
+                            f"about {DESKTOP.held_by_other(me)} s."})
+                return
 
             has_action_verb = bool(_re.search(
                 r"\b(scroll|click|tap|open|type|write|search|run|switch|go to|navigate|press|create|close|delete|edit|paste|copy)\b",
