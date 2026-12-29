@@ -5613,9 +5613,10 @@ async function loadDesktopStatus() {
   } catch {}
 }
 
-let screenInFlight = false;
+let screenInFlight = false, screenStale = false;
 function refreshScreen() {
-  if (screenInFlight) return;
+  // Something happened while a picture was on its way: that one is old already.
+  if (screenInFlight) { screenStale = true; return; }
   screenInFlight = true;
   const img = $('#skyScreenImg'), ph = $('#skyPlaceholder');
   const url = state.skyTarget === 'android'
@@ -5633,7 +5634,10 @@ function refreshScreen() {
     const u = URL.createObjectURL(await r.blob());
     if (img.dataset.u) URL.revokeObjectURL(img.dataset.u);
     img.src = img.dataset.u = u; img.classList.add('loaded'); ph.classList.remove('show');
-  }).catch(() => ph.classList.add('show')).finally(() => { screenInFlight = false; });
+  }).catch(() => ph.classList.add('show')).finally(() => {
+    screenInFlight = false;
+    if (screenStale) { screenStale = false; refreshScreen(); }
+  });
 }
 
 $$('#skyTargetSeg button').forEach(b => b.onclick = () => {
@@ -5703,7 +5707,8 @@ function getScreenCoords(clientX, clientY) {
         if (!r.ok || d.ok === false) toast(d.message || 'That did not reach the device');
         else if (typeof d.result === 'string' && /^(blocked|error|safe demo)/i.test(d.result)) toast(d.result);
       } catch { toast('Connection hiccup — please try again'); }
-      setTimeout(refreshScreen, 220);
+      setTimeout(refreshScreen, 200);
+      setTimeout(refreshScreen, 1300);    // pages and menus take a moment to appear
     });
   }
   const mouse = (action, pt, delta = 0) =>
@@ -5718,7 +5723,8 @@ function getScreenCoords(clientX, clientY) {
   frame.addEventListener('contextmenu', (e) => {
     if (onNote(e.target)) return;
     e.preventDefault();
-    if (e.pointerType === 'mouse' || !e.pointerType) {
+    if (down?.hold) down.hold();           // Android says so itself, a little before our timer
+    else if (e.pointerType === 'mouse' || !e.pointerType) {
       const pt = getScreenCoords(e.clientX, e.clientY);
       if (state.skyTarget !== 'android' && !down) { flyClickyTo(pt.x, pt.y, true); mouse('right_click', pt); }
     }
@@ -5731,17 +5737,18 @@ function getScreenCoords(clientX, clientY) {
     try { frame.setPointerCapture(e.pointerId); } catch {}
     clearTimeout(holdTimer);
     if (e.pointerType !== 'mouse' && state.skyTarget !== 'android') {
-      holdTimer = setTimeout(() => {      // press and hold: the right button
-        if (!down) return;
+      down.hold = () => {                 // press and hold: the right button
+        clearTimeout(holdTimer);
         down = null;
         hapticTick(14);
         flyClickyTo(pt.x, pt.y, true);
         mouse('right_click', pt);
-      }, HOLD_MS);
+      };
+      holdTimer = setTimeout(() => down?.hold?.(), HOLD_MS);
     }
   });
   frame.addEventListener('pointermove', (e) => {
-    if (down && Math.hypot(e.clientX - down.cx, e.clientY - down.cy) > 12) clearTimeout(holdTimer);
+    if (down && Math.hypot(e.clientX - down.cx, e.clientY - down.cy) > 12) { clearTimeout(holdTimer); down.hold = null; }
   });
   frame.addEventListener('pointerup', (e) => {
     if (!down || e.pointerId !== down.id) return;
