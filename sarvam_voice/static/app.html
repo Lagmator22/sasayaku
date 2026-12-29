@@ -2414,10 +2414,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 
       <div id="tcKindDraft" style="display:none;flex-direction:column;gap:10px">
         <input type="text" class="field" id="tcDraftRec" placeholder="Title or recipient (optional)…" data-i18n-ph="rec_ph">
-        <textarea id="tcDraftBody" class="field" rows="4" style="border-radius:16px;height:auto;padding:12px 14px" placeholder="Write draft or click Write Draft with AI below…" data-i18n-ph="draft_ph"></textarea>
-        <div style="display:flex;justify-content:flex-start">
-          <button type="button" class="pill pill-sm" id="tcDraftAiBtn" data-i18n="draft_with_ai">Write Draft with AI</button>
-        </div>
+        <textarea id="tcDraftBody" class="field" rows="4" style="border-radius:16px;height:auto;padding:12px 14px" placeholder="Write your draft…" data-i18n-ph="draft_ph"></textarea>
       </div>
 
       <div class="dlg-actions">
@@ -6526,21 +6523,6 @@ $('#tcAiSubmitBtn').onclick = async () => {
 $('#tcAiPrompt').addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); $('#tcAiSubmitBtn').click(); }
 });
-$('#tcDraftAiBtn').onclick = async () => {
-  const rec = $('#tcDraftRec').value.trim();
-  const hint = $('#tcDraftBody').value.trim() || (rec ? `Write a clear, natural draft for ${rec}` : 'Write a concise, polished draft note');
-  $('#tcDraftAiBtn').disabled = true;
-  const old = $('#tcDraftAiBtn').textContent;
-  $('#tcDraftAiBtn').innerHTML = '<span class="sk-dots"><i></i><i></i><i></i></span>';
-  const promptStr = rec ? `Write a draft titled/for "${rec}": ${hint}` : `Write a draft: ${hint}`;
-  const res = await runTasksAiPrompt(promptStr, {silentLog: true, draftOnly: true});
-  $('#tcDraftAiBtn').textContent = old;
-  $('#tcDraftAiBtn').disabled = false;
-  if (res?.created?.drafts?.[0]?.text) {
-    $('#tcDraftBody').value = res.created.drafts[0].text;
-    toast('Draft written & saved');
-  }
-};
 $('#tcManualSaveBtn').onclick = async () => {
   try {
     if (tcState.kind === 'todo') {
