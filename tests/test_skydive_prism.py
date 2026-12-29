@@ -561,6 +561,37 @@ def test_safe_demo_skydive_sandbox_rules(monkeypatch):
     assert "Safe Demo" in desktop_mcp.window_manage("minimize")
 
 
+def test_bulbul_v4_multi_voice_and_emotion_prompt_knob(tmp_path, monkeypatch):
+    from sarvam_voice.agent import EMO_MARK, with_clock
+    from sarvam_voice.ledger import Ledger
+    from sarvam_voice.speech import BULBUL_V4_VOICES, VALID_V4_SPEAKERS, SarvamSpeech
+
+    assert len(BULBUL_V4_VOICES) >= 50
+    assert "aparna_en_companion" in VALID_V4_SPEAKERS
+    assert "harpreet_pa_narration" in VALID_V4_SPEAKERS
+    assert "ratan_hi_latenight_warm" in VALID_V4_SPEAKERS
+
+    monkeypatch.setenv("SARVAM_EARLY_TTS", "test-expressive-model,roopa_hi_companion,aparna_en_companion")
+    sp = SarvamSpeech("dummy", Ledger(tmp_path / "l.jsonl"), cache_dir=None)
+    sp.speaker_override = "harpreet_pa_narration"
+    sp.emotion_level = "expressive"
+    _, lang, model, speaker = sp._voice("Hello world", "en-IN")
+    assert lang == "en-IN"
+    assert model == "test-expressive-model"
+    assert speaker == "harpreet_pa_narration"
+
+    sp.emotion_level = "off"
+    _, _, model_off, speaker_off = sp._voice("Hello world", "en-IN")
+    assert model_off == "bulbul:v4-flash"
+    assert speaker_off == "harpreet_pa_narration"
+
+    p1 = with_clock("Base.", "Role prompt.", memory_block="", emotion_level="expressive")
+    p2 = with_clock(p1, "Role prompt.", memory_block="", emotion_level="off")
+    assert p1.count(EMO_MARK) == 1 and "EXPRESSIVE" in p1
+    assert p2.count(EMO_MARK) == 1 and "NEUTRAL" in p2 and "EXPRESSIVE" not in p2
+
+
+
 
 
 

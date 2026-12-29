@@ -27,6 +27,7 @@ REMINDER_INTRO = {"hi-IN": "याद दिला रही हूँ: ", "en-I
 
 CLOCK = "Current time in India: "
 CUSTOM_MARK = "User custom instructions: "
+EMO_MARK = "Voice delivery mode: "
 MEMORY_MARK = "Persistent user memory (reference automatically; never claim you lack memory):\n"
 LANG_MARK = "MANDATORY reply language for THIS turn: "
 
@@ -47,12 +48,15 @@ LANG_LABELS: dict[str, str] = {
 
 def with_clock(prompt: str, custom_instructions: str = "",
                memory_block: str | None = None,
-               reply_language: str | None = None) -> str:
-    """The instructions, ending with optional custom instructions, persistent user
-    memory from SQLite, mandatory reply language, and the live clock."""
+               reply_language: str | None = None,
+               emotion_level: str | None = None) -> str:
+    """The instructions, ending with optional custom instructions, expressive
+    delivery guidance, persistent user memory from SQLite, mandatory reply
+    language, and the live clock."""
     base = (
         prompt
         .split(f"\n\n{CUSTOM_MARK}")[0]
+        .split(f"\n\n{EMO_MARK}")[0]
         .split(f"\n\n{MEMORY_MARK}")[0]
         .split(f"\n\n{LANG_MARK}")[0]
         .split(f"\n\n{CLOCK}")[0]
@@ -60,6 +64,27 @@ def with_clock(prompt: str, custom_instructions: str = "",
     custom = (custom_instructions or "").strip()
     if custom:
         base += f"\n\n{CUSTOM_MARK}{custom[:4000]}"
+    emo = (emotion_level or "").strip().lower()
+    if emo == "off":
+        base += (
+            f"\n\n{EMO_MARK}NEUTRAL. Do NOT emit any emotion or sound tags. "
+            "Speak in clean, poised, natural prose."
+        )
+    elif emo == "warm":
+        base += (
+            f"\n\n{EMO_MARK}WARM. Speak warmly and conversationally; use subtle "
+            "tags (<happy>, <whisper>, [LAUGH], [SIGH]) sparingly only when natural, closing "
+            "emotion tags (e.g. </happy>) when returning to neutral voice. Never invent other tags."
+        )
+    elif emo == "expressive":
+        base += (
+            f"\n\n{EMO_MARK}EXPRESSIVE. Perform lines vividly using ONLY the 12 "
+            "supported English tags — emotions (<happy>, <sad>, <angry>, <fear>, <confused>, "
+            "<lust>, <whisper>, <shout>, closed with </tag> when returning to normal voice) and "
+            "unclosed sounds ([LAUGH], [SIGH], [CRY], [COUGH]) at pauses. At most 1 emotion and "
+            "1-2 sounds per sentence; match wording to the feeling; use native script for Indic "
+            "words/places and spoken words for dates/numbers."
+        )
     mem = memory_block
     if mem is None:
         try:
@@ -172,12 +197,15 @@ class VoiceAgent:
             self.ledger.check(TURN_RESERVE_INR)
         before = len(self.agent.session.snapshot())
         self._used.clear()
+        sp_online = getattr(self.speech, "online", self.speech)
+        emo = getattr(sp_online, "emotion_level", None) if sp_online is not None else None
         first = self.agent.session.messages[0]
         first["content"] = with_clock(
             first["content"],
             custom_instructions,
             memory_block=self.store.memory_prompt_block(),
             reply_language=reply_language,
+            emotion_level=emo,
         )
         used_offline = offline
         try:
@@ -270,7 +298,7 @@ class VoiceAgent:
             lang_lbl = LANG_LABELS.get(target_lang, target_lang)
             question = f"{question}\n(Reply strictly in {lang_lbl}.)"
             if custom_instructions.strip():
-                question = f"{question}\n(Instructions: {custom_instructions.strip()[:300]})"
+                question = f"{question}\n(Role System Prompt:\n{custom_instructions.strip()[:1800]})"
             if len(batch) > 1 and hasattr(vision, "explain_many"):
                 answer = vision.explain_many(batch, question=question)
             else:

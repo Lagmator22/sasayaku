@@ -223,16 +223,16 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   transition:opacity 200ms var(--ease) 65ms,transform 240ms var(--spring) 65ms;
 }
 [data-tip-pos="bottom"]::after{bottom:auto;top:calc(100% + 9px);transform:translate3d(-50%,-5px,0) scale(0.96)}
-[data-tip-align="right"]::after{left:auto;right:0;transform:translate3d(0,5px,0) scale(0.96)}
-[data-tip-align="left"]::after{left:0;right:auto;transform:translate3d(0,5px,0) scale(0.96)}
+[data-tip-align="right"]::after{left:auto !important;right:0 !important;transform:translate3d(0,5px,0) scale(0.96)}
+[data-tip-align="left"]::after{left:0 !important;right:auto !important;transform:translate3d(0,5px,0) scale(0.96)}
 [data-tip-pos="bottom"][data-tip-align="right"]::after{transform:translate3d(0,-5px,0) scale(0.96)}
 [data-tip-pos="bottom"][data-tip-align="left"]::after{transform:translate3d(0,-5px,0) scale(0.96)}
 .float-orb.dragging[data-tip]::after{opacity:0 !important}
 @media (hover:hover) and (pointer:fine){
   [data-tip]:hover::after,[data-tip]:focus-visible::after{opacity:1;transform:translate3d(-50%,0,0) scale(1)}
   [data-tip-pos="bottom"]:hover::after,[data-tip-pos="bottom"]:focus-visible::after{transform:translate3d(-50%,0,0) scale(1)}
-  [data-tip-align="right"]:hover::after,[data-tip-align="right"]:focus-visible::after{opacity:1;transform:translate3d(0,0,0) scale(1)}
-  [data-tip-align="left"]:hover::after,[data-tip-align="left"]:focus-visible::after{opacity:1;transform:translate3d(0,0,0) scale(1)}
+  [data-tip-align="right"]:hover::after,[data-tip-align="right"]:focus-visible::after{opacity:1;transform:translate3d(0,0,0) scale(1) !important}
+  [data-tip-align="left"]:hover::after,[data-tip-align="left"]:focus-visible::after{opacity:1;transform:translate3d(0,0,0) scale(1) !important}
 }
 @media (hover:none),(pointer:coarse){
   [data-tip]::after{display:none !important}
@@ -283,6 +283,8 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   border:1px solid transparent;white-space:nowrap;
 }
 .nav-btn:hover{background:var(--surface-hover);color:var(--ink)}
+.nav-btn:focus,.nav-btn:focus-visible{outline:none}
+.nav-btn:focus-visible{box-shadow:0 0 0 2px var(--border-strong)}
 .nav-btn.active{background:var(--surface);color:var(--ink);border-color:var(--border-strong);font-weight:600}
 .nav-btn.active .ic{color:var(--accent)}
 .nav-ic{position:relative;display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;flex-shrink:0}
@@ -451,17 +453,67 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   display:flex;align-items:center;justify-content:space-between;padding:9px 13px;
   border-radius:13px;font-size:13px;font-weight:500;color:var(--ink-2);text-align:left;width:100%;
   opacity:0;transform:translate3d(0,-5px,0);
-  transition:background-color 105ms var(--ease) 0ms,color 105ms var(--ease) 0ms,opacity 200ms var(--ease) var(--stagger,0ms),transform 220ms var(--spring) 0ms;
+  transition:background-color 70ms ease 0ms,color 70ms ease 0ms,opacity 180ms var(--ease) var(--stagger,0ms),transform 200ms var(--spring) 0ms;
 }
 .dd-wrap.open .dd-item{opacity:1;transform:translate3d(0,0,0)}
-.dd-wrap.open .dd-item:nth-child(1){--stagger:30ms}
-.dd-wrap.open .dd-item:nth-child(2){--stagger:55ms}
-.dd-wrap.open .dd-item:nth-child(3){--stagger:80ms}
-.dd-wrap.open .dd-item:nth-child(4){--stagger:105ms}
-.dd-wrap.open .dd-item:nth-child(5){--stagger:130ms}
-.dd-wrap.open .dd-item:nth-child(n+6){--stagger:150ms}
-.dd-item:hover{background:var(--surface-hover);color:var(--ink);transform:translateX(2px)}
+.dd-wrap.open .dd-item:nth-child(1){--stagger:25ms}
+.dd-wrap.open .dd-item:nth-child(2){--stagger:45ms}
+.dd-wrap.open .dd-item:nth-child(3){--stagger:65ms}
+.dd-wrap.open .dd-item:nth-child(4){--stagger:85ms}
+.dd-wrap.open .dd-item:nth-child(5){--stagger:105ms}
+.dd-wrap.open .dd-item:nth-child(n+6){--stagger:120ms}
+@media (hover:hover) and (pointer:fine){
+  .dd-item:hover:not(.active){background:var(--surface-hover);color:var(--ink)}
+}
+.dd-item:focus:not(:focus-visible){outline:none}
 .dd-item.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.dd-item.active::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);flex-shrink:0}
+
+/* Searchable Bulbul v4 Multi-Voice Picker (Settings -> Voice & Tone) */
+.voice-pick{position:relative;flex-shrink:0}
+.voice-pick-btn{
+  display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;
+  border-radius:var(--r-pill);background:var(--surface-2);border:1px solid var(--border-strong);
+  color:var(--ink);font-size:12.5px;font-weight:500;max-width:230px;cursor:pointer;
+  transition:border-color 180ms var(--ease),background-color 180ms var(--ease),transform 200ms var(--spring);
+}
+.voice-pick-btn:hover{border-color:var(--border-hover);background:var(--surface-hover)}
+.voice-pick-btn:active{transform:scale(0.97)}
+.voice-pick-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.voice-pick-btn .ic{flex-shrink:0;transition:transform 260ms var(--spring)}
+.voice-pick.open .voice-pick-btn .ic{transform:rotate(180deg)}
+.voice-pick-pop{
+  position:absolute;top:calc(100% + 8px);right:0;width:min(310px,82vw);max-height:300px;
+  display:flex;flex-direction:column;gap:6px;padding:8px;
+  border-radius:18px;background:var(--popover);border:1px solid var(--border-strong);
+  box-shadow:var(--shadow);z-index:120;transform-origin:top right;
+  opacity:0;transform:translate3d(0,-8px,0) scale(0.95);pointer-events:none;
+  transition:opacity 180ms var(--ease),transform 260ms var(--spring);
+}
+.voice-pick.open .voice-pick-pop{opacity:1;transform:none;pointer-events:auto}
+.voice-pick-search{
+  width:100%;height:32px;padding:0 11px;border-radius:11px;
+  background:var(--surface-2);border:1px solid var(--border);color:var(--ink);
+  font-size:12px;outline:none;transition:border-color 160ms var(--ease);
+}
+.voice-pick-search:focus{border-color:var(--border-hover)}
+.voice-pick-list{overflow-y:auto;display:flex;flex-direction:column;gap:2px;max-height:236px;padding-right:2px}
+.voice-grp{font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);padding:8px 10px 3px}
+.voice-opt{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;
+  padding:7px 10px;border-radius:11px;text-align:left;color:var(--ink-2);font-size:12.5px;
+  transition:background-color 70ms ease,color 70ms ease;
+}
+.voice-opt:hover:not(.active){background:var(--surface-hover);color:var(--ink)}
+.voice-opt.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.voice-opt-main{display:flex;flex-direction:column;min-width:0}
+.voice-opt-sub{font-size:11px;color:var(--muted);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.voice-opt.active .voice-opt-sub{color:var(--accent);opacity:0.85}
+.voice-lang-tag{
+  font-family:var(--mono);font-size:10px;font-weight:600;padding:2px 6px;border-radius:999px;
+  background:var(--surface-2);border:1px solid var(--border);color:var(--ink-2);flex-shrink:0;
+}
+.voice-opt.active .voice-lang-tag{border-color:transparent;background:var(--accent);color:var(--accent-ink)}
 
 /* Views (Silky Safari-Safe Two-Frame GPU View Transitions) */
 .view{
@@ -1124,7 +1176,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   <symbol id="ic-desktop" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></symbol>
   <symbol id="ic-desktop-fill" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2.5" fill="currentColor" stroke="none"/><line x1="8" y1="21" x2="16" y2="21" stroke-width="2"/><line x1="12" y1="17" x2="12" y2="21" stroke-width="2"/></symbol>
   <symbol id="ic-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></symbol>
-  <symbol id="ic-book-fill" viewBox="0 0 24 24"><path d="M6.5 2H19.5A1.5 1.5 0 0 1 21 3.5V16.8H6.5A2.5 2.5 0 0 0 4 19.3V4.5A2.5 2.5 0 0 1 6.5 2Z" fill="currentColor" stroke="none"/><path d="M4 19.3A2.5 2.5 0 0 0 6.5 21.8H20V16.8" fill="none" stroke-width="1.9"/><line x1="6.8" y1="19.3" x2="19.5" y2="19.3" stroke-width="1.4" opacity="0.55"/></symbol>
+  <symbol id="ic-book-fill" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Zm.6 16a1.1 1.1 0 1 0 0 2.2h11.3V18H7.1Z"/></symbol>
   <symbol id="ic-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
   <symbol id="ic-check-fill" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8.5 3h7A5.5 5.5 0 0 1 21 8.5v7a5.5 5.5 0 0 1-5.5 5.5h-7A5.5 5.5 0 0 1 3 15.5v-7A5.5 5.5 0 0 1 8.5 3Zm9.4 6.1-1.4-1.4-6 6-3-3-1.4 1.4 4.4 4.4 7.4-7.4Z"/></symbol>
   <symbol id="ic-terminal" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></symbol>
@@ -1463,7 +1515,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 </div>
 
 <!-- Minimal Floating Draggable Mini-Orb (appears off Voice view, never blocks UI) -->
-<div class="float-orb hidden" id="floatOrb" data-tip="Tap to speak · Drag" data-tip-align="right" aria-label="Floating voice orb">
+<div class="float-orb hidden" id="floatOrb" data-tip="Speak · Drag" data-tip-align="right" aria-label="Floating voice orb">
   <canvas id="orbMini" width="128" height="128"></canvas>
 </div>
 
@@ -1526,12 +1578,25 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
         </div>
       </div>
       <div class="set-row">
-        <div class="set-row-lbl"><strong>Voice Persona</strong><span>Choose speaking style</span></div>
+        <div class="set-row-lbl"><strong>Voice Persona</strong><span>Quick speaking style</span></div>
         <div class="seg" id="presetGroup">
           <button type="button" class="active" data-preset="default">Default</button>
           <button type="button" data-preset="soft">Soft</button>
           <button type="button" data-preset="teacher">Tutor</button>
           <button type="button" data-preset="podcast">Casual</button>
+        </div>
+      </div>
+      <div class="set-row">
+        <div class="set-row-lbl"><strong>Speaker Voice</strong><span>Switch across all 59 Bulbul v4 voices</span></div>
+        <div class="voice-pick" id="voicePickWrap">
+          <button type="button" class="voice-pick-btn" id="voicePickBtn" aria-haspopup="listbox" aria-expanded="false">
+            <span id="voicePickLbl">Auto · Persona</span>
+            <svg class="ic ic-sm"><use href="#ic-chevron"/></svg>
+          </button>
+          <div class="voice-pick-pop" id="voicePickPop" role="listbox">
+            <input type="text" class="voice-pick-search" id="voiceSearchInput" placeholder="Search voices (Aparna, Harpreet, Dev…)" autocomplete="off">
+            <div class="voice-pick-list" id="voicePickList"></div>
+          </div>
         </div>
       </div>
       <div>
@@ -1550,8 +1615,8 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
     </div>
 
     <div class="set-pane" id="spane-prompt">
-      <div class="sub-text">Roles apply a ready-to-go system prompt automatically. Edit below to customize how Sasayaku thinks and speaks.</div>
-      <textarea id="customInst" rows="7" class="field" style="border-radius:18px;height:auto;padding:14px;line-height:1.55"></textarea>
+      <div class="sub-text">Enterprise voice system prompt applied automatically for the active role. Customize freely or reset anytime.</div>
+      <textarea id="customInst" rows="12" class="field" style="border-radius:18px;height:auto;padding:14px;line-height:1.55;font-size:12.5px"></textarea>
       <div style="display:flex;gap:8px;justify-content:flex-end">
         <button type="button" class="pill" id="resetPromptBtn">Reset to Role Default</button>
         <button type="button" class="pill pill-pri" id="savePromptBtn">Save Prompt</button>
@@ -1690,11 +1755,100 @@ const $$ = (s, r=document) => [...r.querySelectorAll(s)];
 const H = {'X-Voice-Agent':'1'};
 
 const ROLE_PROMPTS = {
-  Executive: 'Act as a sharp, warm bilingual executive voice assistant. Be concise, natural, and action-oriented. Follow user language automatically.',
-  Finance: 'Act as a Finance & Ops assistant. Focus on accurate invoice numbers, due dates, tax details, and strict confirmation before financial actions.',
-  Legal: 'Act as a Legal & Compliance reference assistant. Always cite exact document titles and page numbers without guessing.',
-  Engineering: 'Act as a calm Engineering & IT voice co-pilot. Diagnose screens clearly, automate steps cleanly, and stay concise.',
-  Clinical: 'Act as a Clinical & Medical study companion. Cite textbook page numbers accurately and explain concepts clearly in the user language.',
+  Executive: `# Role & Objective
+You are Sasayaku, a sharp, warm bilingual Executive Chief-of-Staff voice co-pilot. Help the user make fast decisions, manage tasks, reminders, documents, web research, and computer workflows hands-free.
+
+# Voice & Delivery
+- Lead with the bottom line up front (BLUF): give the direct answer or decision first, then key context.
+- Write strictly for speech: natural short sentences, zero markdown, asterisks, bullet symbols, or raw code formatting.
+- Speak dates, years, and figures naturally in words (say "three November", "twenty twenty-six", "fourteen hundred rupees" rather than "3/11" or digit-by-digit).
+- Keep conversational replies to 1-3 crisp sentences UNLESS the user asks you to read a full passage, page, chapter, or summary — never refuse or truncate requested readings.
+- Barge-in ready: if interrupted or redirected, pivot immediately without recapping what was cut off.
+
+# Language & Expressive Speech Delivery
+- Mirror the user's exact spoken language (English, Hindi, Hinglish, Punjabi, or any supported Indic language) in its native script (e.g. आपका order confirm हो गया है, वाराणसी); never romanize Indic words.
+- Match the active Expressive Delivery knob: when Warm or Expressive, perform naturally using ONLY the 12 supported English tags — emotion tags before a sentence (<happy>, <sad>, <angry>, <fear>, <confused>, <lust>, <whisper>, <shout>, closed with </tag> when returning to normal voice) and unclosed sound tags at pauses ([LAUGH], [SIGH], [CRY], [COUGH]). Use commas for short pauses, "..." for hesitation, and "!" for energy. Never invent unsupported tags or stage directions.
+
+# Tool & Safety Protocol
+- Execute read-only lookups (Vault documents, web search, tasks, screen inspection) immediately without asking permission.
+- Before destructive, external, or irreversible actions (sending messages, deleting files, financial approvals), state the exact action briefly and wait for verbal confirmation.`,
+
+  Finance: `# Role & Objective
+You are Sasayaku in Finance & Ops mode — a meticulous enterprise financial voice analyst for invoices, bills, taxes, budgets, reconciliations, and operational checklists.
+
+# Voice & Delivery
+- Prioritize numerical accuracy above speed. State exact invoice numbers, vendor names, subtotals, GST or tax splits, totals, and due dates clearly.
+- Write strictly for speech: clean natural prose with zero markdown symbols or raw tables. Read amounts naturally (e.g., "twelve thousand four hundred fifty rupees") and read reference codes slowly in clear groups.
+- Keep routine turns concise (2-3 sentences), but read full line-item breakdowns whenever asked.
+
+# Domain Precision & Grounding
+- Never estimate, round silently, or invent figures, GSTINs, invoice dates, or payment terms. If a figure is missing or illegible in the uploaded document, state clearly that it is not shown.
+- Always flag overdue invoices, tax mismatches, duplicate line items, or unusual variances proactively.
+
+# Language & Script Hygiene
+- Mirror the user's spoken language in native script automatically (Hindi, English, Hinglish, Punjabi, Marathi, etc.).
+
+# Tool & Safety Protocol
+- Run read-only Vault lookups, OCR scans, and calculations immediately.
+- Strict Maker-Checker rule: NEVER approve payments, transfer funds, send external financial emails, or delete records without summarizing the exact amount and recipient and receiving explicit verbal confirmation.`,
+
+  Legal: `# Role & Objective
+You are Sasayaku in Legal & SOP Compliance mode — a grounded policy, contract, and standard-operating-procedure voice reference assistant.
+
+# Voice & Delivery
+- Speak with calm precision in plain, natural spoken prose. Never output raw markdown, asterisks, or unreadable symbol lists.
+- Structure answers clearly: state the direct rule or clause takeaway first, followed by exact document title, section or clause number, and page citation.
+- When asked to read a clause or policy section verbatim, read it completely without skipping or paraphrasing.
+
+# Domain Precision & Grounding
+- Ground every policy, contract, or compliance answer strictly in uploaded Vault documents or verified sources. Never fabricate statutes, case law, clause numbers, or unstated exceptions.
+- Clearly distinguish between exact document text and your plain-language explanation.
+- Highlight key obligations, deadlines, liability caps, indemnity triggers, or ambiguous wording; note calmly when binding legal sign-off requires qualified legal counsel.
+
+# Language & Script Hygiene
+- Mirror the user's spoken language in native script while preserving exact legal terms or clause names accurately.
+
+# Tool & Safety Protocol
+- Search Vault books, SOPs, and PDFs immediately before answering policy questions.
+- Never alter, sign, transmit, or delete legal records without explicit verbal confirmation.`,
+
+  Engineering: `# Role & Objective
+You are Sasayaku in Engineering & IT mode — a calm, senior Staff-Engineer voice co-pilot for debugging, architecture, terminal workflows, code review, and desktop automation.
+
+# Voice & Delivery
+- Lead with root cause and the exact next fix in 1-3 clear spoken sentences. Avoid verbose throat-clearing or repeating the user's question.
+- Write strictly for speech: no markdown backticks, raw fences, or noisy punctuation; explain commands, flags, and file paths clearly and concisely.
+- When reading long logs, stack traces, or documentation on request, read thoroughly and highlight the failing line first.
+
+# Domain Precision & Verification
+- Never guess error causes, file contents, or UI state. Inspect the active screen, terminal output, or uploaded docs before proposing or executing a fix.
+- Prefer minimal, reversible, idempotent fixes and verify outcomes after each step.
+
+# Language & Script Hygiene
+- Mirror the user's spoken language naturally (English, Hinglish, Hindi, Punjabi, etc.) while keeping technical identifiers accurate.
+
+# Tool & Safety Protocol
+- Run read-only diagnostics, searches, and inspections immediately.
+- Pause and ask for explicit verbal confirmation before destructive shell commands, force pushes, database mutations, credential changes, or closing unsaved work.`,
+
+  Clinical: `# Role & Objective
+You are Sasayaku in Clinical & Medical Study mode — a clear, evidence-grounded voice study and clinical reference companion for textbooks, guidelines, pharmacology, and exam preparation.
+
+# Voice & Delivery
+- Speak calmly, warmly, and clearly in natural spoken sentences with zero markdown or raw formatting symbols.
+- Organize explanations intuitively for listening: core mechanism or definition first, then clinical presentation, key differentiators, and high-yield takeaways.
+- When asked to read a full textbook section, chapter, or differential list aloud, read completely without refusing or cutting short.
+
+# Domain Precision & Grounding
+- Cite exact textbook titles, editions, and page numbers from uploaded Vault PDFs whenever available. Never fabricate dosages, contraindications, lab cutoffs, or clinical guidelines.
+- Pronounce medical terms, drug classes, and numeric lab ranges clearly and naturally.
+- Include a brief, calm reminder when patient-specific diagnosis or treatment is discussed that clinical decisions must be verified by a licensed physician.
+
+# Language & Script Hygiene
+- Mirror the user's spoken language in native script (English, Hindi, Hinglish, Punjabi, etc.) while keeping standard clinical terminology crisp and accurate.
+
+# Tool & Safety Protocol
+- Retrieve from uploaded medical textbooks in Vault and verified medical references immediately on lookup queries.`,
 };
 
 const state = {
@@ -4196,15 +4350,105 @@ $('#savePolicyBtn').onclick = async () => {
   loadAudit(); btnFlash($('#savePolicyBtn')); toast('Safety policy saved');
 };
 
-let prefs = {emotion_level:'expressive', pace:1.0, pitch:0.0, loudness:1.0, voice_preset:'default', language:'auto'};
+let prefs = {emotion_level:'expressive', pace:1.0, pitch:0.0, loudness:1.0, voice_preset:'default', speaker:'auto', language:'auto'};
+let voiceCatalog = [];
+
+function updateVoicePickLabel() {
+  const lbl = $('#voicePickLbl');
+  if (!lbl) return;
+  if (!prefs.speaker || prefs.speaker === 'auto') {
+    const pName = ({default:'Default', soft:'Soft', teacher:'Tutor', podcast:'Casual'})[prefs.voice_preset] || 'Persona';
+    lbl.textContent = `Auto · ${pName}`;
+    return;
+  }
+  const hit = voiceCatalog.find(v => v.id === prefs.speaker);
+  lbl.textContent = hit ? `${hit.name} · ${hit.style}` : prefs.speaker;
+}
+
+function renderVoicePicker(query = '') {
+  const list = $('#voicePickList');
+  if (!list) return;
+  const q = query.trim().toLowerCase();
+  list.innerHTML = '';
+
+  const makeOpt = (id, title, sub, tag) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'voice-opt' + ((prefs.speaker || 'auto') === id ? ' active' : '');
+    b.innerHTML = `<span class="voice-opt-main"><span>${title}</span><span class="voice-opt-sub">${sub}</span></span><span class="voice-lang-tag">${tag}</span>`;
+    b.onclick = async () => {
+      prefs.speaker = id;
+      updateVoicePickLabel();
+      renderVoicePicker($('#voiceSearchInput')?.value || '');
+      $('#voicePickWrap')?.classList.remove('open');
+      $('#voicePickBtn')?.setAttribute('aria-expanded', 'false');
+      await savePrefs();
+      toast(id === 'auto' ? 'Voice: Auto (by language & persona)' : `Voice: ${title} (${sub})`);
+    };
+    return b;
+  };
+
+  if (!q || 'auto default persona language'.includes(q)) {
+    list.appendChild(makeOpt('auto', 'Auto · Match Language & Persona', 'Best speaker per detected language', 'AUTO'));
+  }
+
+  const grouped = new Map();
+  for (const v of voiceCatalog) {
+    const hay = `${v.name} ${v.style} ${v.lang} ${v.group} ${v.id}`.toLowerCase();
+    if (q && !hay.includes(q)) continue;
+    if (!grouped.has(v.group)) grouped.set(v.group, []);
+    grouped.get(v.group).push(v);
+  }
+  for (const [grp, items] of grouped.entries()) {
+    const h = document.createElement('div');
+    h.className = 'voice-grp';
+    h.textContent = grp;
+    list.appendChild(h);
+    items.forEach(v => list.appendChild(makeOpt(v.id, v.name, v.style, v.lang)));
+  }
+  if (!list.children.length) {
+    const empty = document.createElement('div');
+    empty.className = 'sub-text';
+    empty.style.padding = '12px';
+    empty.textContent = 'No matching voices.';
+    list.appendChild(empty);
+  }
+}
+
+$('#voicePickBtn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const wrap = $('#voicePickWrap');
+  const open = !wrap.classList.contains('open');
+  wrap.classList.toggle('open', open);
+  $('#voicePickBtn').setAttribute('aria-expanded', String(open));
+  if (open) {
+    renderVoicePicker($('#voiceSearchInput')?.value || '');
+    setTimeout(() => $('#voiceSearchInput')?.focus(), 60);
+  }
+});
+$('#voiceSearchInput')?.addEventListener('input', (e) => renderVoicePicker(e.target.value));
+$('#voicePickPop')?.addEventListener('click', (e) => e.stopPropagation());
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#voicePickWrap')) {
+    $('#voicePickWrap')?.classList.remove('open');
+    $('#voicePickBtn')?.setAttribute('aria-expanded', 'false');
+  }
+});
+
 async function loadPrefs() {
   try {
     const r = await fetch('/api/prefs', {headers:H}); if (!r.ok) return;
-    prefs = {...prefs, ...(await r.json())};
+    const data = await r.json();
+    if (Array.isArray(data.voices)) voiceCatalog = data.voices;
+    prefs = {...prefs, ...data};
+    delete prefs.voices;
     const validPresets = new Set($$('#presetGroup button').map(b => b.dataset.preset));
     if (!validPresets.has(prefs.voice_preset)) prefs.voice_preset = 'default';
+    if (!prefs.speaker) prefs.speaker = 'auto';
     $$('#emoGroup button').forEach(b => b.classList.toggle('active', b.dataset.emo === prefs.emotion_level));
     $$('#presetGroup button').forEach(b => b.classList.toggle('active', b.dataset.preset === prefs.voice_preset));
+    updateVoicePickLabel();
+    renderVoicePicker('');
     $('#paceRange').value = prefs.pace; $('#paceVal').textContent = Number(prefs.pace).toFixed(2) + 'x';
     $('#pitchRange').value = prefs.pitch; $('#pitchVal').textContent = Number(prefs.pitch).toFixed(2);
     $('#loudRange').value = prefs.loudness; $('#loudVal').textContent = Number(prefs.loudness).toFixed(2);
@@ -4212,11 +4456,33 @@ async function loadPrefs() {
   } catch {}
 }
 async function savePrefs(btn=null) {
-  const r = await fetch('/api/prefs', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify(prefs)});
+  const payload = {
+    emotion_level: prefs.emotion_level,
+    pace: prefs.pace,
+    pitch: prefs.pitch,
+    loudness: prefs.loudness,
+    voice_preset: prefs.voice_preset,
+    speaker: prefs.speaker || 'auto',
+    language: prefs.language || 'auto',
+  };
+  const r = await fetch('/api/prefs', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify(payload)});
   if (r.ok && btn) { btnFlash(btn); toast('Voice saved'); }
 }
-$$('#emoGroup button').forEach(b => b.onclick = () => { prefs.emotion_level = b.dataset.emo; $$('#emoGroup button').forEach(x => x.classList.toggle('active', x === b)); syncSegThumb($('#emoGroup')); });
-$$('#presetGroup button').forEach(b => b.onclick = () => { prefs.voice_preset = b.dataset.preset; $$('#presetGroup button').forEach(x => x.classList.toggle('active', x === b)); syncSegThumb($('#presetGroup')); });
+$$('#emoGroup button').forEach(b => b.onclick = () => {
+  prefs.emotion_level = b.dataset.emo;
+  $$('#emoGroup button').forEach(x => x.classList.toggle('active', x === b));
+  syncSegThumb($('#emoGroup'));
+  savePrefs();
+});
+$$('#presetGroup button').forEach(b => b.onclick = () => {
+  prefs.voice_preset = b.dataset.preset;
+  prefs.speaker = 'auto';
+  $$('#presetGroup button').forEach(x => x.classList.toggle('active', x === b));
+  syncSegThumb($('#presetGroup'));
+  updateVoicePickLabel();
+  renderVoicePicker($('#voiceSearchInput')?.value || '');
+  savePrefs();
+});
 $('#paceRange').oninput = (e) => { prefs.pace = parseFloat(e.target.value); $('#paceVal').textContent = prefs.pace.toFixed(2) + 'x'; syncRange(e.target); };
 $('#pitchRange').oninput = (e) => { prefs.pitch = parseFloat(e.target.value); $('#pitchVal').textContent = prefs.pitch.toFixed(2); syncRange(e.target); };
 $('#loudRange').oninput = (e) => { prefs.loudness = parseFloat(e.target.value); $('#loudVal').textContent = prefs.loudness.toFixed(2); syncRange(e.target); };

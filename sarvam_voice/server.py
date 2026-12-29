@@ -126,15 +126,18 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 jobs = swarm.jobs() if swarm is not None else []
                 self._json(200, {"jobs": jobs, "recent_events": event_bus.recent(15)})
             elif self.path == "/api/prefs" and self._allowed():
+                from sarvam_voice.speech import BULBUL_V4_VOICES
                 sp = getattr(voice.speech, "online", voice.speech)
                 self._json(200, {
                     "emotion_level": getattr(sp, "emotion_level", "expressive"),
                     "pace": getattr(sp, "pace", 1.0),
                     "pitch": getattr(sp, "pitch", 0.0),
                     "loudness": getattr(sp, "loudness", 1.0),
-                    "voice_preset": getattr(sp, "voice_preset", "companion"),
+                    "voice_preset": getattr(sp, "voice_preset", "default"),
+                    "speaker": getattr(sp, "speaker_override", "auto"),
                     "language": getattr(sp, "language_override", "auto"),
                     "expressive_available": bool(early_voice()),
+                    "voices": BULBUL_V4_VOICES,
                 })
             elif self.path == "/api/desktop/status" and self._allowed():
                 snap = desktop_mcp.get_system_snapshot()
@@ -331,6 +334,11 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         vp = str(body["voice_preset"]).strip().lower()
                         if vp in ("default", "companion", "soft", "teacher", "podcast"):
                             sp.voice_preset = vp
+                    if "speaker" in body:
+                        from sarvam_voice.speech import VALID_V4_SPEAKERS
+                        spk = str(body["speaker"]).strip()
+                        if spk == "auto" or spk in VALID_V4_SPEAKERS:
+                            sp.speaker_override = spk
                     if "language" in body:
                         sp.language_override = str(body["language"]).strip() or "auto"
                 return self._json(200, {
@@ -338,7 +346,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     "pace": getattr(sp, "pace", 1.0),
                     "pitch": getattr(sp, "pitch", 0.0),
                     "loudness": getattr(sp, "loudness", 1.0),
-                    "voice_preset": getattr(sp, "voice_preset", "companion"),
+                    "voice_preset": getattr(sp, "voice_preset", "default"),
+                    "speaker": getattr(sp, "speaker_override", "auto"),
                     "language": getattr(sp, "language_override", "auto"),
                     "expressive_available": bool(early_voice()),
                 })

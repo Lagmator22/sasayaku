@@ -52,6 +52,76 @@ VOICE_PRESETS = {
     "teacher": ("shruti_hi_edtech", "payal_en_edtech"),
     "podcast": ("ritu_hi_conversation", "dev_en_conversational"),
 }
+BULBUL_V4_VOICES: list[dict[str, str]] = [
+    # Companion & Assistant
+    {"id": "aparna_en_companion", "name": "Aparna", "style": "Friendly Companion", "lang": "EN", "group": "Companion"},
+    {"id": "roopa_hi_companion", "name": "Roopa", "style": "Friendly Companion", "lang": "HI", "group": "Companion"},
+    {"id": "suman_hi_companion", "name": "Suman", "style": "Friendly Companion", "lang": "HI", "group": "Companion"},
+    {"id": "shalini_hi_companion", "name": "Shalini", "style": "Friendly Companion", "lang": "HI", "group": "Companion"},
+    {"id": "shubh_enhi_companion", "name": "Shubh", "style": "Bilingual Companion", "lang": "EN/HI", "group": "Companion"},
+    {"id": "ishita_enhi_companion", "name": "Ishita", "style": "Warm Companion", "lang": "EN/HI", "group": "Companion"},
+    {"id": "sanchita_enhi_companion", "name": "Sanchita", "style": "Soft Companion", "lang": "EN/HI", "group": "Companion"},
+    {"id": "simran_en_therapist", "name": "Simran", "style": "Calm Therapist", "lang": "EN", "group": "Companion"},
+    {"id": "simran_hi_assistant", "name": "Simran", "style": "App Assistant", "lang": "HI", "group": "Companion"},
+    {"id": "sanchita_hi_assistant", "name": "Sanchita", "style": "App Assistant", "lang": "HI", "group": "Companion"},
+    # Podcast & Conversational
+    {"id": "ritu_hi_conversation", "name": "Ritu", "style": "Conversational", "lang": "HI", "group": "Conversational"},
+    {"id": "simran_hi_conversation", "name": "Simran", "style": "Conversational", "lang": "HI", "group": "Conversational"},
+    {"id": "mohit_hi_conversational", "name": "Mohit", "style": "Conversational", "lang": "HI", "group": "Conversational"},
+    {"id": "sarika_hi_conversation", "name": "Sarika", "style": "Conversational", "lang": "HI", "group": "Conversational"},
+    {"id": "roopa_hi_conversational", "name": "Roopa", "style": "Conversational", "lang": "HI", "group": "Conversational"},
+    {"id": "dev_en_conversational", "name": "Dev", "style": "Conversational", "lang": "EN", "group": "Conversational"},
+    {"id": "deven_en_conversation", "name": "Deven", "style": "Podcast Host", "lang": "EN", "group": "Conversational"},
+    # Soft & Late-Night Whisper
+    {"id": "simran_hi_latenight", "name": "Simran", "style": "Soft Late-Night", "lang": "HI", "group": "Soft & Whisper"},
+    {"id": "ratan_hi_latenight_warm", "name": "Ratan", "style": "Warm Whisper", "lang": "HI", "group": "Soft & Whisper"},
+    {"id": "ratan_hi_latenight", "name": "Ratan", "style": "Late-Night", "lang": "HI", "group": "Soft & Whisper"},
+    {"id": "chandrika_en_stories", "name": "Chandrika", "style": "Soft Stories", "lang": "EN", "group": "Soft & Whisper"},
+    {"id": "neha_en_latenight", "name": "Neha", "style": "Soft Late-Night", "lang": "EN", "group": "Soft & Whisper"},
+    {"id": "roopa_hi_narration", "name": "Roopa", "style": "Gentle Narration", "lang": "HI", "group": "Soft & Whisper"},
+    # Teaching & E-Learning
+    {"id": "shruti_hi_edtech", "name": "Shruti", "style": "Tutor", "lang": "HI", "group": "Teaching"},
+    {"id": "ishita_hi_edtech", "name": "Ishita", "style": "Tutor", "lang": "HI", "group": "Teaching"},
+    {"id": "ritu_hi_edtech", "name": "Ritu", "style": "Tutor", "lang": "HI", "group": "Teaching"},
+    {"id": "sanchita_hi_edtech", "name": "Sanchita", "style": "Tutor", "lang": "HI", "group": "Teaching"},
+    {"id": "payal_en_edtech", "name": "Payal", "style": "Tutor", "lang": "EN", "group": "Teaching"},
+    {"id": "shabana_en_edtech", "name": "Shabana", "style": "Tutor", "lang": "EN", "group": "Teaching"},
+    {"id": "kalpit_en_edtech", "name": "Kalpit", "style": "Tutor", "lang": "EN", "group": "Teaching"},
+    # Enterprise & Customer Care
+    {"id": "aparna_hi_customer", "name": "Aparna", "style": "Customer Care", "lang": "HI", "group": "Enterprise"},
+    {"id": "ishita_enhi_customer_expressive", "name": "Ishita", "style": "Expressive Care", "lang": "EN/HI", "group": "Enterprise"},
+    {"id": "ratan_hi_customer_expressive", "name": "Ratan", "style": "Expressive Care", "lang": "HI", "group": "Enterprise"},
+    {"id": "ritu_hi_customer_warm", "name": "Ritu", "style": "Warm Care", "lang": "HI", "group": "Enterprise"},
+    {"id": "neha_en_customer", "name": "Neha", "style": "Customer Care", "lang": "EN", "group": "Enterprise"},
+    {"id": "shubh_enhi_banking", "name": "Shubh", "style": "Finance & Banking", "lang": "EN/HI", "group": "Enterprise"},
+    {"id": "simran_enhi_banking_expressive", "name": "Simran", "style": "Finance Expressive", "lang": "EN/HI", "group": "Enterprise"},
+    # News, Documentary & Sports
+    {"id": "anand_hi_documentary", "name": "Anand", "style": "Documentary", "lang": "HI", "group": "News & Docs"},
+    {"id": "mahesh_hi_documentary", "name": "Mahesh", "style": "Documentary", "lang": "HI", "group": "News & Docs"},
+    {"id": "girish_en_documentary", "name": "Girish", "style": "Documentary", "lang": "EN", "group": "News & Docs"},
+    {"id": "shubh_en_narration", "name": "Shubh", "style": "Narration", "lang": "EN", "group": "News & Docs"},
+    {"id": "ashok_hi_news", "name": "Ashok", "style": "News Anchor", "lang": "HI", "group": "News & Docs"},
+    {"id": "shreya_hi_news", "name": "Shreya", "style": "News Anchor", "lang": "HI", "group": "News & Docs"},
+    {"id": "simran_hi_news", "name": "Simran", "style": "News Anchor", "lang": "HI", "group": "News & Docs"},
+    {"id": "ashwin_en_sports_energetic", "name": "Ashwin", "style": "Energetic Sports", "lang": "EN", "group": "News & Docs"},
+    # Stories, Drama & Social
+    {"id": "mukul_hi_suspense", "name": "Mukul", "style": "Suspense Drama", "lang": "HI", "group": "Stories & Social"},
+    {"id": "rustom_en_suspense", "name": "Rustom", "style": "Suspense Drama", "lang": "EN", "group": "Stories & Social"},
+    {"id": "sanchita_hi_romantic", "name": "Sanchita", "style": "Warm Story", "lang": "HI", "group": "Stories & Social"},
+    {"id": "ritu_hi_social_lively", "name": "Ritu", "style": "Lively Social", "lang": "HI", "group": "Stories & Social"},
+    {"id": "rehan_hi_social", "name": "Rehan", "style": "Social Host", "lang": "HI", "group": "Stories & Social"},
+    {"id": "ojas_en_social", "name": "Ojas", "style": "Social Host", "lang": "EN", "group": "Stories & Social"},
+    # Regional Narration
+    {"id": "harpreet_pa_narration", "name": "Harpreet", "style": "Punjabi Narration", "lang": "PA", "group": "Regional"},
+    {"id": "mrunal_mr_narration", "name": "Mrunal", "style": "Marathi Narration", "lang": "MR", "group": "Regional"},
+    {"id": "mukul_mr_stories", "name": "Mukul", "style": "Marathi Stories", "lang": "MR", "group": "Regional"},
+    {"id": "gokul_ta_narration", "name": "Gokul", "style": "Tamil Narration", "lang": "TA", "group": "Regional"},
+    {"id": "kavitha_te_narration", "name": "Kavitha", "style": "Telugu Narration", "lang": "TE", "group": "Regional"},
+    {"id": "tarun_te_narration", "name": "Tarun", "style": "Telugu Narration", "lang": "TE", "group": "Regional"},
+    {"id": "suchitra_kn_narration", "name": "Suchitra", "style": "Kannada Narration", "lang": "KN", "group": "Regional"},
+    {"id": "bimal_bn_suspense", "name": "Bimal", "style": "Bengali Drama", "lang": "BN", "group": "Regional"},
+]
+VALID_V4_SPEAKERS = {v["id"] for v in BULBUL_V4_VOICES}
 TTS_LANGUAGES = {"bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN",
                  "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
 
@@ -136,6 +206,7 @@ class SarvamSpeech:
         self.pitch: float = 0.0
         self.loudness: float = 1.0
         self.voice_preset: str = "default"
+        self.speaker_override: str = "auto"
         self.language_override: str = "auto"
 
     def _cache_file(self, *parts: bytes | str) -> Path | None:
@@ -197,6 +268,11 @@ class SarvamSpeech:
         if language not in TTS_LANGUAGES:
             language = "en-IN"
         early = early_voice()
+        custom_spk = (self.speaker_override or "auto").strip()
+        if custom_spk in VALID_V4_SPEAKERS:
+            if early and self.emotion_level != "off":
+                return marked, language, early[0], custom_spk
+            return raw_clean, language, "bulbul:v4-flash", custom_spk
         if early and self.emotion_level != "off":
             if language in VOICES:
                 preset = VOICE_PRESETS.get(self.voice_preset)
