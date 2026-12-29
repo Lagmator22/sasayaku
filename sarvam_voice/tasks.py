@@ -79,6 +79,14 @@ class TaskStore:
             cols = {r["name"] for r in db.execute("PRAGMA table_info(todos)").fetchall()}
             if "priority" not in cols:
                 db.execute("ALTER TABLE todos ADD COLUMN priority INTEGER NOT NULL DEFAULT 10")
+            if "created_at" not in cols:
+                db.execute("ALTER TABLE todos ADD COLUMN created_at TEXT NOT NULL DEFAULT ''")
+            rcols = {r["name"] for r in db.execute("PRAGMA table_info(reminders)").fetchall()}
+            if "created_at" not in rcols:
+                db.execute("ALTER TABLE reminders ADD COLUMN created_at TEXT NOT NULL DEFAULT ''")
+            dcols = {r["name"] for r in db.execute("PRAGMA table_info(drafts)").fetchall()}
+            if "created_at" not in dcols:
+                db.execute("ALTER TABLE drafts ADD COLUMN created_at TEXT NOT NULL DEFAULT ''")
 
     def _open(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=10)
@@ -95,7 +103,11 @@ class TaskStore:
 
     def add_todo(self, text: str, priority: str | int = "normal") -> int:
         rank = _priority_rank(priority)
-        return self._write("INSERT INTO todos (text, priority) VALUES (?, ?)", text, rank).lastrowid
+        ts = now().strftime(WHEN)
+        return self._write(
+            "INSERT INTO todos (text, priority, created_at) VALUES (?, ?, ?)",
+            text, rank, ts,
+        ).lastrowid
 
     def set_todo_priority(self, todo_id: int, priority: str | int) -> bool:
         rank = _priority_rank(priority)
@@ -134,6 +146,10 @@ class TaskStore:
                 db.execute("UPDATE todos SET priority = ? WHERE id = ?", (total - rank, row["id"]))
         return True
 
+    def set_reminder_done(self, reminder_id: int, done: bool = True) -> bool:
+        return self._write("UPDATE reminders SET fired = ? WHERE id = ?",
+                           int(done), reminder_id).rowcount == 1
+
     def delete_reminder(self, reminder_id: int) -> bool:
         return self._write("DELETE FROM reminders WHERE id = ?", reminder_id).rowcount == 1
 
@@ -149,10 +165,15 @@ class TaskStore:
         for r in self.reminders():
             if (r["text"], r["due"]) == (text, at):
                 return r["id"]
-        return self._write("INSERT INTO reminders (text, due) VALUES (?, ?)",
-                           text, at).lastrowid
+        ts = now().strftime(WHEN)
+        return self._write(
+            "INSERT INTO reminders (text, due, created_at) VALUES (?, ?, ?)",
+            text, at, ts,
+        ).lastrowid
 
-    def reminders(self) -> list[dict]:
+    def reminders(self, include_done: bool = False) -> list[dict]:
+        if include_done:
+            return self._all("SELECT * FROM reminders ORDER BY fired, due")
         return self._all("SELECT * FROM reminders WHERE fired = 0 ORDER BY due")
 
     def due(self) -> list[dict]:
@@ -166,8 +187,11 @@ class TaskStore:
         return self._all("SELECT * FROM reminders WHERE id = ?", reminder_id)[0]
 
     def add_draft(self, recipient: str, text: str) -> int:
-        return self._write("INSERT INTO drafts (recipient, text) VALUES (?, ?)",
-                           recipient, text).lastrowid
+        ts = now().strftime(WHEN)
+        return self._write(
+            "INSERT INTO drafts (recipient, text, created_at) VALUES (?, ?, ?)",
+            recipient, text, ts,
+        ).lastrowid
 
     def drafts(self) -> list[dict]:
         return self._all("SELECT * FROM drafts ORDER BY id DESC LIMIT 5")
@@ -229,7 +253,7 @@ class TaskStore:
         return "\n".join(lines)
 
     def snapshot(self) -> dict:
-        return {"todos": self.todos(), "reminders": self.reminders(),
+        return {"todos": self.todos(), "reminders": self.reminders(include_done=True),
                 "drafts": self.drafts(), "memories": self.memories(),
                 "due": [r["id"] for r in self.due()]}
 

@@ -141,7 +141,7 @@ html.theme-fading .sky-whisper{
 }
 
 html,body{
-  height:100%;width:100%;overflow:hidden;overscroll-behavior:none;
+  height:100%;width:100%;max-width:100vw;overflow:hidden;overflow-x:hidden;overscroll-behavior:none;
   background:var(--bg);color:var(--ink);font-family:var(--font-ui);
   -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
   transition:background-color 480ms var(--ease),color 360ms var(--ease);
@@ -203,7 +203,7 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 }
 .pill-accent{background:var(--accent);color:var(--accent-ink);border-color:transparent;font-weight:600}
 .pill-ghost{background:transparent;border:1px solid transparent;color:var(--ink-2)}
-.pill-icon{width:36px;padding:0}
+.pill-icon{width:36px;padding:0;flex-shrink:0}
 .pill-sm{height:30px;padding:0 12px;font-size:12px}
 .pill-icon.pill-sm{width:30px;padding:0}
 .pill-danger{background:rgba(244,63,94,0.14);color:var(--err);border:1px solid rgba(244,63,94,0.38)}
@@ -586,11 +586,13 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 
 /* Smoothly Expanding Speak Action Capsule (Zero Clipped Tooltip Shadows!) */
 .dock-capsule{
+  position:relative;
   display:inline-flex;align-items:center;gap:7px;padding:7px;
   border-radius:var(--r-pill);background:var(--surface);border:1px solid var(--border-strong);
-  box-shadow:var(--shadow);max-width:96vw;
+  box-shadow:var(--shadow);max-width:calc(100vw - 24px);
   transition:border-color 240ms var(--ease),box-shadow 240ms var(--ease);
 }
+.dock-capsule > .pill{flex-shrink:0}
 .dock-capsule:hover{border-color:var(--border-hover)}
 .dock-extra{
   display:grid;grid-template-columns:0fr;opacity:0;overflow:hidden;
@@ -599,6 +601,33 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .dock-capsule.expanded .dock-extra{grid-template-columns:1fr;opacity:1}
 .dock-extra-inner{
   display:flex;align-items:center;gap:6px;overflow:hidden;min-width:0;padding-left:4px;
+}
+/* Adaptive Mobile/Narrow Viewport: + becomes a 3D floating drop-up menu so dock NEVER overflows! */
+@media (max-width:680px){
+  .voice-stage{overflow-x:hidden;padding:10px 12px 24px}
+  .dock-capsule{gap:5px;padding:6px;max-width:calc(100vw - 20px)}
+  .dock-capsule .pill{padding:0 12px;font-size:12.5px}
+  .dock-capsule .pill-icon{width:36px;padding:0}
+  .dock-extra{
+    position:absolute;right:4px;bottom:calc(100% + 12px);z-index:95;
+    display:flex;grid-template-columns:none;overflow:visible;
+    min-width:176px;padding:8px;border-radius:20px;
+    background:var(--popover);border:1px solid var(--border-strong);
+    box-shadow:0 18px 44px rgba(0,0,0,0.42),0 4px 12px rgba(0,0,0,0.22),inset 0 1px 0 rgba(255,255,255,0.12);
+    transform-origin:bottom right;
+    opacity:0;transform:translate3d(0,10px,0) scale(0.92);pointer-events:none;
+    transition:opacity 200ms var(--ease),transform 280ms var(--spring);
+  }
+  .dock-capsule.expanded .dock-extra{
+    opacity:1;transform:translate3d(0,0,0) scale(1);pointer-events:auto;
+  }
+  .dock-extra-inner{
+    flex-direction:column;align-items:stretch;width:100%;gap:4px;padding:0;overflow:visible;
+  }
+  .dock-extra-inner .pill{
+    width:100%;justify-content:flex-start;height:38px;padding:0 13px;border-radius:13px;font-size:13px;
+  }
+  .dock-extra-inner .pill:active{transform:scale(0.96)}
 }
 .dock-capsule.expanded.settled .dock-extra,
 .dock-capsule.expanded.settled .dock-extra-inner{overflow:visible}
@@ -1093,7 +1122,10 @@ input[type="range"].knob-range:active{cursor:grabbing}
 .list-row .meta{font-size:12px;color:var(--ink-2);margin-top:2px}
 .row-acts{display:flex;align-items:center;gap:4px;flex-shrink:0}
 
-.term-frame{width:100%;height:100%;border:none;background:#07080a}
+.term-frame{width:100%;height:100%;border:none;background:var(--bg);opacity:0;transition:opacity 220ms var(--ease)}
+.term-frame.ready{opacity:1}
+.screen-frame{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#skyScreenImg{pointer-events:none;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 
 /* ==================== CLAUDE-STYLE SETTINGS MODAL (<dialog>) ==================== */
 dialog:modal{
@@ -1265,7 +1297,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
         <div class="theme-dots">
           <button type="button" class="t-dot t-dot-obs" data-set-theme="obsidian" data-tip="Obsidian Red" aria-label="Obsidian Red theme"></button>
           <button type="button" class="t-dot t-dot-alp" data-set-theme="alpine" data-tip="Intel White" aria-label="Intel Alpine White theme"></button>
-          <button type="button" class="t-dot t-dot-sag" data-set-theme="sage" data-tip="Sage Ink" aria-label="Sage Ink theme"></button>
+          <button type="button" class="t-dot t-dot-sag" data-set-theme="sage" data-tip="Sage Ink" data-tip-align="right" aria-label="Sage Ink theme"></button>
         </div>
       </div>
       <button type="button" class="nav-btn" id="openSettingsBtn">
@@ -1411,7 +1443,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
         </div>
 
         <div class="screen-frame" id="screenFrame">
-          <img id="skyScreenImg" alt="Live screen view">
+          <img id="skyScreenImg" alt="Live screen view" draggable="false">
           <svg class="sky-svg" id="skySvg" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
           <div class="sky-hl-box" id="skyHlBox"></div>
           <div class="sky-bubble" id="skyBubble"></div>
@@ -1537,7 +1569,20 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
         <div class="theme-dots">
           <button type="button" class="t-dot t-dot-obs" data-set-theme="obsidian" data-tip="Obsidian Red" aria-label="Obsidian Red theme"></button>
           <button type="button" class="t-dot t-dot-alp" data-set-theme="alpine" data-tip="Intel White" aria-label="Intel Alpine White theme"></button>
-          <button type="button" class="t-dot t-dot-sag" data-set-theme="sage" data-tip="Sage Ink" aria-label="Sage Ink theme"></button>
+          <button type="button" class="t-dot t-dot-sag" data-set-theme="sage" data-tip="Sage Ink" data-tip-align="right" aria-label="Sage Ink theme"></button>
+        </div>
+      </div>
+      <div class="set-row">
+        <div class="set-row-lbl"><strong data-i18n="ui_lang">Interface Language</strong><span data-i18n="ui_lang_sub">Translate the entire app UI (Indian + global languages)</span></div>
+        <div class="voice-pick" id="uiLangWrap">
+          <button type="button" class="voice-pick-btn" id="uiLangBtn" aria-haspopup="listbox" aria-expanded="false">
+            <span id="uiLangLbl">English</span>
+            <svg class="ic ic-sm"><use href="#ic-chevron"/></svg>
+          </button>
+          <div class="voice-pick-pop" id="uiLangPop" role="listbox">
+            <input type="text" class="voice-pick-search" id="uiLangSearch" placeholder="Search 29 languages…" autocomplete="off">
+            <div class="voice-pick-list" id="uiLangList"></div>
+          </div>
         </div>
       </div>
       <div class="set-row">
@@ -1712,11 +1757,25 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   </div>
 </dialog>
 
-<!-- Centered Spacious Transcript Modal (Matches Settings Modal!) -->
+<!-- Centered Spacious Transcript Modal (Matches Settings Modal + Sarvam Mayura Translate!) -->
 <dialog id="transcriptDialog" closedby="any" aria-labelledby="tsTitle">
   <div class="ts-head">
     <h1 id="tsTitle">Transcript</h1>
-    <div style="display:flex;align-items:center;gap:6px">
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+      <select id="tsTransLang" class="pill pill-sm" aria-label="Translate language" style="height:30px;padding:0 10px;background:var(--surface-2);color:var(--ink);cursor:pointer">
+        <option value="hi-IN">Hindi</option>
+        <option value="pa-IN">Punjabi</option>
+        <option value="en-IN">English</option>
+        <option value="mr-IN">Marathi</option>
+        <option value="ta-IN">Tamil</option>
+        <option value="te-IN">Telugu</option>
+        <option value="bn-IN">Bengali</option>
+        <option value="kn-IN">Kannada</option>
+        <option value="gu-IN">Gujarati</option>
+        <option value="ml-IN">Malayalam</option>
+        <option value="od-IN">Odia</option>
+      </select>
+      <button type="button" class="pill pill-sm" id="tsTranslateBtn">Translate</button>
       <button type="button" class="pill pill-ghost pill-sm" id="copyTsMdBtn">
         <svg class="ic ic-sm"><use href="#ic-copy"/></svg><span>Copy .md</span>
       </button>
@@ -2489,10 +2548,25 @@ function setTheme(next, ev=null) {
 }
 $$('[data-set-theme]').forEach(b => b.onclick = (e) => setTheme(b.dataset.setTheme, e));
 setTheme(state.theme);
+function stopTerminalVoice() {
+  try { $('#tuiFrame')?.contentWindow?.postMessage({type:'sasayaku-voice-stop'}, location.origin); } catch {}
+}
 window.addEventListener('message', (ev) => {
-  if (ev.data?.type === 'sasayaku-theme-cycle') {
+  if (ev.origin !== location.origin || !ev.data) return;
+  if (ev.data.type === 'sasayaku-theme-cycle') {
     const order = ['obsidian', 'alpine', 'sage'];
     setTheme(order[(order.indexOf(state.theme) + 1) % order.length]);
+  } else if (ev.data.type === 'sasayaku-term-ready') {
+    $('#tuiFrame')?.classList.add('ready');
+  } else if (ev.data.type === 'sasayaku-voice-claim' && ev.data.owner === 'terminal') {
+    // Global single-voice mutex: Terminal claimed mic -> stop Voice & Skydive immediately!
+    abortActiveTurn();
+    if (state.skydiveActive) setSkydiveActive(false, false);
+    else {
+      try { state.duplex?.stop?.(); } catch {}
+      stopAudio();
+      setOrbState('idle');
+    }
   }
 });
 
@@ -2667,9 +2741,12 @@ function switchView(v) {
   try { closeHistMenu(); } catch {}
   $('#dockCapsule')?.classList.remove('expanded', 'settled');
   if (v === 'terminal') {
-    setTimeout(() => {
-      try { $('#tuiFrame')?.contentWindow?.postMessage({type: 'sasayaku-refit'}, location.origin); } catch {}
-    }, 360);
+    const tf = $('#tuiFrame');
+    if (tf && state.tuiLoaded) {
+      setTimeout(() => {
+        try { tf.contentWindow?.postMessage({type: 'sasayaku-refit'}, location.origin); } catch {}
+      }, 260);
+    }
   }
   requestAnimationFrame(() => syncAllSegs(true));
   setTimeout(() => syncAllSegs(true), 90);
@@ -2696,11 +2773,13 @@ function switchView(v) {
   if (v === 'terminal') {
     const fr = $('#tuiFrame');
     if (!state.tuiLoaded) {
+      fr.classList.remove('ready');
       fr.onload = () => {
         try {
           fr.contentWindow?.postMessage({type:'sasayaku-theme', theme:state.theme}, '*');
           fr.contentWindow?.postMessage({type:'sasayaku-refit'}, location.origin);
         } catch {}
+        setTimeout(() => fr.classList.add('ready'), 650);
       };
       fr.src = '/tui';
       state.tuiLoaded = true;
@@ -3362,6 +3441,7 @@ function ensureDuplex() {
 
 async function toggleMic() {
   unlockAudio();
+  stopTerminalVoice();
   const d = ensureDuplex();
   if (!d) return;
   // If agent is currently speaking, tapping Speak/Orb interrupts cleanly & keeps listening!
@@ -3418,6 +3498,168 @@ $('#copyTsMdBtn').onclick = async () => {
   const ok = await copyTextToClipboard(buildChatMarkdown(getActiveSession()));
   toast(ok ? 'Transcript copied (.md)' : 'Copy failed');
 };
+$('#tsTranslateBtn').onclick = async () => {
+  const sess = getActiveSession();
+  const lastA = [...(sess?.messages || [])].reverse().find(m => m.role === 'assistant');
+  if (!lastA) { toast('No assistant reply to translate yet'); return; }
+  const target = $('#tsTransLang')?.value || 'hi-IN';
+  btnFlash($('#tsTranslateBtn'), 'loading');
+  try {
+    const r = await fetch('/api/translate', {
+      method:'POST', headers:{...H, 'Content-Type':'application/json'},
+      body: JSON.stringify({text: lastA.text, target_language_code: target, source_language_code: 'auto'}),
+    });
+    const d = await r.json();
+    if (!r.ok || !d.translated_text) { toast(d.message || 'Translate failed'); return; }
+    const row = document.createElement('div');
+    row.className = 'log-row';
+    row.style.borderLeft = '3px solid var(--ok)';
+    row.innerHTML = `<div style="font-size:11px;color:var(--muted);margin-bottom:4px">Sarvam Translate (Mayura · ${esc(target)})</div>${formatTranscriptHtml(d.translated_text)}`;
+    $('#tsBody').appendChild(row);
+    $('#tsBody').scrollTop = $('#tsBody').scrollHeight;
+    btnFlash($('#tsTranslateBtn'), 'done');
+  } catch { toast('Translate failed'); }
+};
+
+/* ---------- Full Interface Language Switcher (All 11 Indian + 18 Global ChatGPT Languages) ---------- */
+const UI_LANGS = [
+  {code:'en', name:'English', native:'English', grp:'Global', rtl:false},
+  {code:'hi', name:'Hindi', native:'हिन्दी', grp:'Indian Languages', rtl:false},
+  {code:'pa', name:'Punjabi', native:'ਪੰਜਾਬੀ', grp:'Indian Languages', rtl:false},
+  {code:'mr', name:'Marathi', native:'मराठी', grp:'Indian Languages', rtl:false},
+  {code:'ta', name:'Tamil', native:'தமிழ்', grp:'Indian Languages', rtl:false},
+  {code:'te', name:'Telugu', native:'తెలుగు', grp:'Indian Languages', rtl:false},
+  {code:'bn', name:'Bengali', native:'বাংলা', grp:'Indian Languages', rtl:false},
+  {code:'kn', name:'Kannada', native:'ಕನ್ನಡ', grp:'Indian Languages', rtl:false},
+  {code:'gu', name:'Gujarati', native:'ગુજરાતી', grp:'Indian Languages', rtl:false},
+  {code:'ml', name:'Malayalam', native:'മലയാളം', grp:'Indian Languages', rtl:false},
+  {code:'od', name:'Odia', native:'ଓଡ଼ିଆ', grp:'Indian Languages', rtl:false},
+  {code:'es', name:'Spanish', native:'Español', grp:'Global', rtl:false},
+  {code:'fr', name:'French', native:'Français', grp:'Global', rtl:false},
+  {code:'de', name:'German', native:'Deutsch', grp:'Global', rtl:false},
+  {code:'ja', name:'Japanese', native:'日本語', grp:'Global', rtl:false},
+  {code:'ko', name:'Korean', native:'한국어', grp:'Global', rtl:false},
+  {code:'zh', name:'Chinese', native:'简体中文', grp:'Global', rtl:false},
+  {code:'ar', name:'Arabic', native:'العربية', grp:'Global', rtl:true},
+  {code:'pt', name:'Portuguese', native:'Português', grp:'Global', rtl:false},
+  {code:'ru', name:'Russian', native:'Русский', grp:'Global', rtl:false},
+  {code:'it', name:'Italian', native:'Italiano', grp:'Global', rtl:false},
+  {code:'nl', name:'Dutch', native:'Nederlands', grp:'Global', rtl:false},
+  {code:'tr', name:'Turkish', native:'Türkçe', grp:'Global', rtl:false},
+  {code:'id', name:'Indonesian', native:'Bahasa Indonesia', grp:'Global', rtl:false},
+  {code:'vi', name:'Vietnamese', native:'Tiếng Việt', grp:'Global', rtl:false},
+  {code:'th', name:'Thai', native:'ไทย', grp:'Global', rtl:false},
+  {code:'pl', name:'Polish', native:'Polski', grp:'Global', rtl:false},
+  {code:'uk', name:'Ukrainian', native:'Українська', grp:'Global', rtl:false},
+  {code:'ur', name:'Urdu', native:'اردو', grp:'Global', rtl:true},
+];
+const UI_DICT = {
+  en:{new_s:'New session',voice:'Voice',skydive:'Skydive',vault:'Vault',tasks:'Tasks',terminal:'Terminal',history:'History',theme:'Theme',settings:'Settings',ready:'Ready',speak:'Speak',attach:'Attach',scan:'Scan',transcript:'Transcript',general:'General',voice_tone:'Voice & Tone',sys_prompt:'System Prompt',safety:'Safety & Audit'},
+  hi:{new_s:'नया सत्र',voice:'वॉइस',skydive:'स्काईडाइव',vault:'वॉल्ट',tasks:'कार्य',terminal:'टर्मिनल',history:'इतिहास',theme:'थीम',settings:'सेटिंग्स',ready:'तैयार',speak:'बोलें',attach:'अटैच',scan:'स्कैन',transcript:'ट्रांसक्रिप्ट',general:'सामान्य',voice_tone:'आवाज़ और टोन',sys_prompt:'सिस्टम प्रॉम्प्ट',safety:'सुरक्षा और ऑडिट'},
+  pa:{new_s:'ਨਵਾਂ ਸੈਸ਼ਨ',voice:'ਆਵਾਜ਼',skydive:'ਸਕਾਈਡਾਈਵ',vault:'ਵਾਲਟ',tasks:'ਕੰਮ',terminal:'ਟਰਮੀਨਲ',history:'ਇਤਿਹਾਸ',theme:'ਥੀਮ',settings:'ਸੈਟਿੰਗਾਂ',ready:'ਤਿਆਰ',speak:'ਬੋਲੋ',attach:'ਨੱਥੀ ਕਰੋ',scan:'ਸਕੈਨ',transcript:'ਟ੍ਰਾਂਸਕ੍ਰਿਪਟ',general:'ਆਮ',voice_tone:'ਆਵਾਜ਼ ਅਤੇ ਟੋਨ',sys_prompt:'ਸਿਸਟਮ ਪ੍ਰੋਂਪਟ',safety:'ਸੁਰੱਖਿਆ'},
+  mr:{new_s:'नवीन सत्र',voice:'आवाज',skydive:'स्कायडाइव्ह',vault:'व्हॉल्ट',tasks:'कामे',terminal:'टर्मिनल',history:'इतिहास',theme:'थीम',settings:'सेटिंग्ज',ready:'तयार',speak:'बोला',attach:'जोडा',scan:'स्कॅन',transcript:'प्रतिलेख',general:'सामान्य',voice_tone:'आवाज व टोन',sys_prompt:'सिस्टम प्रॉम्प्ट',safety:'सुरक्षा'},
+  ta:{new_s:'புதிய அமர்வு',voice:'குரல்',skydive:'ஸ்கைடைவ்',vault:'வால்ட்',tasks:'பணிகள்',terminal:'டெர்மினல்',history:'வரலாறு',theme:'தீம்',settings:'அமைப்புகள்',ready:'தயார்',speak:'பேசு',attach:'இணை',scan:'ஸ்கேன்',transcript:'உரையாடல்',general:'பொது',voice_tone:'குரல் & தொனி',sys_prompt:'சிஸ்டம் ப்ராம்ட்',safety:'பாதுகாப்பு'},
+  te:{new_s:'కొత్త సెషన్',voice:'వాయిస్',skydive:'స్కైడైవ్',vault:'వాల్ట్',tasks:'పనులు',terminal:'టెర్మినల్',history:'చరిత్ర',theme:'థీమ్',settings:'సెట్టింగ్స్',ready:'సిద్ధం',speak:'మాట్లాడండి',attach:'జతచేయి',scan:'స్కాన్',transcript:'ట్రాన్స్క్రిప్ట్',general:'సాధారణం',voice_tone:'వాయిస్ & టోన్',sys_prompt:'సిస్టమ్ ప్రాంప్ట్',safety:'భద్రత'},
+  bn:{new_s:'নতুন সেশন',voice:'ভয়েস',skydive:'স্কাইডাইভ',vault:'ভল্ট',tasks:'কাজ',terminal:'টার্মিনাল',history:'ইতিহাস',theme:'থিম',settings:'সেটিংস',ready:'প্রস্তুত',speak:'বলুন',attach:'সংযুক্ত',scan:'স্ক্যান',transcript:'ট্রান্সক্রিপ্ট',general:'সাধারণ',voice_tone:'ভয়েস ও টোন',sys_prompt:'সিস্টেম প্রম্পট',safety:'নিরাপত্তা'},
+  kn:{new_s:'ಹೊಸ ಸೆಷನ್',voice:'ಧ್ವನಿ',skydive:'ಸ್ಕೈಡೈವ್',vault:'ವಾಲ್ಟ್',tasks:'ಕಾರ್ಯಗಳು',terminal:'ಟರ್ಮಿನಲ್',history:'ಇತಿಹಾಸ',theme:'ಥೀಮ್',settings:'ಸೆಟ್ಟಿಂಗ್‌ಗಳು',ready:'ಸಿದ್ಧ',speak:'ಮಾತನಾಡಿ',attach:'ಲಗತ್ತಿಸಿ',scan:'ಸ್ಕ್ಯಾನ್',transcript:'ಪ್ರತಿಲಿಪಿ',general:'ಸಾಮಾನ್ಯ',voice_tone:'ಧ್ವನಿ & ಟೋನ್',sys_prompt:'ಸಿಸ್ಟಮ್ ಪ್ರಾಂಪ್ಟ್',safety:'ಸುರಕ್ಷತೆ'},
+  gu:{new_s:'નવું સત્ર',voice:'વૉઇસ',skydive:'સ્કાયડાઇવ',vault:'વૉલ્ટ',tasks:'કાર્યો',terminal:'ટર્મિનલ',history:'ઇતિહાસ',theme:'થીમ',settings:'સેટિંગ્સ',ready:'તૈયાર',speak:'બોલો',attach:'જોડો',scan:'સ્કેન',transcript:'ટ્રાન્સક્રિપ્ટ',general:'સામાન્ય',voice_tone:'અવાજ અને ટોન',sys_prompt:'સિસ્ટમ પ્રોમ્પ્ટ',safety:'સુરક્ષા'},
+  ml:{new_s:'പുതിയ സെഷൻ',voice:'വോയിസ്',skydive:'സ്കൈഡൈവ്',vault:'വോൾട്ട്',tasks:'ജോലികൾ',terminal:'ടെർമിനൽ',history:'ചരിത്രം',theme:'തീം',settings:'ക്രമീകരണങ്ങൾ',ready:'തയ്യാർ',speak:'സംസാരിക്കുക',attach:'ചേർക്കുക',scan:'സ്കാൻ',transcript:'ട്രാൻസ്ക്രിപ്റ്റ്',general:'പൊതുവായത്',voice_tone:'ശബ്ദവും ടോണും',sys_prompt:'സിസ്റ്റം പ്രോംപ്റ്റ്',safety:'സുരക്ഷ'},
+  od:{new_s:'ନୂତନ ଅଧିବେଶନ',voice:'ଭଏସ୍',skydive:'ସ୍କାଇଡାଇଭ୍',vault:'ଭଲ୍ଟ',tasks:'କାର୍ଯ୍ୟ',terminal:'ଟର୍ମିନାଲ୍',history:'ଇତିହାସ',theme:'ଥିମ୍',settings:'ସେଟିଂସ୍',ready:'ପ୍ରସ୍ତୁତ',speak:'କୁହନ୍ତୁ',attach:'ସଂଲଗ୍ନ',scan:'ସ୍କ୍ୟାନ୍',transcript:'ଟ୍ରାନ୍ସକ୍ରିପ୍ଟ',general:'ସାଧାରଣ',voice_tone:'ସ୍ୱର',sys_prompt:'ସିଷ୍ଟମ୍ ପ୍ରମ୍ପ୍ଟ',safety:'ସୁରକ୍ଷା'},
+  es:{new_s:'Nueva sesión',voice:'Voz',skydive:'Skydive',vault:'Bóveda',tasks:'Tareas',terminal:'Terminal',history:'Historial',theme:'Tema',settings:'Ajustes',ready:'Listo',speak:'Hablar',attach:'Adjuntar',scan:'Escanear',transcript:'Transcripción',general:'General',voice_tone:'Voz y tono',sys_prompt:'Prompt del sistema',safety:'Seguridad'},
+  fr:{new_s:'Nouvelle session',voice:'Voix',skydive:'Skydive',vault:'Coffre',tasks:'Tâches',terminal:'Terminal',history:'Historique',theme:'Thème',settings:'Paramètres',ready:'Prêt',speak:'Parler',attach:'Joindre',scan:'Scanner',transcript:'Transcription',general:'Général',voice_tone:'Voix et ton',sys_prompt:'Prompt système',safety:'Sécurité'},
+  de:{new_s:'Neue Sitzung',voice:'Sprache',skydive:'Skydive',vault:'Tresor',tasks:'Aufgaben',terminal:'Terminal',history:'Verlauf',theme:'Design',settings:'Einstellungen',ready:'Bereit',speak:'Sprechen',attach:'Anhängen',scan:'Scannen',transcript:'Transkript',general:'Allgemein',voice_tone:'Stimme & Ton',sys_prompt:'System-Prompt',safety:'Sicherheit'},
+  ja:{new_s:'新しいセッション',voice:'音声',skydive:'Skydive',vault:'保管庫',tasks:'タスク',terminal:'ターミナル',history:'履歴',theme:'テーマ',settings:'設定',ready:'準備完了',speak:'話す',attach:'添付',scan:'スキャン',transcript:'文字起こし',general:'一般',voice_tone:'音声とトーン',sys_prompt:'システムプロンプト',safety:'安全性'},
+  ko:{new_s:'새 세션',voice:'음성',skydive:'Skydive',vault:'보관함',tasks:'할 일',terminal:'터미널',history:'기록',theme:'테마',settings:'설정',ready:'준비됨',speak:'말하기',attach:'첨부',scan:'스캔',transcript:'대화록',general:'일반',voice_tone:'음성 및 톤',sys_prompt:'시스템 프롬프트',safety:'안전 및 감사'},
+  zh:{new_s:'新会话',voice:'语音',skydive:'Skydive',vault:'资料库',tasks:'任务',terminal:'终端',history:'历史',theme:'主题',settings:'设置',ready:'就绪',speak:'说话',attach:'附件',scan:'扫描',transcript:'对话记录',general:'通用',voice_tone:'声音与语调',sys_prompt:'系统提示词',safety:'安全与审计'},
+  ar:{new_s:'جلسة جديدة',voice:'الصوت',skydive:'Skydive',vault:'الخزينة',tasks:'المهام',terminal:'الطرفية',history:'السجل',theme:'المظهر',settings:'الإعدادات',ready:'جاهز',speak:'تحدث',attach:'إرفاق',scan:'مسح',transcript:'النص',general:'عام',voice_tone:'الصوت والنبرة',sys_prompt:'موجه النظام',safety:'الأمان'},
+  pt:{new_s:'Nova sessão',voice:'Voz',skydive:'Skydive',vault:'Cofre',tasks:'Tarefas',terminal:'Terminal',history:'Histórico',theme:'Tema',settings:'Configurações',ready:'Pronto',speak:'Falar',attach:'Anexar',scan:'Digitalizar',transcript:'Transcrição',general:'Geral',voice_tone:'Voz e tom',sys_prompt:'Prompt do sistema',safety:'Segurança'},
+  ru:{new_s:'Новая сессия',voice:'Голос',skydive:'Skydive',vault:'Хранилище',tasks:'Задачи',terminal:'Терминал',history:'История',theme:'Тема',settings:'Настройки',ready:'Готов',speak:'Говорить',attach:'Прикрепить',scan:'Сканировать',transcript:'Расшифровка',general:'Общие',voice_tone:'Голос и тон',sys_prompt:'Системный промпт',safety:'Безопасность'},
+  it:{new_s:'Nuova sessione',voice:'Voce',skydive:'Skydive',vault:'Archivio',tasks:'Attività',terminal:'Terminale',history:'Cronologia',theme:'Tema',settings:'Impostazioni',ready:'Pronto',speak:'Parla',attach:'Allega',scan:'Scansiona',transcript:'Trascrizione',general:'Generale',voice_tone:'Voce e tono',sys_prompt:'Prompt di sistema',safety:'Sicurezza'},
+  nl:{new_s:'Nieuwe sessie',voice:'Spraak',skydive:'Skydive',vault:'Kluis',tasks:'Taken',terminal:'Terminal',history:'Geschiedenis',theme:'Thema',settings:'Instellingen',ready:'Klaar',speak:'Spreek',attach:'Bijvoegen',scan:'Scannen',transcript:'Transcript',general:'Algemeen',voice_tone:'Stem & toon',sys_prompt:'Systeemprompt',safety:'Veiligheid'},
+  tr:{new_s:'Yeni oturum',voice:'Ses',skydive:'Skydive',vault:'Kasa',tasks:'Görevler',terminal:'Terminal',history:'Geçmiş',theme:'Tema',settings:'Ayarlar',ready:'Hazır',speak:'Konuş',attach:'Ekle',scan:'Tara',transcript:'Transkript',general:'Genel',voice_tone:'Ses ve Ton',sys_prompt:'Sistem İstemi',safety:'Güvenlik'},
+  id:{new_s:'Sesi baru',voice:'Suara',skydive:'Skydive',vault:'Brankas',tasks:'Tugas',terminal:'Terminal',history:'Riwayat',theme:'Tema',settings:'Pengaturan',ready:'Siap',speak:'Bicara',attach:'Lampirkan',scan:'Pindai',transcript:'Transkrip',general:'Umum',voice_tone:'Suara & Nada',sys_prompt:'Prompt Sistem',safety:'Keamanan'},
+  vi:{new_s:'Phiên mới',voice:'Giọng nói',skydive:'Skydive',vault:'Kho tài liệu',tasks:'Nhiệm vụ',terminal:'Terminal',history:'Lịch sử',theme:'Giao diện',settings:'Cài đặt',ready:'Sẵn sàng',speak:'Nói',attach:'Đính kèm',scan:'Quét',transcript:'Bản ghi',general:'Chung',voice_tone:'Giọng & Âm sắc',sys_prompt:'Lời nhắc hệ thống',safety:'An toàn'},
+  th:{new_s:'เซสชันใหม่',voice:'เสียง',skydive:'Skydive',vault:'คลังเอกสาร',tasks:'งาน',terminal:'เทอร์มินัล',history:'ประวัติ',theme:'ธีม',settings:'การตั้งค่า',ready:'พร้อม',speak:'พูด',attach:'แนบไฟล์',scan:'สแกน',transcript:'บทสนทนา',general:'ทั่วไป',voice_tone:'เสียงและโทน',sys_prompt:'พรอมต์ระบบ',safety:'ความปลอดภัย'},
+  pl:{new_s:'Nowa sesja',voice:'Głos',skydive:'Skydive',vault:'Sejf',tasks:'Zadania',terminal:'Terminal',history:'Historia',theme:'Motyw',settings:'Ustawienia',ready:'Gotowy',speak:'Mów',attach:'Załącz',scan:'Skanuj',transcript:'Transkrypcja',general:'Ogólne',voice_tone:'Głos i ton',sys_prompt:'Prompt systemowy',safety:'Bezpieczeństwo'},
+  uk:{new_s:'Нова сесія',voice:'Голос',skydive:'Skydive',vault:'Сховище',tasks:'Завдання',terminal:'Термінал',history:'Історія',theme:'Тема',settings:'Налаштування',ready:'Готовий',speak:'Говорити',attach:'Додати',scan:'Сканувати',transcript:'Транскрипт',general:'Загальні',voice_tone:'Голос і тон',sys_prompt:'Системний промпт',safety:'Безпека'},
+  ur:{new_s:'نیا سیشن',voice:'آواز',skydive:'سکائی ڈائیو',vault:'والٹ',tasks:'کام',terminal:'ٹرمینل',history:'تاریخچہ',theme:'تھیم',settings:'ترتیبات',ready:'تیار',speak:'بولیں',attach:'منسلک',scan:'اسکین',transcript:'تحریر',general:'عمومی',voice_tone:'آواز اور لہجہ',sys_prompt:'سسٹم پرامپٹ',safety:'تحفظ'},
+};
+let curUiLang = localStorage.getItem('sasayaku_ui_lang') || 'en';
+function applyUiLang(code, silent = false) {
+  const meta = UI_LANGS.find(l => l.code === code) || UI_LANGS[0];
+  curUiLang = meta.code;
+  localStorage.setItem('sasayaku_ui_lang', curUiLang);
+  document.documentElement.lang = curUiLang;
+  document.documentElement.dir = meta.rtl ? 'rtl' : 'ltr';
+  const d = UI_DICT[curUiLang] || UI_DICT.en;
+  const setTxt = (sel, val) => { const el = $(sel); if (el && val) el.textContent = val; };
+  setTxt('#newChatBtn span', d.new_s);
+  setTxt('.nav-btn[data-view="voice"] > span:nth-of-type(2)', d.voice);
+  setTxt('.nav-btn[data-view="skydive"] > span:nth-of-type(2)', d.skydive);
+  setTxt('.nav-btn[data-view="books"] > span:nth-of-type(2)', d.vault);
+  setTxt('.nav-btn[data-view="tasks"] > span:nth-of-type(2)', d.tasks);
+  setTxt('.nav-btn[data-view="terminal"] > span:nth-of-type(2)', d.terminal);
+  setTxt('.sec-lbl', d.history);
+  setTxt('.theme-row > span', d.theme);
+  setTxt('#openSettingsBtn span', d.settings);
+  setTxt('#setTitle', d.settings);
+  setTxt('#tsTitle', d.transcript);
+  if (state.orbState === 'idle') setTxt('#stateLabel', d.ready);
+  if (!state.busyTurn && !state.playing && (!state.duplex || !state.duplex.isActive())) setTxt('#micLbl', d.speak);
+  setTxt('#uploadBtn span', d.attach);
+  setTxt('#voiceSkyLbl', d.skydive);
+  setTxt('#scanBillBtn span', d.scan);
+  setTxt('#toggleLogBtn span', d.transcript);
+  setTxt('.set-nav .nav-btn[data-spane="general"] > span:nth-of-type(2)', d.general);
+  setTxt('.set-nav .nav-btn[data-spane="voice"] > span:nth-of-type(2)', d.voice_tone);
+  setTxt('.set-nav .nav-btn[data-spane="prompt"] > span:nth-of-type(2)', d.sys_prompt);
+  setTxt('.set-nav .nav-btn[data-spane="safety"] > span:nth-of-type(2)', d.safety);
+  setTxt('#uiLangLbl', meta.native === meta.name ? meta.name : `${meta.name} · ${meta.native}`);
+  if (!silent) toast(`UI Language: ${meta.name}`);
+}
+function renderUiLangPicker(query = '') {
+  const list = $('#uiLangList'); if (!list) return;
+  const q = query.trim().toLowerCase();
+  list.innerHTML = '';
+  const groups = new Map();
+  for (const l of UI_LANGS) {
+    if (q && !`${l.name} ${l.native} ${l.code} ${l.grp}`.toLowerCase().includes(q)) continue;
+    if (!groups.has(l.grp)) groups.set(l.grp, []);
+    groups.get(l.grp).push(l);
+  }
+  for (const [g, items] of groups.entries()) {
+    const h = document.createElement('div'); h.className = 'voice-grp'; h.textContent = g;
+    list.appendChild(h);
+    items.forEach(l => {
+      const b = document.createElement('button'); b.type = 'button';
+      b.className = 'voice-opt' + (curUiLang === l.code ? ' active' : '');
+      b.innerHTML = `<span class="voice-opt-main"><span>${esc(l.name)}</span><span class="voice-opt-sub">${esc(l.native)}</span></span><span class="voice-lang-tag">${esc(l.code.toUpperCase())}</span>`;
+      b.onclick = () => {
+        applyUiLang(l.code);
+        renderUiLangPicker($('#uiLangSearch')?.value || '');
+        $('#uiLangWrap')?.classList.remove('open');
+        $('#uiLangBtn')?.setAttribute('aria-expanded', 'false');
+      };
+      list.appendChild(b);
+    });
+  }
+}
+$('#uiLangBtn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const wrap = $('#uiLangWrap');
+  const open = !wrap.classList.contains('open');
+  wrap.classList.toggle('open', open);
+  $('#uiLangBtn').setAttribute('aria-expanded', String(open));
+  if (open) { renderUiLangPicker($('#uiLangSearch')?.value || ''); setTimeout(() => $('#uiLangSearch')?.focus(), 50); }
+});
+$('#uiLangSearch')?.addEventListener('input', (e) => renderUiLangPicker(e.target.value));
+$('#uiLangPop')?.addEventListener('click', (e) => e.stopPropagation());
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#uiLangWrap')) { $('#uiLangWrap')?.classList.remove('open'); $('#uiLangBtn')?.setAttribute('aria-expanded', 'false'); }
+  if (!e.target.closest('#dockCapsule')) { $('#dockCapsule')?.classList.remove('expanded', 'settled'); }
+});
+applyUiLang(curUiLang, true);
+renderUiLangPicker('');
 
 function buildCustomHeaders(base) {
   const inst = ($('#customInst').value || ROLE_PROMPTS[state.role] || '').trim();
@@ -3951,20 +4193,102 @@ $('#skyClearAnnBtn').onclick = async () => {
   $('#skySvg').innerHTML = '';
 };
 
-// Direct click on live screen preview clicks/taps the exact normalized coordinate
-$('#screenFrame').addEventListener('click', async (e) => {
-  if (e.target.closest('button') || e.target.closest('#skyBubble') || e.target.closest('#skyHlBox')) return;
-  const r = $('#screenFrame').getBoundingClientRect();
-  const x = Math.round(((e.clientX - r.left) / r.width) * 1000);
-  const y = Math.round(((e.clientY - r.top) / r.height) * 1000);
-  flyClickyTo(x, y, true);
-  if (state.skyTarget === 'android') {
-    await fetch('/api/android/action', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({kind:'tap', x, y})}).catch(()=>{});
+// Precision Letterbox-Compensated Single-Touch & Cursor Remote Control (Zero Ghost Drag!)
+function getScreenCoords(clientX, clientY) {
+  const img = $('#skyScreenImg');
+  const frame = $('#screenFrame');
+  const fr = frame.getBoundingClientRect();
+  const ir = img.getBoundingClientRect();
+  let left = ir.left, top = ir.top, width = ir.width, height = ir.height;
+  if (img.naturalWidth && img.naturalHeight && ir.width && ir.height) {
+    const natRatio = img.naturalWidth / img.naturalHeight;
+    const boxRatio = ir.width / ir.height;
+    if (boxRatio > natRatio) {
+      width = ir.height * natRatio;
+      left = ir.left + (ir.width - width) / 2;
+    } else {
+      height = ir.width / natRatio;
+      top = ir.top + (ir.height - height) / 2;
+    }
   } else {
-    await fetch('/api/desktop/action', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({kind:'mouse', action:'click', coords:{x, y}, value:`screen (${x},${y})`})}).catch(()=>{});
+    left = fr.left; top = fr.top; width = fr.width; height = fr.height;
   }
-  setTimeout(refreshScreen, 240);
-});
+  const x = Math.max(0, Math.min(1000, Math.round(((clientX - left) / Math.max(1, width)) * 1000)));
+  const y = Math.max(0, Math.min(1000, Math.round(((clientY - top) / Math.max(1, height)) * 1000)));
+  return { x, y };
+}
+(() => {
+  const frame = $('#screenFrame');
+  if (!frame) return;
+  let downPt = null, downTime = 0, lastTapAt = 0;
+  frame.addEventListener('dragstart', (e) => e.preventDefault());
+  frame.addEventListener('contextmenu', (e) => {
+    if (e.target.closest('button')) return;
+    e.preventDefault();
+  });
+  frame.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('button') || e.target.closest('#skyBubble') || e.target.closest('#skyHlBox')) return;
+    e.preventDefault();
+    downPt = { clientX: e.clientX, clientY: e.clientY, ...getScreenCoords(e.clientX, e.clientY) };
+    downTime = performance.now();
+    try { frame.setPointerCapture(e.pointerId); } catch {}
+  });
+  frame.addEventListener('pointerup', async (e) => {
+    if (!downPt) return;
+    const start = downPt;
+    downPt = null;
+    try { if (frame.hasPointerCapture(e.pointerId)) frame.releasePointerCapture(e.pointerId); } catch {}
+    const end = getScreenCoords(e.clientX, e.clientY);
+    const dist = Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY);
+    const nowMs = performance.now();
+    if (dist > 22) {
+      flyClickyTo(end.x, end.y, false);
+      if (state.skyTarget === 'android') {
+        await fetch('/api/android/action', {
+          method:'POST', headers:{...H,'Content-Type':'application/json'},
+          body:JSON.stringify({kind:'swipe', x1:start.x, y1:start.y, x2:end.x, y2:end.y}),
+        }).catch(()=>{});
+      } else {
+        const dy = e.clientY - start.clientY;
+        await fetch('/api/desktop/action', {
+          method:'POST', headers:{...H,'Content-Type':'application/json'},
+          body:JSON.stringify({kind:'mouse', action:'scroll', coords:{x:start.x, y:start.y}, clicks: dy > 0 ? 4 : -4, value:`swipe (${start.x},${start.y})->(${end.x},${end.y})`}),
+        }).catch(()=>{});
+      }
+      setTimeout(refreshScreen, 260);
+      return;
+    }
+    const isDouble = (nowMs - lastTapAt) < 320;
+    lastTapAt = nowMs;
+    flyClickyTo(end.x, end.y, true);
+    hapticTick(6);
+    if (state.skyTarget === 'android') {
+      await fetch('/api/android/action', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({kind:'tap', x:end.x, y:end.y})}).catch(()=>{});
+    } else {
+      await fetch('/api/desktop/action', {
+        method:'POST', headers:{...H,'Content-Type':'application/json'},
+        body:JSON.stringify({kind:'mouse', action: isDouble ? 'double_click' : 'click', coords:{x:end.x, y:end.y}, value:`screen (${end.x},${end.y})`}),
+      }).catch(()=>{});
+    }
+    setTimeout(refreshScreen, 240);
+  });
+  frame.addEventListener('pointercancel', () => { downPt = null; });
+  frame.addEventListener('lostpointercapture', () => { downPt = null; });
+  let wheelLock = 0;
+  frame.addEventListener('wheel', (e) => {
+    if (state.skyTarget !== 'desktop') return;
+    e.preventDefault();
+    const nowMs = performance.now();
+    if (nowMs - wheelLock < 180) return;
+    wheelLock = nowMs;
+    const pt = getScreenCoords(e.clientX, e.clientY);
+    const clicks = e.deltaY > 0 ? -4 : 4;
+    fetch('/api/desktop/action', {
+      method:'POST', headers:{...H,'Content-Type':'application/json'},
+      body:JSON.stringify({kind:'mouse', action:'scroll', coords:pt, clicks, value:`scroll ${clicks}`}),
+    }).then(() => setTimeout(refreshScreen, 220)).catch(()=>{});
+  }, { passive: false });
+})();
 
 /* ---------- Connect Device Modal (iPhone->Laptop + Android Wireless ADB) ---------- */
 const connDlg = $('#connectDialog');
@@ -4038,6 +4362,7 @@ async function setSkydiveActive(on, switchToView=false) {
     unlockAudio(true);
     syncSkydiveUI();
     if (switchToView) switchView('skydive');
+    stopTerminalVoice();
     refreshScreen(); loadDesktopStatus();
     if (!state.skyLiveTimer) {
       state.skyLiveTimer = setInterval(() => {
@@ -4575,12 +4900,22 @@ async function loadUploads() {
   } catch {}
 }
 
+function formatWhenStamp(raw) {
+  if (!raw) return '';
+  const m = String(raw).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+  if (!m) return String(raw);
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
+  if (Number.isNaN(d.getTime())) return String(raw);
+  return d.toLocaleString(undefined, { weekday:'short', day:'numeric', month:'short', hour:'numeric', minute:'2-digit' });
+}
+
 async function loadTasks() {
   if (state.draggingTask) return;
   try {
     const d = await (await fetch('/api/tasks', {headers:H})).json();
     const todos = d.todos || [], rems = d.reminders || [], drafts = d.drafts || [];
-    $('#navTasksCnt').textContent = todos.filter(t => !t.done).length + rems.length;
+    const pendingRemCnt = rems.filter(r => !r.fired).length;
+    $('#navTasksCnt').textContent = todos.filter(t => !t.done).length + pendingRemCnt;
 
     const tl = $('#todosList');
     tl.innerHTML = todos.length ? '' : '<div class="sub-text">No tasks yet.</div>';
@@ -4594,8 +4929,16 @@ async function loadTasks() {
       grip.setAttribute('data-tip', 'Drag to reorder');
       grip.innerHTML = '<svg class="ic ic-sm"><use href="#ic-grip"/></svg>';
       const chk = document.createElement('button'); chk.type='button'; chk.className='pill pill-icon pill-sm';
+      const bodyWrap = document.createElement('div'); bodyWrap.style.cssText = 'flex:1;min-width:0';
       const txt = document.createElement('div'); txt.className='txt';
       txt.textContent = t.text;
+      bodyWrap.appendChild(txt);
+      const tsStr = formatWhenStamp(t.created_at);
+      if (tsStr) {
+        const meta = document.createElement('div'); meta.className = 'meta';
+        meta.textContent = tsStr;
+        bodyWrap.appendChild(meta);
+      }
       const paintRow = () => {
         const done = Boolean(t.done);
         chk.setAttribute('data-tip', done ? 'Mark incomplete' : 'Mark done');
@@ -4606,18 +4949,16 @@ async function loadTasks() {
       };
       paintRow();
       chk.onclick = () => {
-        // 0ms instant optimistic toggle (never waits 2s for tunnel roundtrip!)
         t.done = !t.done;
         paintRow();
         hapticTick(6);
-        $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.length;
+        $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.filter(r => !r.fired).length;
         fetch(`/api/done/${t.id}`, {
           method:'POST',
           headers:{...H, 'Content-Type':'application/json'},
           body: JSON.stringify({done: Boolean(t.done)}),
         }).then(r => { if (!r.ok) loadTasks(); }).catch(() => loadTasks());
       };
-      // Hold & Drag to Reorder Priority (Cursor + Mobile Touch)
       grip.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
         e.preventDefault();
@@ -4691,28 +5032,63 @@ async function loadTasks() {
         el.remove();
         const remIdx = todos.indexOf(t);
         if (remIdx >= 0) todos.splice(remIdx, 1);
-        $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.length;
+        $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.filter(r => !r.fired).length;
         if (!todos.length) tl.innerHTML = '<div class="sub-text">No tasks yet.</div>';
         fetch(`/api/todos/${t.id}/delete`, {method:'POST', headers:H}).catch(() => loadTasks());
       };
-      acts.append(up, dn, del); el.append(grip, chk, txt, acts); tl.appendChild(el);
+      acts.append(up, dn, del); el.append(grip, chk, bodyWrap, acts); tl.appendChild(el);
     });
 
     const rl = $('#remindersList');
     rl.innerHTML = rems.length ? '' : '<div class="sub-text">No reminders scheduled.</div>';
     rems.forEach(rm => {
       const el = document.createElement('div'); el.className = 'list-row';
-      el.innerHTML = `<div style="flex:1;min-width:0"><div class="txt">${esc(rm.text)}</div><div class="meta">${esc(rm.when || rm.due_at || '')}</div></div>`;
-      const del = document.createElement('button'); del.type='button'; del.className='pill pill-ghost pill-icon pill-sm'; del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
-      del.onclick = async () => { await fetch(`/api/reminders/${rm.id}/delete`, {method:'POST', headers:H}); loadTasks(); };
-      el.appendChild(del); rl.appendChild(el);
+      const chk = document.createElement('button'); chk.type='button'; chk.className='pill pill-icon pill-sm';
+      const bodyWrap = document.createElement('div'); bodyWrap.style.cssText = 'flex:1;min-width:0';
+      const txt = document.createElement('div'); txt.className = 'txt';
+      txt.textContent = rm.text;
+      const dueStr = formatWhenStamp(rm.due || rm.when || rm.due_at);
+      const meta = document.createElement('div'); meta.className = 'meta';
+      bodyWrap.append(txt, meta);
+      const paintRem = () => {
+        const done = Boolean(rm.fired);
+        chk.setAttribute('data-tip', done ? 'Re-enable reminder' : 'Mark reminder done');
+        chk.setAttribute('aria-label', done ? 'Re-enable reminder' : 'Mark reminder done');
+        chk.innerHTML = done ? '<svg class="ic ic-sm" style="color:var(--ok)"><use href="#ic-check"/></svg>' : '';
+        txt.style.textDecoration = done ? 'line-through' : 'none';
+        txt.style.opacity = done ? '0.5' : '1';
+        meta.textContent = dueStr ? (done ? `Completed · ${dueStr}` : `Due · ${dueStr}`) : (done ? 'Completed' : 'Scheduled');
+      };
+      paintRem();
+      chk.onclick = () => {
+        rm.fired = rm.fired ? 0 : 1;
+        paintRem();
+        hapticTick(6);
+        $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.filter(r => !r.fired).length;
+        fetch(`/api/reminders/${rm.id}/done`, {
+          method:'POST',
+          headers:{...H, 'Content-Type':'application/json'},
+          body: JSON.stringify({done: Boolean(rm.fired)}),
+        }).then(r => { if (!r.ok) loadTasks(); }).catch(() => loadTasks());
+      };
+      const del = document.createElement('button'); del.type='button'; del.className='pill pill-ghost pill-icon pill-sm'; del.setAttribute('data-tip','Delete'); del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
+      del.onclick = () => {
+        el.remove();
+        const idx = rems.indexOf(rm);
+        if (idx >= 0) rems.splice(idx, 1);
+        $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.filter(r => !r.fired).length;
+        if (!rems.length) rl.innerHTML = '<div class="sub-text">No reminders scheduled.</div>';
+        fetch(`/api/reminders/${rm.id}/delete`, {method:'POST', headers:H}).catch(() => loadTasks());
+      };
+      el.append(chk, bodyWrap, del); rl.appendChild(el);
     });
 
     const dl = $('#draftsList');
     dl.innerHTML = drafts.length ? '' : '<div class="sub-text">No drafts yet.</div>';
     drafts.forEach(dr => {
       const el = document.createElement('div'); el.className = 'list-row';
-      el.innerHTML = `<div style="flex:1;min-width:0"><div class="txt">${esc(dr.recipient || 'Draft')}</div><div class="meta">${esc(dr.body || dr.text || '')}</div></div>`;
+      const tsStr = formatWhenStamp(dr.created_at);
+      el.innerHTML = `<div style="flex:1;min-width:0"><div class="txt">${esc(dr.recipient || 'Draft')}</div><div class="meta">${esc(dr.body || dr.text || '')}${tsStr ? ` · ${esc(tsStr)}` : ''}</div></div>`;
       const acts = document.createElement('div'); acts.className = 'row-acts';
       const cp = document.createElement('button'); cp.type='button'; cp.className='pill pill-ghost pill-icon pill-sm'; cp.setAttribute('data-tip','Copy'); cp.innerHTML='<svg class="ic ic-sm"><use href="#ic-copy"/></svg>';
       cp.onclick = () => { navigator.clipboard.writeText(dr.body || dr.text || ''); btnFlash(cp); toast('Copied'); };

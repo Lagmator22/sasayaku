@@ -437,6 +437,8 @@
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
   }
   #speak-btn:hover { color: var(--btn-pri-ink); opacity: 0.92; background: var(--btn-pri-bg); }
+  #speak-btn:focus, #speak-btn:focus-visible { outline: none; }
+  #speak-btn:focus-visible { box-shadow: 0 0 0 2px var(--line-hi), 0 4px 16px rgba(0, 0, 0, 0.22); }
   #speak-btn.live {
     background: var(--accent);
     color: var(--accent-ink);
@@ -1058,6 +1060,10 @@ function connectTerminal({ autoStartVoice = false, reattachSid = null } = {}) {
       if (msg.reattached) term.reset();
       sessionId = msg.sid;
       if (startVoiceOnSession) { startVoiceOnSession = false; duplex.start(); }
+      setTimeout(() => {
+        exactFit(true);
+        try { if (isEmbeddedFrame) window.parent.postMessage({ type: "sasayaku-term-ready" }, location.origin); } catch {}
+      }, 180);
     } else if (msg.type === "out") queueTermWrite(msg.data);
     else if (msg.type === "audio_wav") { routeToLoudspeaker(); playWavBase64(msg.wav, msg.text || ""); }
     else if (msg.type === "audio_local") speakLocal(msg.text, msg.language);
@@ -1157,8 +1163,13 @@ window.addEventListener("message", (ev) => {
     document.body.classList.toggle("kb-open", parentKbOpen);
     scheduleFit(120);
   } else if (ev.data.type === "sasayaku-refit") {
-    setTimeout(() => exactFit(true), 120);
-    setTimeout(() => exactFit(true), 480);
+    setTimeout(() => {
+      exactFit(true);
+      try { if (isEmbeddedFrame) window.parent.postMessage({ type: "sasayaku-term-ready" }, location.origin); } catch {}
+    }, 120);
+  } else if (ev.data.type === "sasayaku-voice-stop") {
+    try { if (duplex.isActive()) duplex.stop(); } catch {}
+    try { stopPlayback(); } catch {}
   }
 });
 window.addEventListener("resize", syncViewport);
@@ -1608,12 +1619,15 @@ const duplex = window.createDuplexEngine({
 function toggleVoice() {
   unlockAudio();
   if (tuiExited || !sessionId) {
+    try { if (isEmbeddedFrame) window.parent.postMessage({ type: "sasayaku-voice-claim", owner: "terminal" }, location.origin); } catch {}
     connectTerminal({ autoStartVoice: true });
     toast("Starting OVAT & listening");
     return;
   }
-  if (!duplex.isActive()) duplex.start();
-  else {
+  if (!duplex.isActive()) {
+    try { if (isEmbeddedFrame) window.parent.postMessage({ type: "sasayaku-voice-claim", owner: "terminal" }, location.origin); } catch {}
+    duplex.start();
+  } else {
     if (duplex.isSpeaking()) duplex.flush();
     stopPlayback();
     duplex.stop();
