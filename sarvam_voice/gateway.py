@@ -14,7 +14,7 @@ from collections.abc import Iterator
 
 import httpx
 
-from sarvam_voice.agent import (CLOCK, NEUTRAL, THINK_MARK, TURN_RESERVE_INR,
+from sarvam_voice.agent import (CLOCK, LOOK_IT_UP, NEUTRAL, THINK_MARK, TURN_RESERVE_INR,
                                 with_clock)
 from sarvam_voice.expression import HOW_TO_ACT, Cleaner, Script
 from sarvam_voice.ledger import ROOT, Ledger, llm_cost
@@ -45,7 +45,10 @@ def effort(messages: list[dict]) -> str:
     if f"{THINK_MARK}DEEP" in str(messages[0].get("content")):
         return "medium"
     asked = next((m for m in reversed(messages) if m.get("role") == "user"), {})
-    return "low" if len(str(asked.get("content") or "")) > 280 else "none"
+    question = str(asked.get("content") or "")
+    # Without a moment's thought three of five "today's headlines" were made up
+    # instead of looked up; with it none of five was, half a second later.
+    return "low" if len(question) > 280 or LOOK_IT_UP in question else "none"
 
 
 class Gateway:

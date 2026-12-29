@@ -421,15 +421,17 @@ class VoiceAgent:
         # The model copies the style of its earlier replies. When the person has
         # just changed the role or the language, the prompt alone loses to them.
         role, chat = custom_instructions.strip(), before > 1
+        live = bool(LIVE.search(text)) and not offline
+        spoken_so_far = self._was[1] if self._was is not None else ""
+        if (reply_language in LANG_LABELS and not explicit_language
+                and (role or chat) and (live or reply_language != spoken_so_far)):
+            llm_input = f"[Reply in {LANG_LABELS[reply_language]}]\n{llm_input}"
         if chat and self._was is not None:
-            if reply_language != self._was[1] and not explicit_language:
-                llm_input = (f"[Reply in {LANG_LABELS.get(reply_language or '', 'the language of this message')}]"
-                             f"\n{llm_input}")
             if role != self._was[0]:
                 now_be = ("From now on follow ACTIVE ROLE." if role
                           else "Drop it and speak in your own usual way again.")
                 llm_input = f"[Your role has changed. {now_be}]\n{llm_input}"
-        if LIVE.search(text) and not offline:
+        if live:
             llm_input = f"{LOOK_IT_UP}\n{llm_input}"
         used_offline = offline
         try:
