@@ -1349,7 +1349,11 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 
 #prismDialog{width:min(92vw,440px)}
 #cmdDialog{width:min(94vw,660px)}
-#cmdSearch{height:48px;font-size:15px;padding:0 20px}
+#cmdSearch{flex:none;flex-shrink:0;width:100%;height:48px;min-height:48px;font-size:15px;padding:0 20px}
+#taskComposerDialog input.field,#taskComposerDialog textarea.field,
+#taskEditDialog input.field,#taskEditDialog textarea.field,
+#vaultInstDialog textarea.field{flex:0 0 auto;width:100%}
+#taskComposerDialog .field[type="datetime-local"],#taskComposerDialog #tcDraftRec{flex:1;width:auto}
 .dlg-body{padding:22px;display:flex;flex-direction:column;gap:14px}
 .dlg-head{display:flex;align-items:center;justify-content:space-between}
 .dlg-head h1{font-family:var(--font-display);font-size:18px;font-weight:600}
@@ -5662,10 +5666,10 @@ async function loadTasks() {
     $('#navTasksCnt').textContent = todos.filter(t => !t.done).length + pendingRemCnt;
 
     const tl = $('#todosList');
-    tl.innerHTML = todos.length ? '' : '<div class="sub-text">No tasks yet.</div>';
-    todos.forEach((t, idx) => {
+    tl.innerHTML = todos.length ? '' : `<div class="sub-text">${esc(t('no_tasks'))}</div>`;
+    todos.forEach((td, idx) => {
       const el = document.createElement('div'); el.className = 'list-row';
-      el.dataset.tid = String(t.id);
+      el.dataset.tid = String(td.id);
       const grip = document.createElement('button');
       grip.type = 'button';
       grip.className = 'drag-grip';
@@ -5675,16 +5679,16 @@ async function loadTasks() {
       const chk = document.createElement('button'); chk.type='button'; chk.className='pill pill-icon pill-sm';
       const bodyWrap = document.createElement('div'); bodyWrap.style.cssText = 'flex:1;min-width:0';
       const txt = document.createElement('div'); txt.className='txt';
-      txt.textContent = t.text;
+      txt.textContent = td.text;
       bodyWrap.appendChild(txt);
-      const tsStr = formatWhenStamp(t.created_at);
+      const tsStr = formatWhenStamp(td.created_at);
       if (tsStr) {
         const meta = document.createElement('div'); meta.className = 'meta';
         meta.textContent = tsStr;
         bodyWrap.appendChild(meta);
       }
       const paintRow = () => {
-        const done = Boolean(t.done);
+        const done = Boolean(td.done);
         chk.setAttribute('data-tip', done ? 'Mark incomplete' : 'Mark done');
         chk.setAttribute('aria-label', done ? 'Mark incomplete' : 'Mark done');
         chk.innerHTML = done ? '<svg class="ic ic-sm" style="color:var(--ok)"><use href="#ic-check"/></svg>' : '';
@@ -5693,14 +5697,14 @@ async function loadTasks() {
       };
       paintRow();
       chk.onclick = () => {
-        t.done = !t.done;
+        td.done = !td.done;
         paintRow();
         hapticTick(6);
         $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.filter(r => !r.fired).length;
-        fetch(`/api/done/${t.id}`, {
+        fetch(`/api/done/${td.id}`, {
           method:'POST',
           headers:{...H, 'Content-Type':'application/json'},
-          body: JSON.stringify({done: Boolean(t.done)}),
+          body: JSON.stringify({done: Boolean(td.done)}),
         }).then(r => { if (!r.ok) loadTasks(); }).catch(() => loadTasks());
       };
       grip.addEventListener('pointerdown', (e) => {
@@ -5747,7 +5751,7 @@ async function loadTasks() {
           if (diff !== 0) {
             const dir = diff < 0 ? 'up' : 'down';
             for (let s = 0; s < Math.abs(diff); s++) {
-              await fetch(`/api/todos/${t.id}/move`, {
+              await fetch(`/api/todos/${td.id}/move`, {
                 method:'POST', headers:{...H,'Content-Type':'application/json'},
                 body:JSON.stringify({direction: dir}),
               }).catch(() => {});
@@ -5762,25 +5766,25 @@ async function loadTasks() {
       });
       const acts = document.createElement('div'); acts.className = 'row-acts';
       const ed = document.createElement('button'); ed.type='button'; ed.className='pill pill-ghost pill-icon pill-sm'; ed.setAttribute('data-tip', t('edit')); ed.innerHTML='<svg class="ic ic-sm"><use href="#ic-edit"/></svg>';
-      ed.onclick = () => openTaskEditModal('todo', t);
+      ed.onclick = () => openTaskEditModal('todo', td);
       const up = document.createElement('button'); up.type='button'; up.className='pill pill-ghost pill-icon pill-sm'; up.setAttribute('data-tip','Move up'); up.innerHTML='<svg class="ic ic-sm"><use href="#ic-up"/></svg>';
       up.onclick = () => {
         if (el.previousElementSibling) tl.insertBefore(el, el.previousElementSibling);
-        fetch(`/api/todos/${t.id}/move`, {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({direction:'up'})}).then(() => loadTasks()).catch(() => loadTasks());
+        fetch(`/api/todos/${td.id}/move`, {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({direction:'up'})}).then(() => loadTasks()).catch(() => loadTasks());
       };
       const dn = document.createElement('button'); dn.type='button'; dn.className='pill pill-ghost pill-icon pill-sm'; dn.setAttribute('data-tip','Move down'); dn.innerHTML='<svg class="ic ic-sm"><use href="#ic-down"/></svg>';
       dn.onclick = () => {
         if (el.nextElementSibling) tl.insertBefore(el.nextElementSibling, el);
-        fetch(`/api/todos/${t.id}/move`, {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({direction:'down'})}).then(() => loadTasks()).catch(() => loadTasks());
+        fetch(`/api/todos/${td.id}/move`, {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({direction:'down'})}).then(() => loadTasks()).catch(() => loadTasks());
       };
       const del = document.createElement('button'); del.type='button'; del.className='pill pill-ghost pill-icon pill-sm'; del.setAttribute('data-tip','Delete'); del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
       del.onclick = () => {
         el.remove();
-        const remIdx = todos.indexOf(t);
+        const remIdx = todos.indexOf(td);
         if (remIdx >= 0) todos.splice(remIdx, 1);
         $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.filter(r => !r.fired).length;
         if (!todos.length) tl.innerHTML = `<div class="sub-text">${esc(t('no_tasks'))}</div>`;
-        fetch(`/api/todos/${t.id}/delete`, {method:'POST', headers:H}).catch(() => loadTasks());
+        fetch(`/api/todos/${td.id}/delete`, {method:'POST', headers:H}).catch(() => loadTasks());
       };
       acts.append(ed, up, dn, del); el.append(grip, chk, bodyWrap, acts); tl.appendChild(el);
     });
