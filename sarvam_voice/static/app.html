@@ -5241,8 +5241,12 @@ $('#skyFsBtn')?.addEventListener('click', async () => {
     document.body.classList.remove('sky-fs');
   } else {
     try {
-      if (stage.requestFullscreen) await stage.requestFullscreen();
-      else document.body.classList.add('sky-fs');
+      if (stage.requestFullscreen) {
+        await stage.requestFullscreen();
+        if (document.fullscreenElement !== stage) document.body.classList.add('sky-fs');
+      } else {
+        document.body.classList.add('sky-fs');
+      }
     } catch {
       document.body.classList.add('sky-fs');
     }
@@ -5250,6 +5254,12 @@ $('#skyFsBtn')?.addEventListener('click', async () => {
   syncSkyFsIcon();
 });
 document.addEventListener('fullscreenchange', syncSkyFsIcon);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.body.classList.contains('sky-fs')) {
+    document.body.classList.remove('sky-fs');
+    syncSkyFsIcon();
+  }
+});
 
 async function loadAnnotations() { try { const r = await fetch('/api/desktop/annotations', {headers:H}); if (r.ok) { state.annotations = (await r.json()).annotations || []; renderAnnotations(); } } catch {} }
 
