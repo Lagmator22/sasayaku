@@ -737,29 +737,219 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .float-orb.hidden{opacity:0;pointer-events:none;transform:scale(0.8)}
 #orbMini{width:52px;height:52px;border-radius:50%;display:block;pointer-events:none}
 
-/* Centered Spacious Transcript Dialog (Matches Settings Modal!) */
+/* Centered Spacious Transcript Dialog + 3D Left/Right Chat Bubbles */
 #transcriptDialog{
-  width:min(92vw,720px);height:min(82dvh,660px);
+  width:min(94vw,760px);height:min(84dvh,680px);
   display:none;flex-direction:column;overflow:hidden;
 }
 #transcriptDialog[open]{display:flex}
 .ts-head{
   display:flex;align-items:center;justify-content:space-between;gap:10px;
-  padding:18px 22px;border-bottom:1px solid var(--border);flex-shrink:0;
+  padding:16px 20px;border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap;
 }
 .ts-head h1{font-family:var(--font-display);font-size:19px;font-weight:600;letter-spacing:-0.02em}
 .log-body{
   flex:1;min-height:0;overflow-y:auto;padding:20px 22px;
-  display:flex;flex-direction:column;gap:12px;text-align:left;
+  display:flex;flex-direction:column;gap:14px;text-align:left;
 }
-.log-row{
-  font-size:14.5px;line-height:1.62;padding:13px 16px;border-radius:16px;
-  background:var(--surface-2);border:1px solid var(--border);color:var(--ink);
-  word-break:break-word;
+.chat-msg{
+  display:flex;flex-direction:column;max-width:82%;gap:5px;
+  animation:vFade 240ms var(--spring) both;
 }
-.log-row.user{
-  border-left:3px solid var(--accent);background:var(--surface);font-weight:500;
+.chat-msg.user{align-self:flex-end;align-items:flex-end}
+.chat-msg.assistant{align-self:flex-start;align-items:flex-start}
+.chat-bubble{
+  position:relative;font-size:14px;line-height:1.62;padding:12px 16px;
+  border-radius:20px;word-break:break-word;
+  border:1px solid var(--border);
+  box-shadow:0 6px 18px rgba(0,0,0,0.16),inset 0 1px 0 rgba(255,255,255,0.06);
+  transition:transform 220ms var(--spring),box-shadow 220ms var(--ease),border-color 200ms var(--ease);
 }
+.chat-bubble:hover{
+  transform:translateY(-1px);
+  border-color:var(--border-hover);
+  box-shadow:0 10px 24px rgba(0,0,0,0.22),inset 0 1px 0 rgba(255,255,255,0.08);
+}
+.chat-msg.user .chat-bubble{
+  background:linear-gradient(180deg, color-mix(in srgb,var(--accent) 18%, var(--surface-2)) 0%, var(--surface-2) 100%);
+  border-color:color-mix(in srgb,var(--accent) 42%, var(--border));
+  border-bottom-right-radius:6px;
+  color:var(--ink);font-weight:450;
+}
+.chat-msg.assistant .chat-bubble{
+  background:var(--surface);
+  border-bottom-left-radius:6px;
+  color:var(--ink);
+}
+.chat-meta{
+  display:flex;align-items:center;gap:6px;padding:0 4px;
+  font-size:11px;color:var(--muted);
+}
+.chat-act{
+  display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;
+  border-radius:999px;font-size:11px;font-weight:500;color:var(--ink-2);
+  background:transparent;border:1px solid transparent;cursor:pointer;
+  transition:background-color 160ms var(--ease),color 160ms var(--ease),border-color 160ms var(--ease),transform 160ms var(--spring);
+}
+.chat-act:hover{background:var(--surface-hover);color:var(--ink);border-color:var(--border);transform:translateY(-1px)}
+.chat-act:active{transform:scale(0.95)}
+.chat-trans-card{
+  margin-top:8px;padding:10px 13px;border-radius:14px;
+  background:color-mix(in srgb, var(--ok) 9%, var(--surface-2));
+  border:1px solid color-mix(in srgb, var(--ok) 32%, var(--border));
+  font-size:13.5px;line-height:1.58;color:var(--ink);
+}
+.chat-trans-lbl{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  font-size:10.5px;font-weight:600;color:var(--ok);letter-spacing:0.02em;margin-bottom:4px;
+}
+
+/* Custom Smooth Minimal Orbital Loader */
+.sk-loader{
+  display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink-2);font-weight:500;
+}
+.sk-dots{display:inline-flex;align-items:center;gap:4px}
+.sk-dots i{
+  display:block;width:6px;height:6px;border-radius:50%;background:var(--accent);
+  animation:skDot 1.1s var(--ease) infinite;
+}
+.sk-dots i:nth-child(2){animation-delay:0.16s}
+.sk-dots i:nth-child(3){animation-delay:0.32s}
+@keyframes skDot{
+  0%,80%,100%{opacity:0.26;transform:scale(0.72) translateY(0)}
+  40%{opacity:1;transform:scale(1.18) translateY(-2px)}
+}
+
+/* Action Dropdowns (Export / Copy / Thinking Mode) */
+.act-dd{position:relative;display:inline-flex}
+.act-dd-pop{
+  position:absolute;top:calc(100% + 6px);right:0;min-width:176px;padding:6px;
+  border-radius:16px;background:var(--popover);border:1px solid var(--border-strong);
+  box-shadow:var(--shadow);z-index:95;display:flex;flex-direction:column;gap:2px;
+  opacity:0;visibility:hidden;pointer-events:none;
+  transform:translate3d(0,-6px,0) scale(0.96);transform-origin:top right;
+  transition:opacity 200ms var(--ease),transform 240ms var(--spring),visibility 200ms;
+}
+.act-dd.up .act-dd-pop{top:auto;bottom:calc(100% + 6px);transform-origin:bottom right;transform:translate3d(0,6px,0) scale(0.96)}
+.act-dd.left .act-dd-pop{right:auto;left:0;transform-origin:top left}
+.act-dd.open .act-dd-pop{opacity:1;visibility:visible;pointer-events:auto;transform:translate3d(0,0,0) scale(1)}
+.act-dd-item{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 11px;border-radius:11px;font-size:12.5px;font-weight:500;color:var(--ink);
+  text-align:left;cursor:pointer;background:transparent;
+  transition:background-color 150ms var(--ease),color 150ms var(--ease);
+}
+.act-dd-item:hover,.act-dd-item.active{background:var(--surface-hover);color:var(--ink)}
+.act-dd-item .tag{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+
+/* Obsidian Red-Dark ONLY: Pure Deep Black Modal Surfaces (Untouched on Intel White & Sage Ink!) */
+:root[data-theme="obsidian"] dialog:modal,
+:root[data-theme="obsidian"] #settingsDialog,
+:root[data-theme="obsidian"] #transcriptDialog,
+:root[data-theme="obsidian"] #cmdDialog,
+:root[data-theme="obsidian"] #taskComposerDialog,
+:root[data-theme="obsidian"] #taskEditDialog,
+:root[data-theme="obsidian"] #confirmEditDialog,
+:root[data-theme="obsidian"] #connectDialog,
+:root[data-theme="obsidian"] #prismDialog,
+:root[data-theme="obsidian"] #vaultInstDialog,
+:root[data-theme="obsidian"] #vaultMemDialog{
+  background:#060709;
+  border-color:rgba(255,255,255,0.12);
+  box-shadow:0 24px 64px rgba(0,0,0,0.86);
+}
+:root[data-theme="obsidian"] #settingsDialog .set-nav,
+:root[data-theme="obsidian"] #settingsDialog .set-top,
+:root[data-theme="obsidian"] #transcriptDialog .ts-head{
+  background:#060709;
+}
+:root[data-theme="obsidian"] dialog:modal .field,
+:root[data-theme="obsidian"] dialog:modal .seg,
+:root[data-theme="obsidian"] dialog:modal .voice-pick-btn,
+:root[data-theme="obsidian"] dialog:modal .voice-pick-pop,
+:root[data-theme="obsidian"] dialog:modal .act-dd-pop,
+:root[data-theme="obsidian"] dialog:modal .chat-msg.assistant .chat-bubble{
+  background:#0c0d11;
+}
+
+/* Claude-Projects-Style Knowledge Vault Workspace */
+.vault-wrap{
+  flex:1;overflow-y:auto;padding:20px 26px 88px;
+  max-width:1160px;width:100%;margin:0 auto;
+}
+.vault-grid{
+  display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:24px;align-items:start;
+}
+.vault-main{display:flex;flex-direction:column;gap:16px;min-width:0}
+.vault-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.vault-title{font-family:var(--font-display);font-size:28px;font-weight:500;letter-spacing:-0.025em;line-height:1.15}
+.vault-composer{
+  background:var(--surface);border:1px solid var(--border-strong);border-radius:22px;
+  padding:14px 16px 12px;display:flex;flex-direction:column;gap:10px;
+  box-shadow:0 12px 32px rgba(0,0,0,0.18),inset 0 1px 0 rgba(255,255,255,0.06);
+  transition:border-color 200ms var(--ease),box-shadow 220ms var(--ease);
+}
+.vault-composer:focus-within{border-color:var(--border-hover);box-shadow:0 16px 38px rgba(0,0,0,0.24),0 0 0 3px var(--accent-soft)}
+.vault-textarea{
+  width:100%;min-height:54px;max-height:180px;resize:none;border:none;outline:none;
+  background:transparent;color:var(--ink);font:inherit;font-size:14.5px;line-height:1.55;
+}
+.vault-textarea::placeholder{color:var(--muted)}
+.vault-comp-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.vault-comp-left,.vault-comp-right{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.vault-thread{
+  display:flex;flex-direction:column;gap:14px;padding:6px 2px;
+}
+.vault-cites{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.vault-cite-chip{
+  font-family:var(--mono);font-size:11px;padding:3px 9px;border-radius:999px;
+  background:var(--surface-2);border:1px solid var(--border);color:var(--ink-2);
+}
+.vault-reason{
+  margin-bottom:8px;padding:8px 11px;border-radius:12px;font-size:12px;color:var(--ink-2);
+  background:var(--surface-2);border:1px solid var(--border);
+}
+.vault-reason summary{cursor:pointer;font-weight:600;color:var(--ink)}
+.vault-recents-head{font-size:12.5px;font-weight:600;color:var(--ink-2);letter-spacing:0.01em;margin-top:4px}
+.vault-recents{display:flex;flex-direction:column;border-top:1px solid var(--border)}
+.vault-rec-row{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:13px 6px;border-bottom:1px solid var(--border);cursor:pointer;
+  transition:background-color 160ms var(--ease),padding-left 180ms var(--ease);
+}
+.vault-rec-row:hover{background:var(--surface-hover);padding-left:12px;border-radius:12px}
+.vault-rec-title{font-size:14px;font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vault-rec-time{font-size:12px;color:var(--muted);flex-shrink:0}
+.vault-side{display:flex;flex-direction:column;gap:12px;min-width:0}
+.vault-side-card{
+  background:var(--surface);border:1px solid var(--border);border-radius:20px;
+  padding:14px 16px;display:flex;flex-direction:column;gap:10px;
+}
+.vault-side-row{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 4px;border-bottom:1px solid var(--border);
+}
+.vault-side-row:last-child{border-bottom:none}
+.vault-side-lbl{display:flex;align-items:center;gap:9px;min-width:0}
+.vault-side-lbl strong{font-size:13.5px;font-weight:600;color:var(--ink)}
+.vault-side-lbl span{font-size:12px;color:var(--muted)}
+.vault-mini-dz{padding:16px 14px !important;border-radius:16px !important;gap:6px !important}
+@media (max-width:960px){
+  .vault-grid{grid-template-columns:1fr}
+  .vault-wrap{padding:14px 14px 86px}
+}
+
+/* Task Composer, Edit, Confirm & Vault Dialogs */
+#taskComposerDialog{width:min(94vw,620px);max-height:min(86dvh,660px);overflow:hidden}
+#taskComposerDialog[open]{display:flex;flex-direction:column}
+#taskEditDialog,#confirmEditDialog,#vaultInstDialog,#vaultMemDialog{width:min(94vw,520px);max-height:min(84dvh,620px);overflow:hidden}
+#taskEditDialog[open],#confirmEditDialog[open],#vaultInstDialog[open],#vaultMemDialog[open]{display:flex;flex-direction:column}
+.diff-box{
+  display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:16px;
+  background:var(--surface-2);border:1px solid var(--border);font-size:13.5px;
+}
+.diff-old{color:var(--err);text-decoration:line-through;opacity:0.85}
+.diff-new{color:var(--ok);font-weight:600}
 
 /* ==================== SIMPLIFIED SKYDIVE / VAULT / TASKS ==================== */
 .page-wrap{
@@ -1158,7 +1348,8 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 .audit-tbl td.mono{font-family:var(--mono);font-size:11px}
 
 #prismDialog{width:min(92vw,440px)}
-#cmdDialog{width:min(92vw,460px)}
+#cmdDialog{width:min(94vw,660px)}
+#cmdSearch{height:48px;font-size:15px;padding:0 20px}
 .dlg-body{padding:22px;display:flex;flex-direction:column;gap:14px}
 .dlg-head{display:flex;align-items:center;justify-content:space-between}
 .dlg-head h1{font-family:var(--font-display);font-size:18px;font-weight:600}
@@ -1434,11 +1625,11 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
       <div class="sky-stage" id="skyStage">
         <div class="sky-top-row">
           <div class="seg" id="skyTargetSeg">
-            <button type="button" class="active" data-target="desktop" id="skyDeskBtn">Computer</button>
-            <button type="button" data-target="android" id="skyAndBtn">Android</button>
+            <button type="button" class="active" data-target="desktop" id="skyDeskBtn" data-i18n="computer">Computer</button>
+            <button type="button" data-target="android" id="skyAndBtn" data-i18n="android">Android</button>
           </div>
           <button type="button" class="pill pill-sm" id="connectDevBtn">
-            <svg class="ic ic-sm"><use href="#ic-link"/></svg><span>Connect Device</span>
+            <svg class="ic ic-sm"><use href="#ic-link"/></svg><span data-i18n="connect_device">Connect Device</span>
           </button>
         </div>
 
@@ -1483,49 +1674,148 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
       </div>
     </section>
 
-    <!-- VIEW 3: MINIMAL VAULT -->
+    <!-- VIEW 3: CLAUDE-PROJECTS-STYLE KNOWLEDGE VAULT (Text + Voice + Deep Thinking + Files) -->
     <section class="view" id="view-books">
-      <div class="page-wrap">
-        <div class="dropzone" id="bookDropzone">
-          <span class="dz-ic"><svg class="ic ic-out"><use href="#ic-book"/></svg><svg class="ic ic-fill"><use href="#ic-book-fill"/></svg></span>
-          <div class="card-title">Knowledge Vault</div>
-          <div class="sub-text">Drop PDFs up to 250 MB (5,000+ pages), bills, or diagrams. Ask about them by voice.</div>
-          <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;justify-content:center">
-            <button type="button" class="pill pill-pri" id="booksPickBtn">Upload Files</button>
-            <button type="button" class="pill" id="booksScanBtn">Scan Invoice</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-head">
-            <div class="seg" id="vaultTabSeg">
-              <button type="button" class="active" data-vtab="docs">Documents</button>
-              <button type="button" data-vtab="imgs">Images</button>
+      <div class="vault-wrap">
+        <div class="vault-grid">
+          <div class="vault-main">
+            <div class="vault-head">
+              <div>
+                <h1 class="vault-title" data-i18n="vault_title">Knowledge Vault</h1>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px">
+                <button type="button" class="pill pill-sm" id="vaultNewChatBtn">
+                  <svg class="ic ic-sm"><use href="#ic-plus"/></svg><span data-i18n="new_chat">New chat</span>
+                </button>
+                <div class="act-dd" id="vaultExportDD">
+                  <button type="button" class="pill pill-ghost pill-sm" id="vaultExportBtn">
+                    <svg class="ic ic-sm"><use href="#ic-download"/></svg><span data-i18n="export">Export</span><svg class="ic ic-sm"><use href="#ic-chevron"/></svg>
+                  </button>
+                  <div class="act-dd-pop" role="menu">
+                    <button type="button" class="act-dd-item" data-vexp="copy"><span data-i18n="copy_md">Copy Markdown</span><span class="tag">MD</span></button>
+                    <button type="button" class="act-dd-item" data-vexp="md"><span data-i18n="export_md">Export Markdown</span><span class="tag">.md</span></button>
+                    <button type="button" class="act-dd-item" data-vexp="docx"><span data-i18n="export_docx">Export Word</span><span class="tag">.docx</span></button>
+                    <button type="button" class="act-dd-item" data-vexp="pdf"><span data-i18n="export_pdf">Export PDF</span><span class="tag">.pdf</span></button>
+                  </div>
+                </div>
+              </div>
             </div>
-            <button type="button" class="pill pill-sm" id="refreshVaultBtn">Refresh</button>
+
+            <div class="vault-composer">
+              <textarea id="vaultChatInput" class="vault-textarea" rows="2" placeholder="Ask Sasayaku about your books, PDFs, bills, or images…" data-i18n-ph="vault_ph"></textarea>
+              <div class="vault-comp-bar">
+                <div class="vault-comp-left">
+                  <button type="button" class="pill pill-ghost pill-icon pill-sm" id="booksPickBtn" data-tip="Upload Files" aria-label="Upload files">
+                    <svg class="ic ic-sm"><use href="#ic-plus"/></svg>
+                  </button>
+                  <button type="button" class="pill pill-ghost pill-sm" id="booksScanBtn">
+                    <svg class="ic ic-sm"><use href="#ic-scan"/></svg><span data-i18n="scan_invoice">Scan</span>
+                  </button>
+                  <div class="act-dd left" id="vaultThinkDD">
+                    <button type="button" class="pill pill-sm" id="vaultThinkBtn" aria-haspopup="listbox" aria-expanded="false">
+                      <span id="vaultThinkLbl">Balanced</span><svg class="ic ic-sm"><use href="#ic-chevron"/></svg>
+                    </button>
+                    <div class="act-dd-pop" role="listbox">
+                      <button type="button" class="act-dd-item" data-think="fast"><span data-i18n="think_fast">Fast</span><span class="tag">Direct</span></button>
+                      <button type="button" class="act-dd-item active" data-think="balanced"><span data-i18n="think_balanced">Balanced</span><span class="tag">105B</span></button>
+                      <button type="button" class="act-dd-item" data-think="deep"><span data-i18n="think_deep">Deep Thinking</span><span class="tag">High</span></button>
+                    </div>
+                  </div>
+                </div>
+                <div class="vault-comp-right">
+                  <button type="button" class="pill pill-ghost pill-icon pill-sm" id="vaultMicBtn" data-tip="Voice question" aria-label="Voice question">
+                    <svg class="ic ic-sm"><use href="#ic-mic"/></svg>
+                  </button>
+                  <button type="button" class="pill pill-pri pill-sm" id="vaultSendBtn" data-i18n="ask">Ask</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="vault-thread" id="vaultChatThread"></div>
+
+            <div id="vaultRecentsWrap">
+              <div class="vault-recents-head" data-i18n="recents">Recents</div>
+              <div class="vault-recents" id="vaultRecentsList"></div>
+            </div>
           </div>
-          <div class="list-stack" id="booksList"></div>
-          <div class="list-stack" id="uploadsList" style="display:none"></div>
+
+          <aside class="vault-side">
+            <div class="vault-side-card">
+              <div class="vault-side-row">
+                <div class="vault-side-lbl">
+                  <svg class="ic ic-sm"><use href="#ic-sliders"/></svg>
+                  <div><strong data-i18n="instructions">Instructions</strong><span id="vaultInstMeta" style="display:block">Project guidance</span></div>
+                </div>
+                <button type="button" class="pill pill-ghost pill-sm" id="vaultInstEditBtn" data-i18n="edit">Edit</button>
+              </div>
+              <div class="vault-side-row">
+                <div class="vault-side-lbl">
+                  <svg class="ic ic-sm"><use href="#ic-book"/></svg>
+                  <div><strong data-i18n="context">Context</strong><span id="vaultCtxCount" style="display:block">0 files</span></div>
+                </div>
+                <button type="button" class="pill pill-ghost pill-sm" id="vaultCtxAddBtn" data-i18n="add">Add</button>
+              </div>
+              <div class="vault-side-row">
+                <div class="vault-side-lbl">
+                  <svg class="ic ic-sm"><use href="#ic-shield"/></svg>
+                  <div><strong data-i18n="memory">Memory</strong><span id="vaultMemCount" style="display:block">0 saved</span></div>
+                </div>
+                <button type="button" class="pill pill-ghost pill-sm" id="vaultMemViewBtn" data-i18n="view">View</button>
+              </div>
+              <div class="vault-side-row">
+                <div class="vault-side-lbl">
+                  <svg class="ic ic-sm"><use href="#ic-list"/></svg>
+                  <div><strong data-i18n="scheduled">Scheduled</strong><span id="vaultSchedCount" style="display:block">0 upcoming</span></div>
+                </div>
+                <button type="button" class="pill pill-ghost pill-sm" id="vaultSchedAddBtn" data-i18n="add">Add</button>
+              </div>
+            </div>
+
+            <div class="dropzone vault-mini-dz" id="bookDropzone">
+              <span class="dz-ic"><svg class="ic ic-out"><use href="#ic-book"/></svg><svg class="ic ic-fill"><use href="#ic-book-fill"/></svg></span>
+              <div style="font-size:13px;font-weight:600" data-i18n="drop_files">Drop PDFs, bills, or images</div>
+              <div class="sub-text" style="font-size:11.5px" data-i18n="drop_files_sub">Up to 250 MB · Hybrid BM25 + RRF search</div>
+            </div>
+
+            <div class="vault-side-card">
+              <div class="card-head">
+                <div class="seg" id="vaultTabSeg">
+                  <button type="button" class="active" data-vtab="docs" data-i18n="documents">Documents</button>
+                  <button type="button" data-vtab="imgs" data-i18n="images">Images</button>
+                </div>
+                <button type="button" class="pill pill-ghost pill-icon pill-sm" id="refreshVaultBtn" data-tip="Refresh" aria-label="Refresh">
+                  <svg class="ic ic-sm"><use href="#ic-plus" style="transform:rotate(45deg);display:none"/><use href="#ic-list"/></svg>
+                </button>
+              </div>
+              <div class="list-stack" id="booksList"></div>
+              <div class="list-stack" id="uploadsList" style="display:none"></div>
+            </div>
+          </aside>
         </div>
       </div>
     </section>
 
-    <!-- VIEW 4: CLEAN SPACIOUS TASKS (Fixed Crushed Width!) -->
+    <!-- VIEW 4: UNIFIED TASKS, REMINDERS & DRAFTS STUDIO -->
     <section class="view" id="view-tasks">
       <div class="page-wrap">
         <div class="card">
           <div class="card-head">
-            <div class="card-title">Tasks</div>
+            <div style="display:flex;align-items:center;gap:10px">
+              <div class="card-title" data-i18n="tasks">Tasks</div>
+              <button type="button" class="pill pill-pri pill-sm" id="openTaskStudioBtn">
+                <svg class="ic ic-sm"><use href="#ic-plus"/></svg><span data-i18n="create_ai">New / AI</span>
+              </button>
+            </div>
             <div class="seg" id="taskTabSeg">
-              <button type="button" class="active" data-ttab="todos">To-Dos</button>
-              <button type="button" data-ttab="reminders">Reminders</button>
-              <button type="button" data-ttab="drafts">Drafts</button>
+              <button type="button" class="active" data-ttab="todos" data-i18n="todos">To-Dos</button>
+              <button type="button" data-ttab="reminders" data-i18n="reminders">Reminders</button>
+              <button type="button" data-ttab="drafts" data-i18n="drafts">Drafts</button>
             </div>
           </div>
 
           <div style="display:flex;gap:8px">
-            <input type="text" class="field" id="newTodoInput" placeholder="Add a priority task…">
-            <button type="button" class="pill pill-pri" id="addTodoBtn">Add</button>
+            <input type="text" class="field" id="newTodoInput" placeholder="Quick add a task, or click + to create Reminders & AI Drafts…" data-i18n-ph="task_quick_ph">
+            <button type="button" class="pill pill-pri" id="addTodoBtn" data-i18n="add">Add</button>
           </div>
 
           <div class="list-stack" id="todosList"></div>
@@ -1565,7 +1855,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
 
     <div class="set-pane active" id="spane-general">
       <div class="set-row">
-        <div class="set-row-lbl"><strong>Appearance</strong><span>Switch between Obsidian Red, Intel White, and Sage Ink</span></div>
+        <div class="set-row-lbl"><strong data-i18n="appearance">Appearance</strong><span data-i18n="appearance_sub">Switch between Obsidian Red, Intel White, and Sage Ink</span></div>
         <div class="theme-dots">
           <button type="button" class="t-dot t-dot-obs" data-set-theme="obsidian" data-tip="Obsidian Red" aria-label="Obsidian Red theme"></button>
           <button type="button" class="t-dot t-dot-alp" data-set-theme="alpine" data-tip="Intel White" aria-label="Intel Alpine White theme"></button>
@@ -1580,113 +1870,113 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
             <svg class="ic ic-sm"><use href="#ic-chevron"/></svg>
           </button>
           <div class="voice-pick-pop" id="uiLangPop" role="listbox">
-            <input type="text" class="voice-pick-search" id="uiLangSearch" placeholder="Search 29 languages…" autocomplete="off">
+            <input type="text" class="voice-pick-search" id="uiLangSearch" placeholder="Search 29 languages…" data-i18n-ph="search_langs" autocomplete="off">
             <div class="voice-pick-list" id="uiLangList"></div>
           </div>
         </div>
       </div>
       <div class="set-row">
-        <div class="set-row-lbl"><strong>Inference Engine</strong><span>Cloud for full speed, Private Local for on-device privacy</span></div>
+        <div class="set-row-lbl"><strong data-i18n="inference_engine">Inference Engine</strong><span data-i18n="inference_sub">Cloud for full speed, Private Local for on-device privacy</span></div>
         <div class="seg" id="engineModeSeg">
-          <button type="button" class="active" data-eng="cloud">Cloud</button>
-          <button type="button" data-eng="local">Private Local</button>
+          <button type="button" class="active" data-eng="cloud" data-i18n="cloud">Cloud</button>
+          <button type="button" data-eng="local" data-i18n="private_local">Private Local</button>
         </div>
       </div>
       <div class="set-row">
-        <div class="set-row-lbl"><strong>Live Captions</strong><span>Show spoken words and replies beneath the orb</span></div>
+        <div class="set-row-lbl"><strong data-i18n="live_captions">Live Captions</strong><span data-i18n="live_captions_sub">Show spoken words and replies beneath the orb</span></div>
         <label class="sw"><input type="checkbox" id="setCaptionsToggle"><span class="sw-track"><span class="sw-knob"></span></span></label>
       </div>
       <div class="set-row">
-        <div class="set-row-lbl"><strong>Skydive Cursor Speed</strong><span>How fast Skydive glides across your screen</span></div>
+        <div class="set-row-lbl"><strong data-i18n="skydive_speed">Skydive Cursor Speed</strong><span data-i18n="skydive_speed_sub">How fast Skydive glides across your screen</span></div>
         <div class="seg" id="speedGroup">
-          <button type="button" data-speed="slow">Slow</button>
-          <button type="button" data-speed="normal">Normal</button>
-          <button type="button" class="active" data-speed="fast">Fast</button>
+          <button type="button" data-speed="slow" data-i18n="slow">Slow</button>
+          <button type="button" data-speed="normal" data-i18n="normal">Normal</button>
+          <button type="button" class="active" data-speed="fast" data-i18n="fast">Fast</button>
         </div>
       </div>
       <div class="set-row">
-        <div class="set-row-lbl"><strong>Session Budget</strong><span id="setBudgetLbl" class="text-morph">0 / 350 INR</span></div>
+        <div class="set-row-lbl"><strong data-i18n="session_budget">Session Budget</strong><span id="setBudgetLbl" class="text-morph">0 / 350 INR</span></div>
       </div>
     </div>
 
     <div class="set-pane" id="spane-voice">
       <div class="set-row">
-        <div class="set-row-lbl"><strong>Expressive Delivery</strong><span>Control emotional warmth and inflection</span></div>
+        <div class="set-row-lbl"><strong data-i18n="expressive_delivery">Expressive Delivery</strong><span data-i18n="expressive_sub">Control emotional warmth and inflection</span></div>
         <div class="seg" id="emoGroup">
-          <button type="button" data-emo="off">Neutral</button>
-          <button type="button" data-emo="warm">Warm</button>
-          <button type="button" class="active" data-emo="expressive">Expressive</button>
+          <button type="button" data-emo="off" data-i18n="neutral">Neutral</button>
+          <button type="button" data-emo="warm" data-i18n="warm">Warm</button>
+          <button type="button" class="active" data-emo="expressive" data-i18n="expressive">Expressive</button>
         </div>
       </div>
       <div class="set-row">
-        <div class="set-row-lbl"><strong>Voice Persona</strong><span>Quick speaking style</span></div>
+        <div class="set-row-lbl"><strong data-i18n="voice_persona">Voice Persona</strong><span data-i18n="voice_persona_sub">Quick speaking style</span></div>
         <div class="seg" id="presetGroup">
-          <button type="button" class="active" data-preset="default">Default</button>
-          <button type="button" data-preset="soft">Soft</button>
-          <button type="button" data-preset="teacher">Tutor</button>
-          <button type="button" data-preset="podcast">Casual</button>
+          <button type="button" class="active" data-preset="default" data-i18n="default_lbl">Default</button>
+          <button type="button" data-preset="soft" data-i18n="soft">Soft</button>
+          <button type="button" data-preset="teacher" data-i18n="tutor">Tutor</button>
+          <button type="button" data-preset="podcast" data-i18n="casual">Casual</button>
         </div>
       </div>
       <div class="set-row">
-        <div class="set-row-lbl"><strong>Speaker Voice</strong><span>Switch across all 59 Bulbul v4 voices</span></div>
+        <div class="set-row-lbl"><strong data-i18n="speaker_voice">Speaker Voice</strong><span data-i18n="speaker_voice_sub">Switch across all 59 Bulbul v4 voices</span></div>
         <div class="voice-pick" id="voicePickWrap">
           <button type="button" class="voice-pick-btn" id="voicePickBtn" aria-haspopup="listbox" aria-expanded="false">
             <span id="voicePickLbl">Auto · Persona</span>
             <svg class="ic ic-sm"><use href="#ic-chevron"/></svg>
           </button>
           <div class="voice-pick-pop" id="voicePickPop" role="listbox">
-            <input type="text" class="voice-pick-search" id="voiceSearchInput" placeholder="Search voices (Aparna, Harpreet, Dev…)" autocomplete="off">
+            <input type="text" class="voice-pick-search" id="voiceSearchInput" placeholder="Search voices (Aparna, Harpreet, Dev…)" data-i18n-ph="search_voices" autocomplete="off">
             <div class="voice-pick-list" id="voicePickList"></div>
           </div>
         </div>
       </div>
       <div>
-        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span>Pace</span><strong id="paceVal" class="text-morph">1.00x</strong></div>
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span data-i18n="pace">Pace</span><strong id="paceVal" class="text-morph">1.00x</strong></div>
         <input type="range" class="knob-range" id="paceRange" min="0.6" max="1.6" step="0.005" value="1.0" data-default="1.0">
       </div>
       <div>
-        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span>Pitch</span><strong id="pitchVal" class="text-morph">0.00</strong></div>
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span data-i18n="pitch">Pitch</span><strong id="pitchVal" class="text-morph">0.00</strong></div>
         <input type="range" class="knob-range" id="pitchRange" min="-0.3" max="0.3" step="0.005" value="0.0" data-default="0.0">
       </div>
       <div>
-        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span>Loudness</span><strong id="loudVal" class="text-morph">1.00</strong></div>
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span data-i18n="loudness">Loudness</span><strong id="loudVal" class="text-morph">1.00</strong></div>
         <input type="range" class="knob-range" id="loudRange" min="0.5" max="1.8" step="0.005" value="1.0" data-default="1.0">
       </div>
-      <div><button type="button" class="pill pill-pri" id="savePrefsBtn">Save Voice</button></div>
+      <div><button type="button" class="pill pill-pri" id="savePrefsBtn" data-i18n="save_voice">Save Voice</button></div>
     </div>
 
     <div class="set-pane" id="spane-prompt">
-      <div class="sub-text">Enterprise voice system prompt applied automatically for the active role. Customize freely or reset anytime.</div>
+      <div class="sub-text" data-i18n="prompt_desc">Enterprise voice system prompt applied automatically for the active role. Customize freely or reset anytime.</div>
       <textarea id="customInst" rows="12" class="field" style="border-radius:18px;height:auto;padding:14px;line-height:1.55;font-size:12.5px"></textarea>
       <div style="display:flex;gap:8px;justify-content:flex-end">
-        <button type="button" class="pill" id="resetPromptBtn">Reset to Role Default</button>
-        <button type="button" class="pill pill-pri" id="savePromptBtn">Save Prompt</button>
+        <button type="button" class="pill" id="resetPromptBtn" data-i18n="reset_default">Reset to Role Default</button>
+        <button type="button" class="pill pill-pri" id="savePromptBtn" data-i18n="save_prompt">Save Prompt</button>
       </div>
     </div>
 
     <div class="set-pane" id="spane-safety">
       <div class="set-row">
-        <div class="set-row-lbl"><strong>Human Approval Gate</strong><span>Pause before destructive or external actions</span></div>
+        <div class="set-row-lbl"><strong data-i18n="approval_gate">Human Approval Gate</strong><span data-i18n="approval_gate_sub">Pause before destructive or external actions</span></div>
         <label class="sw"><input type="checkbox" id="polMakerChecker" checked><span class="sw-track"><span class="sw-knob"></span></span></label>
       </div>
       <div>
-        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span>Safety Threshold</span><strong id="polThreshVal" class="text-morph">0.55</strong></div>
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:6px"><span data-i18n="safety_thresh">Safety Threshold</span><strong id="polThreshVal" class="text-morph">0.55</strong></div>
         <input type="range" class="knob-range" id="polThresh" min="0.2" max="0.9" step="0.005" value="0.55" data-default="0.55">
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <input type="text" class="field" id="prismTestInput" placeholder="Test action risk (e.g. Delete all files in Downloads)…">
-        <button type="button" class="pill pill-pri pill-sm" id="prismTestBtn">Test</button>
+        <input type="text" class="field" id="prismTestInput" placeholder="Test action risk (e.g. Delete all files in Downloads)…" data-i18n-ph="prism_test_ph">
+        <button type="button" class="pill pill-pri pill-sm" id="prismTestBtn" data-i18n="test">Test</button>
       </div>
       <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap">
         <span class="sub-text" id="chainBadge">Audit chain verified</span>
         <div style="display:flex;gap:8px">
-          <button type="button" class="pill pill-sm" id="savePolicyBtn">Save Policy</button>
+          <button type="button" class="pill pill-sm" id="savePolicyBtn" data-i18n="save_policy">Save Policy</button>
           <a class="pill pill-sm" href="/api/audit/export" download="sasayaku_audit.csv" style="text-decoration:none"><svg class="ic ic-sm"><use href="#ic-download"/></svg><span>CSV</span></a>
         </div>
       </div>
       <div style="overflow-x:auto">
         <table class="audit-tbl">
-          <thead><tr><th>Time</th><th>Action</th><th>Decision</th><th>Risk</th><th>SHA-256</th></tr></thead>
+          <thead><tr><th data-i18n="col_time">Time</th><th data-i18n="col_action">Action</th><th data-i18n="col_decision">Decision</th><th data-i18n="col_risk">Risk</th><th>SHA-256</th></tr></thead>
           <tbody id="auditBody"><tr><td colspan="5" class="sub-text">No audit records yet.</td></tr></tbody>
         </table>
       </div>
@@ -1757,47 +2047,230 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   </div>
 </dialog>
 
-<!-- Centered Spacious Transcript Modal (Matches Settings Modal + Sarvam Mayura Translate!) -->
+<!-- Centered Spacious Transcript Modal (3D Left/Right Bubbles + Full Translate + Copy/Export Dropdown) -->
 <dialog id="transcriptDialog" closedby="any" aria-labelledby="tsTitle">
   <div class="ts-head">
-    <h1 id="tsTitle">Transcript</h1>
+    <h1 id="tsTitle" data-i18n="transcript">Transcript</h1>
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-      <select id="tsTransLang" class="pill pill-sm" aria-label="Translate language" style="height:30px;padding:0 10px;background:var(--surface-2);color:var(--ink);cursor:pointer">
-        <option value="hi-IN">Hindi</option>
-        <option value="pa-IN">Punjabi</option>
-        <option value="en-IN">English</option>
-        <option value="mr-IN">Marathi</option>
-        <option value="ta-IN">Tamil</option>
-        <option value="te-IN">Telugu</option>
-        <option value="bn-IN">Bengali</option>
-        <option value="kn-IN">Kannada</option>
-        <option value="gu-IN">Gujarati</option>
-        <option value="ml-IN">Malayalam</option>
-        <option value="od-IN">Odia</option>
-      </select>
-      <button type="button" class="pill pill-sm" id="tsTranslateBtn">Translate</button>
-      <button type="button" class="pill pill-ghost pill-sm" id="copyTsMdBtn">
-        <svg class="ic ic-sm"><use href="#ic-copy"/></svg><span>Copy .md</span>
-      </button>
-      <button type="button" class="pill pill-ghost pill-sm" id="downloadMdBtn">
-        <svg class="ic ic-sm"><use href="#ic-download"/></svg><span>Export .md</span>
-      </button>
+      <div class="act-dd" id="tsLangDD">
+        <button type="button" class="pill pill-sm" id="tsLangBtn" aria-haspopup="listbox" aria-expanded="false">
+          <span id="tsLangLbl">Hindi</span><svg class="ic ic-sm"><use href="#ic-chevron"/></svg>
+        </button>
+        <div class="act-dd-pop" id="tsLangPop" role="listbox" style="max-height:240px;overflow-y:auto">
+          <button type="button" class="act-dd-item active" data-tlang="hi-IN"><span>Hindi</span><span class="tag">हिन्दी</span></button>
+          <button type="button" class="act-dd-item" data-tlang="pa-IN"><span>Punjabi</span><span class="tag">ਪੰਜਾਬੀ</span></button>
+          <button type="button" class="act-dd-item" data-tlang="en-IN"><span>English</span><span class="tag">EN</span></button>
+          <button type="button" class="act-dd-item" data-tlang="mr-IN"><span>Marathi</span><span class="tag">मराठी</span></button>
+          <button type="button" class="act-dd-item" data-tlang="ta-IN"><span>Tamil</span><span class="tag">தமிழ்</span></button>
+          <button type="button" class="act-dd-item" data-tlang="te-IN"><span>Telugu</span><span class="tag">తెలుగు</span></button>
+          <button type="button" class="act-dd-item" data-tlang="bn-IN"><span>Bengali</span><span class="tag">বাংলা</span></button>
+          <button type="button" class="act-dd-item" data-tlang="kn-IN"><span>Kannada</span><span class="tag">ಕನ್ನಡ</span></button>
+          <button type="button" class="act-dd-item" data-tlang="gu-IN"><span>Gujarati</span><span class="tag">ગુજરાતી</span></button>
+          <button type="button" class="act-dd-item" data-tlang="ml-IN"><span>Malayalam</span><span class="tag">മലയാളം</span></button>
+          <button type="button" class="act-dd-item" data-tlang="od-IN"><span>Odia</span><span class="tag">ଓଡ଼ିଆ</span></button>
+        </div>
+      </div>
+      <button type="button" class="pill pill-pri pill-sm" id="tsTranslateBtn" data-i18n="translate">Translate</button>
+      <div class="act-dd" id="tsExportDD">
+        <button type="button" class="pill pill-ghost pill-sm" id="tsExportBtn" aria-haspopup="menu" aria-expanded="false">
+          <svg class="ic ic-sm"><use href="#ic-download"/></svg><span data-i18n="copy_export">Copy / Export</span><svg class="ic ic-sm"><use href="#ic-chevron"/></svg>
+        </button>
+        <div class="act-dd-pop" role="menu">
+          <button type="button" class="act-dd-item" id="copyTsMdBtn"><span data-i18n="copy_md">Copy Markdown</span><span class="tag">MD</span></button>
+          <button type="button" class="act-dd-item" id="downloadMdBtn"><span data-i18n="export_md">Export Markdown</span><span class="tag">.md</span></button>
+          <button type="button" class="act-dd-item" id="downloadDocxBtn"><span data-i18n="export_docx">Export Word</span><span class="tag">.docx</span></button>
+          <button type="button" class="act-dd-item" id="downloadPdfBtn"><span data-i18n="export_pdf">Export PDF</span><span class="tag">.pdf</span></button>
+          <button type="button" class="act-dd-item" id="shareTsBtn"><span data-i18n="share">Share</span><span class="tag">OS</span></button>
+        </div>
+      </div>
       <button type="button" class="pill pill-ghost pill-icon pill-sm" id="closeLogBtn" aria-label="Close">
         <svg class="ic ic-sm"><use href="#ic-x"/></svg>
       </button>
     </div>
   </div>
   <div class="log-body" id="tsBody">
-    <div class="sub-text">Your voice conversation appears here.</div>
+    <div class="sub-text" data-i18n="ts_empty">Your voice conversation appears here.</div>
   </div>
 </dialog>
 
-<!-- Command Palette (Cmd+K or / slash commands) -->
+<!-- Unified Tasks + Reminders + Drafts Studio Modal (+ Add Popup) -->
+<dialog id="taskComposerDialog" closedby="any" aria-labelledby="taskStudioTitle">
+  <div class="set-top">
+    <h1 id="taskStudioTitle" data-i18n="task_studio">Tasks &amp; Drafts Studio</h1>
+    <div style="display:flex;align-items:center;gap:8px">
+      <div class="seg" id="tcModeSeg">
+        <button type="button" class="active" data-tcmode="ai" data-i18n="ai_assistant">AI Assistant</button>
+        <button type="button" data-tcmode="manual" data-i18n="manual">Manual</button>
+      </div>
+      <button type="button" class="pill pill-ghost pill-icon pill-sm" id="closeTaskComposerBtn" aria-label="Close">
+        <svg class="ic ic-sm"><use href="#ic-x"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="dlg-body" style="overflow-y:auto">
+    <!-- AI Studio Pane -->
+    <div id="tcAiPane" style="display:flex;flex-direction:column;gap:12px">
+      <div class="sub-text" data-i18n="tc_ai_sub">Chat naturally to create To-Dos, timed Reminders, and WhatsApp / Email / Slack Drafts in one shot.</div>
+      <div id="tcAiLog" class="list-stack" style="max-height:200px;overflow-y:auto"></div>
+      <textarea id="tcAiPrompt" class="field" rows="3" style="border-radius:16px;height:auto;padding:12px 14px;line-height:1.5" placeholder="e.g. Remind me to call Priya at 6 PM, add a high-priority task to review Q4 slides, and write a polite WhatsApp draft to Raj…" data-i18n-ph="tc_ai_ph"></textarea>
+      <details style="font-size:12.5px;color:var(--ink-2)">
+        <summary style="cursor:pointer;font-weight:600;color:var(--ink)" data-i18n="custom_inst_opt">Custom Instructions &amp; Context (optional)</summary>
+        <textarea id="tcCustomInst" class="field" rows="3" style="margin-top:8px;border-radius:14px;height:auto;padding:10px 12px;font-size:12.5px;width:100%" placeholder="e.g. Keep WhatsApp drafts warm and concise in Hinglish; use formal English for emails…" data-i18n-ph="tc_inst_ph"></textarea>
+      </details>
+      <div class="dlg-actions">
+        <button type="button" class="pill pill-pri" id="tcAiSubmitBtn" data-i18n="create_with_ai">Create with AI</button>
+      </div>
+    </div>
+
+    <!-- Manual Creation Pane -->
+    <div id="tcManualPane" style="display:none;flex-direction:column;gap:12px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+        <strong style="font-size:13.5px" data-i18n="item_type">Type</strong>
+        <div class="seg" id="tcKindSeg">
+          <button type="button" class="active" data-tckind="todo" data-i18n="todos">To-Do</button>
+          <button type="button" data-tckind="reminder" data-i18n="reminders">Reminder</button>
+          <button type="button" data-tckind="draft" data-i18n="drafts">Draft</button>
+        </div>
+      </div>
+
+      <div id="tcKindTodo" style="display:flex;flex-direction:column;gap:10px">
+        <input type="text" class="field" id="tcTodoText" placeholder="What needs to get done?" data-i18n-ph="todo_ph">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+          <span class="sub-text" data-i18n="priority">Priority</span>
+          <div class="seg" id="tcPrioSeg">
+            <button type="button" data-prio="low" data-i18n="low">Low</button>
+            <button type="button" class="active" data-prio="normal" data-i18n="normal">Normal</button>
+            <button type="button" data-prio="high" data-i18n="high">High</button>
+            <button type="button" data-prio="urgent" data-i18n="urgent">Urgent</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="tcKindReminder" style="display:none;flex-direction:column;gap:10px">
+        <input type="text" class="field" id="tcRemText" placeholder="What should I remind you about?" data-i18n-ph="rem_ph">
+        <div style="display:flex;align-items:center;gap:10px">
+          <span class="sub-text" style="white-space:nowrap" data-i18n="date_time">Date &amp; Time</span>
+          <input type="datetime-local" class="field" id="tcRemWhen">
+        </div>
+      </div>
+
+      <div id="tcKindDraft" style="display:none;flex-direction:column;gap:10px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input type="text" class="field" id="tcDraftRec" placeholder="Recipient (e.g. Raj, HR Team…)" data-i18n-ph="rec_ph">
+          <div class="seg" id="tcChanSeg">
+            <button type="button" class="active" data-chan="WhatsApp">WhatsApp</button>
+            <button type="button" data-chan="Email">Email</button>
+            <button type="button" data-chan="Slack">Slack</button>
+          </div>
+        </div>
+        <textarea id="tcDraftBody" class="field" rows="4" style="border-radius:16px;height:auto;padding:12px 14px" placeholder="Write message or click Draft with AI below…" data-i18n-ph="draft_ph"></textarea>
+        <div style="display:flex;justify-content:flex-start">
+          <button type="button" class="pill pill-sm" id="tcDraftAiBtn" data-i18n="draft_with_ai">Write Draft with AI</button>
+        </div>
+      </div>
+
+      <div class="dlg-actions">
+        <button type="button" class="pill pill-pri" id="tcManualSaveBtn" data-i18n="save">Save</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<!-- Manual Edit Modal (To-Do, Reminder, Draft) -->
+<dialog id="taskEditDialog" closedby="any" aria-labelledby="taskEditTitle">
+  <div class="set-top">
+    <h1 id="taskEditTitle" data-i18n="edit_item">Edit Item</h1>
+    <button type="button" class="pill pill-ghost pill-icon pill-sm" id="closeTaskEditBtn" aria-label="Close">
+      <svg class="ic ic-sm"><use href="#ic-x"/></svg>
+    </button>
+  </div>
+  <div class="dlg-body">
+    <div id="teRecWrap" style="display:none;flex-direction:column;gap:6px">
+      <span class="sub-text" data-i18n="recipient">Recipient</span>
+      <input type="text" class="field" id="teRecInput">
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <span class="sub-text" data-i18n="content">Content</span>
+      <textarea id="teTextInput" class="field" rows="3" style="border-radius:16px;height:auto;padding:12px 14px"></textarea>
+    </div>
+    <div id="teWhenWrap" style="display:none;flex-direction:column;gap:6px">
+      <span class="sub-text" data-i18n="date_time">Date &amp; Time</span>
+      <input type="datetime-local" class="field" id="teWhenInput">
+    </div>
+    <div id="tePrioWrap" style="display:none;align-items:center;justify-content:space-between;gap:10px">
+      <span class="sub-text" data-i18n="priority">Priority</span>
+      <div class="seg" id="tePrioSeg">
+        <button type="button" data-prio="low" data-i18n="low">Low</button>
+        <button type="button" data-prio="normal" data-i18n="normal">Normal</button>
+        <button type="button" data-prio="high" data-i18n="high">High</button>
+        <button type="button" data-prio="urgent" data-i18n="urgent">Urgent</button>
+      </div>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" class="pill" id="cancelTaskEditBtn" data-i18n="cancel">Cancel</button>
+      <button type="button" class="pill pill-pri" id="saveTaskEditBtn" data-i18n="save_changes">Save Changes</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Voice Edit/Delete Confirmation Popup -->
+<dialog id="confirmEditDialog" aria-labelledby="confirmEditTitle">
+  <div class="dlg-body">
+    <div class="dlg-head">
+      <h1 id="confirmEditTitle" data-i18n="confirm_change">Confirm Change</h1>
+      <span class="sub-text" id="confirmEditKind">Voice Action</span>
+    </div>
+    <div class="sub-text" id="confirmEditSummary"></div>
+    <div class="diff-box" id="confirmEditDiff"></div>
+    <div class="dlg-actions">
+      <button type="button" class="pill" id="confirmEditCancelBtn" data-i18n="cancel">Cancel</button>
+      <button type="button" class="pill pill-pri" id="confirmEditOkBtn" data-i18n="confirm">Confirm</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Vault Project Instructions Modal -->
+<dialog id="vaultInstDialog" closedby="any" aria-labelledby="vaultInstTitle">
+  <div class="set-top">
+    <h1 id="vaultInstTitle" data-i18n="vault_inst_title">Vault Instructions</h1>
+    <button type="button" class="pill pill-ghost pill-icon pill-sm" id="closeVaultInstBtn" aria-label="Close">
+      <svg class="ic ic-sm"><use href="#ic-x"/></svg>
+    </button>
+  </div>
+  <div class="dlg-body">
+    <div class="sub-text" data-i18n="vault_inst_sub">Custom system instructions applied automatically to every Knowledge Vault chat (e.g. exam style, legal citations, financial formatting).</div>
+    <textarea id="vaultInstText" class="field" rows="7" style="border-radius:16px;height:auto;padding:12px 14px;line-height:1.5" placeholder="e.g. Answer like a senior medical professor with high-yield exam takeaways and exact textbook page citations…"></textarea>
+    <div class="dlg-actions">
+      <button type="button" class="pill" id="clearVaultInstBtn" data-i18n="clear">Clear</button>
+      <button type="button" class="pill pill-pri" id="saveVaultInstBtn" data-i18n="save">Save</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Vault Persistent Memory Manager Modal -->
+<dialog id="vaultMemDialog" closedby="any" aria-labelledby="vaultMemTitle">
+  <div class="set-top">
+    <h1 id="vaultMemTitle" data-i18n="memory">Memory</h1>
+    <button type="button" class="pill pill-ghost pill-icon pill-sm" id="closeVaultMemBtn" aria-label="Close">
+      <svg class="ic ic-sm"><use href="#ic-x"/></svg>
+    </button>
+  </div>
+  <div class="dlg-body" style="overflow-y:auto">
+    <div style="display:flex;gap:8px">
+      <input type="text" class="field" id="vaultMemKey" placeholder="Key (e.g. exam_focus)" style="max-width:160px">
+      <input type="text" class="field" id="vaultMemVal" placeholder="Fact or preference to remember…">
+      <button type="button" class="pill pill-pri pill-sm" id="vaultMemAddBtn" data-i18n="add">Add</button>
+    </div>
+    <div class="list-stack" id="vaultMemList" style="max-height:300px;overflow-y:auto"></div>
+  </div>
+</dialog>
+
+<!-- Command Palette (Wider Cmd+K or / slash commands) -->
 <dialog id="cmdDialog" closedby="any" aria-labelledby="cmdTitle">
   <div class="dlg-body">
-    <div class="dlg-head"><h1 id="cmdTitle">Command</h1><span class="sub-text">/ or ⌘K · Esc</span></div>
-    <input type="text" class="field" id="cmdSearch" placeholder="Type / for commands or ask anything…" autocomplete="off" autofocus>
-    <div class="list-stack" id="cmdList" style="max-height:260px;overflow-y:auto"></div>
+    <div class="dlg-head"><h1 id="cmdTitle" data-i18n="command">Command</h1><span class="sub-text">/ or ⌘K · Esc</span></div>
+    <input type="text" class="field" id="cmdSearch" placeholder="Type / for commands or ask anything…" data-i18n-ph="cmd_ph" autocomplete="off" autofocus>
+    <div class="list-stack" id="cmdList" style="max-height:320px;overflow-y:auto"></div>
   </div>
 </dialog>
 
@@ -3068,20 +3541,104 @@ function formatTranscriptHtml(s) {
     .replace(/\n/g, '<br>');
 }
 
+function buildChatMsgEl(m, opts = {}) {
+  const wrap = document.createElement('div');
+  wrap.className = 'chat-msg ' + (m.role === 'user' ? 'user' : 'assistant');
+  const bubble = document.createElement('div');
+  bubble.className = 'chat-bubble';
+  if (m.reasoning) {
+    const det = document.createElement('details');
+    det.className = 'vault-reason';
+    det.innerHTML = `<summary>${esc(t('thinking_summary'))}</summary><div style="margin-top:6px;white-space:pre-wrap">${esc(m.reasoning)}</div>`;
+    bubble.appendChild(det);
+  }
+  const contentDiv = document.createElement('div');
+  contentDiv.innerHTML = formatTranscriptHtml(m.text || '');
+  bubble.appendChild(contentDiv);
+  if (Array.isArray(m.citations) && m.citations.length) {
+    const cwrap = document.createElement('div');
+    cwrap.className = 'vault-cites';
+    const seen = new Set();
+    m.citations.forEach(c => {
+      const k = `${c.book}|${c.page}`;
+      if (seen.has(k)) return;
+      seen.add(k);
+      const chip = document.createElement('span');
+      chip.className = 'vault-cite-chip';
+      chip.textContent = `${c.book} · p.${c.page}`;
+      cwrap.appendChild(chip);
+    });
+    bubble.appendChild(cwrap);
+  }
+  if (m.translation && m.translation.text) {
+    const tc = document.createElement('div');
+    tc.className = 'chat-trans-card';
+    tc.innerHTML = `<div class="chat-trans-lbl"><span>Sarvam Translate · ${esc(m.translation.lang || '')}</span></div><div>${formatTranscriptHtml(m.translation.text)}</div>`;
+    const cpT = document.createElement('button');
+    cpT.type = 'button'; cpT.className = 'chat-act';
+    cpT.innerHTML = `<svg class="ic ic-sm"><use href="#ic-copy"/></svg><span>${esc(t('copy'))}</span>`;
+    cpT.onclick = async () => { await copyTextToClipboard(m.translation.text); toast(t('copied')); };
+    tc.querySelector('.chat-trans-lbl').appendChild(cpT);
+    bubble.appendChild(tc);
+  }
+
+  const meta = document.createElement('div');
+  meta.className = 'chat-meta';
+  const roleSpan = document.createElement('span');
+  roleSpan.textContent = m.role === 'user' ? t('you') : 'Sasayaku';
+  meta.appendChild(roleSpan);
+  if (m.at) {
+    const dt = new Date(m.at);
+    if (!Number.isNaN(dt.getTime())) {
+      const tm = document.createElement('span');
+      tm.textContent = dt.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+      meta.appendChild(tm);
+    }
+  }
+  const cpBtn = document.createElement('button');
+  cpBtn.type = 'button'; cpBtn.className = 'chat-act';
+  cpBtn.innerHTML = `<svg class="ic ic-sm"><use href="#ic-copy"/></svg><span>${esc(t('copy'))}</span>`;
+  cpBtn.onclick = async () => {
+    const ok = await copyTextToClipboard(m.text || '');
+    toast(ok ? t('copied') : 'Copy failed');
+  };
+  meta.appendChild(cpBtn);
+
+  if (opts.allowTranslate) {
+    const trBtn = document.createElement('button');
+    trBtn.type = 'button'; trBtn.className = 'chat-act';
+    trBtn.textContent = t('translate');
+    trBtn.onclick = async () => {
+      const target = state.tsTransLang || 'hi-IN';
+      trBtn.disabled = true;
+      const origTxt = trBtn.textContent;
+      trBtn.innerHTML = '<span class="sk-dots"><i></i><i></i><i></i></span>';
+      try {
+        const res = await translateSingleText(m.text, target);
+        m.translation = {lang: target, text: res};
+        saveSessions();
+        renderTranscriptFromSession(getActiveSession());
+      } catch (err) {
+        toast(err.message || 'Translate failed');
+        trBtn.textContent = origTxt;
+        trBtn.disabled = false;
+      }
+    };
+    meta.appendChild(trBtn);
+  }
+  wrap.append(bubble, meta);
+  return wrap;
+}
+
 function renderTranscriptFromSession(sess) {
   state.history = [...(sess?.messages || [])];
   const body = $('#tsBody');
   body.innerHTML = '';
   if (!state.history.length) {
-    body.innerHTML = '<div class="sub-text">Your voice conversation appears here.</div>';
+    body.innerHTML = `<div class="sub-text" data-i18n="ts_empty">${esc(t('ts_empty'))}</div>`;
     return;
   }
-  state.history.forEach(m => {
-    const el = document.createElement('div');
-    el.className = 'log-row ' + m.role;
-    el.innerHTML = formatTranscriptHtml(m.text);
-    body.appendChild(el);
-  });
+  state.history.forEach(m => body.appendChild(buildChatMsgEl(m, {allowTranslate: true})));
   body.scrollTop = body.scrollHeight;
 }
 
@@ -3453,10 +4010,10 @@ async function toggleMic() {
     return;
   }
   if (d.isActive()) {
-    d.stop(); stopLiveInterimSR(); stopAudio(); setOrbState('idle');
+    d.stop(); stopLiveInterimSR(); stopAudio(); releaseWakeLock(); setOrbState('idle');
   } else {
     const ok = await d.start();
-    if (ok) { setOrbState('listen'); startLiveInterimSR(); }
+    if (ok) { acquireWakeLock(); setOrbState('listen'); startLiveInterimSR(); }
   }
 }
 $('#micBtn').onclick = toggleMic;
@@ -3478,48 +4035,157 @@ function pushTranscript(role, text) {
   sess.updatedAt = Date.now();
   saveSessions();
   renderHistory();
-  const el = document.createElement('div');
-  el.className = 'log-row ' + role;
-  el.innerHTML = formatTranscriptHtml(clean);
-  $('#tsBody').appendChild(el);
-  $('#tsBody').scrollTop = $('#tsBody').scrollHeight;
+  const body = $('#tsBody');
+  if (body) {
+    body.appendChild(buildChatMsgEl(entry, {allowTranslate: true}));
+    body.scrollTop = body.scrollHeight;
+  }
 }
+
+async function translateSingleText(text, targetLang) {
+  const r = await fetch('/api/translate', {
+    method:'POST', headers:{...H, 'Content-Type':'application/json'},
+    body: JSON.stringify({text: String(text || '').slice(0, 1800), target_language: targetLang, source_language: 'auto'}),
+  });
+  const d = await r.json().catch(() => ({}));
+  const out = d.translated_text || d.translated || d.text || '';
+  if (!r.ok || !out) throw new Error(d.message || 'Translate failed');
+  return out;
+}
+
+async function triggerExportDownload(fmt, payload) {
+  try {
+    const r = await fetch('/api/export', {
+      method:'POST', headers:{...H, 'Content-Type':'application/json'},
+      body: JSON.stringify({...payload, format: fmt}),
+    });
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({}));
+      toast(err.message || 'Export failed');
+      return;
+    }
+    const blob = await r.blob();
+    const disp = r.headers.get('Content-Disposition') || '';
+    const m = disp.match(/filename="([^"]+)"/);
+    const fname = m ? m[1] : `sasayaku-export.${fmt}`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = fname;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    toast(`Exported ${fname}`);
+  } catch { toast('Export failed'); }
+}
+
+async function shareTextNative(title, text) {
+  if (navigator.share) {
+    try {
+      await navigator.share({title: title || 'Sasayaku', text: text || ''});
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+  const ok = await copyTextToClipboard(text || '');
+  toast(ok ? t('copied') : 'Copy failed');
+}
+
+function wireActionDD(ddId) {
+  const dd = $(ddId); if (!dd) return;
+  const btn = dd.querySelector('button');
+  btn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const willOpen = !dd.classList.contains('open');
+    $$('.act-dd.open').forEach(x => { if (x !== dd) x.classList.remove('open'); });
+    dd.classList.toggle('open', willOpen);
+    btn.setAttribute('aria-expanded', String(willOpen));
+  });
+}
+document.addEventListener('click', () => {
+  $$('.act-dd.open').forEach(x => {
+    x.classList.remove('open');
+    x.querySelector('button')?.setAttribute('aria-expanded', 'false');
+  });
+});
+
+state.tsTransLang = 'hi-IN';
+wireActionDD('#tsLangDD');
+wireActionDD('#tsExportDD');
+$$('#tsLangPop .act-dd-item').forEach(b => b.onclick = () => {
+  state.tsTransLang = b.dataset.tlang || 'hi-IN';
+  $$('#tsLangPop .act-dd-item').forEach(x => x.classList.toggle('active', x === b));
+  $('#tsLangLbl').textContent = b.querySelector('span')?.textContent || state.tsTransLang;
+  $('#tsLangDD').classList.remove('open');
+});
+
 $('#toggleLogBtn').onclick = () => {
   const dlg = $('#transcriptDialog');
   if (!dlg) return;
   if (dlg.open) dlg.close();
   else {
+    renderTranscriptFromSession(getActiveSession());
     dlg.showModal();
     requestAnimationFrame(() => { $('#tsBody').scrollTop = $('#tsBody').scrollHeight; });
   }
 };
 $('#closeLogBtn').onclick = () => $('#transcriptDialog')?.close();
+
+function currentTranscriptPayload() {
+  const sess = getActiveSession();
+  return {
+    title: sess?.title || 'Sasayaku Transcript',
+    subtitle: `Role: ${state.role}`,
+    sections: (sess?.messages || []).map(m => ({
+      role: m.role === 'user' ? 'You' : 'Sasayaku',
+      time: m.at ? new Date(m.at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : '',
+      text: m.translation ? `${m.text}\n\n[${m.translation.lang}] ${m.translation.text}` : m.text,
+    })),
+  };
+}
 $('#copyTsMdBtn').onclick = async () => {
+  $('#tsExportDD')?.classList.remove('open');
   const ok = await copyTextToClipboard(buildChatMarkdown(getActiveSession()));
   toast(ok ? 'Transcript copied (.md)' : 'Copy failed');
 };
+$('#downloadMdBtn').onclick = () => { $('#tsExportDD')?.classList.remove('open'); triggerExportDownload('md', currentTranscriptPayload()); };
+$('#downloadDocxBtn').onclick = () => { $('#tsExportDD')?.classList.remove('open'); triggerExportDownload('docx', currentTranscriptPayload()); };
+$('#downloadPdfBtn').onclick = () => { $('#tsExportDD')?.classList.remove('open'); triggerExportDownload('pdf', currentTranscriptPayload()); };
+$('#shareTsBtn').onclick = () => { $('#tsExportDD')?.classList.remove('open'); shareTextNative(getActiveSession()?.title || 'Sasayaku Transcript', buildChatMarkdown(getActiveSession())); };
+
 $('#tsTranslateBtn').onclick = async () => {
   const sess = getActiveSession();
-  const lastA = [...(sess?.messages || [])].reverse().find(m => m.role === 'assistant');
-  if (!lastA) { toast('No assistant reply to translate yet'); return; }
-  const target = $('#tsTransLang')?.value || 'hi-IN';
-  btnFlash($('#tsTranslateBtn'), 'loading');
+  const msgs = sess?.messages || [];
+  if (!msgs.length) { toast(t('ts_empty')); return; }
+  const target = state.tsTransLang || 'hi-IN';
+  const btn = $('#tsTranslateBtn');
+  btn.disabled = true;
+  const oldHtml = btn.innerHTML;
+  btn.innerHTML = `<span class="sk-loader"><span class="sk-dots"><i></i><i></i><i></i></span></span>`;
+  // Show smooth loader bubble at bottom of transcript
+  const loaderRow = document.createElement('div');
+  loaderRow.className = 'chat-msg assistant';
+  loaderRow.innerHTML = `<div class="chat-bubble"><span class="sk-loader"><span class="sk-dots"><i></i><i></i><i></i></span><span>${esc(t('translating'))} (${esc(target)})…</span></span></div>`;
+  $('#tsBody').appendChild(loaderRow);
+  $('#tsBody').scrollTop = $('#tsBody').scrollHeight;
+  let okCount = 0;
   try {
-    const r = await fetch('/api/translate', {
-      method:'POST', headers:{...H, 'Content-Type':'application/json'},
-      body: JSON.stringify({text: lastA.text, target_language: target, source_language: 'auto'}),
-    });
-    const d = await r.json();
-    const translated = d.translated_text || d.translated || d.text || '';
-    if (!r.ok || !translated) { toast(d.message || 'Translate failed'); return; }
-    const row = document.createElement('div');
-    row.className = 'log-row';
-    row.style.borderLeft = '3px solid var(--ok)';
-    row.innerHTML = `<div style="font-size:11px;color:var(--muted);margin-bottom:4px">Sarvam Translate (Mayura · ${esc(target)})</div>${formatTranscriptHtml(translated)}`;
-    $('#tsBody').appendChild(row);
-    $('#tsBody').scrollTop = $('#tsBody').scrollHeight;
-    btnFlash($('#tsTranslateBtn'), 'done');
-  } catch { toast('Translate failed'); }
+    // Translate the latest 8 messages so full conversation is cleanly translated without burning credits
+    const slice = msgs.slice(-8);
+    for (const m of slice) {
+      try {
+        const res = await translateSingleText(m.text, target);
+        m.translation = {lang: target, text: res};
+        okCount++;
+      } catch {}
+    }
+    saveSessions();
+    renderTranscriptFromSession(sess);
+    toast(okCount ? `Translated ${okCount} message${okCount > 1 ? 's' : ''}` : 'Translate failed');
+  } finally {
+    loaderRow.remove();
+    btn.innerHTML = oldHtml;
+    btn.disabled = false;
+  }
 };
 
 /* ---------- Full Interface Language Switcher (All 11 Indian + 18 Global ChatGPT Languages) ---------- */
@@ -3555,37 +4221,80 @@ const UI_LANGS = [
   {code:'ur', name:'Urdu', native:'اردو', grp:'Global', rtl:true},
 ];
 const UI_DICT = {
-  en:{new_s:'New session',voice:'Voice',skydive:'Skydive',vault:'Vault',tasks:'Tasks',terminal:'Terminal',history:'History',theme:'Theme',settings:'Settings',ready:'Ready',speak:'Speak',attach:'Attach',scan:'Scan',transcript:'Transcript',general:'General',voice_tone:'Voice & Tone',sys_prompt:'System Prompt',safety:'Safety & Audit'},
-  hi:{new_s:'नया सत्र',voice:'वॉइस',skydive:'स्काईडाइव',vault:'वॉल्ट',tasks:'कार्य',terminal:'टर्मिनल',history:'इतिहास',theme:'थीम',settings:'सेटिंग्स',ready:'तैयार',speak:'बोलें',attach:'अटैच',scan:'स्कैन',transcript:'ट्रांसक्रिप्ट',general:'सामान्य',voice_tone:'आवाज़ और टोन',sys_prompt:'सिस्टम प्रॉम्प्ट',safety:'सुरक्षा और ऑडिट'},
-  pa:{new_s:'ਨਵਾਂ ਸੈਸ਼ਨ',voice:'ਆਵਾਜ਼',skydive:'ਸਕਾਈਡਾਈਵ',vault:'ਵਾਲਟ',tasks:'ਕੰਮ',terminal:'ਟਰਮੀਨਲ',history:'ਇਤਿਹਾਸ',theme:'ਥੀਮ',settings:'ਸੈਟਿੰਗਾਂ',ready:'ਤਿਆਰ',speak:'ਬੋਲੋ',attach:'ਨੱਥੀ ਕਰੋ',scan:'ਸਕੈਨ',transcript:'ਟ੍ਰਾਂਸਕ੍ਰਿਪਟ',general:'ਆਮ',voice_tone:'ਆਵਾਜ਼ ਅਤੇ ਟੋਨ',sys_prompt:'ਸਿਸਟਮ ਪ੍ਰੋਂਪਟ',safety:'ਸੁਰੱਖਿਆ'},
-  mr:{new_s:'नवीन सत्र',voice:'आवाज',skydive:'स्कायडाइव्ह',vault:'व्हॉल्ट',tasks:'कामे',terminal:'टर्मिनल',history:'इतिहास',theme:'थीम',settings:'सेटिंग्ज',ready:'तयार',speak:'बोला',attach:'जोडा',scan:'स्कॅन',transcript:'प्रतिलेख',general:'सामान्य',voice_tone:'आवाज व टोन',sys_prompt:'सिस्टम प्रॉम्प्ट',safety:'सुरक्षा'},
-  ta:{new_s:'புதிய அமர்வு',voice:'குரல்',skydive:'ஸ்கைடைவ்',vault:'வால்ட்',tasks:'பணிகள்',terminal:'டெர்மினல்',history:'வரலாறு',theme:'தீம்',settings:'அமைப்புகள்',ready:'தயார்',speak:'பேசு',attach:'இணை',scan:'ஸ்கேன்',transcript:'உரையாடல்',general:'பொது',voice_tone:'குரல் & தொனி',sys_prompt:'சிஸ்டம் ப்ராம்ட்',safety:'பாதுகாப்பு'},
-  te:{new_s:'కొత్త సెషన్',voice:'వాయిస్',skydive:'స్కైడైవ్',vault:'వాల్ట్',tasks:'పనులు',terminal:'టెర్మినల్',history:'చరిత్ర',theme:'థీమ్',settings:'సెట్టింగ్స్',ready:'సిద్ధం',speak:'మాట్లాడండి',attach:'జతచేయి',scan:'స్కాన్',transcript:'ట్రాన్స్క్రిప్ట్',general:'సాధారణం',voice_tone:'వాయిస్ & టోన్',sys_prompt:'సిస్టమ్ ప్రాంప్ట్',safety:'భద్రత'},
-  bn:{new_s:'নতুন সেশন',voice:'ভয়েস',skydive:'স্কাইডাইভ',vault:'ভল্ট',tasks:'কাজ',terminal:'টার্মিনাল',history:'ইতিহাস',theme:'থিম',settings:'সেটিংস',ready:'প্রস্তুত',speak:'বলুন',attach:'সংযুক্ত',scan:'স্ক্যান',transcript:'ট্রান্সক্রিপ্ট',general:'সাধারণ',voice_tone:'ভয়েস ও টোন',sys_prompt:'সিস্টেম প্রম্পট',safety:'নিরাপত্তা'},
-  kn:{new_s:'ಹೊಸ ಸೆಷನ್',voice:'ಧ್ವನಿ',skydive:'ಸ್ಕೈಡೈವ್',vault:'ವಾಲ್ಟ್',tasks:'ಕಾರ್ಯಗಳು',terminal:'ಟರ್ಮಿನಲ್',history:'ಇತಿಹಾಸ',theme:'ಥೀಮ್',settings:'ಸೆಟ್ಟಿಂಗ್‌ಗಳು',ready:'ಸಿದ್ಧ',speak:'ಮಾತನಾಡಿ',attach:'ಲಗತ್ತಿಸಿ',scan:'ಸ್ಕ್ಯಾನ್',transcript:'ಪ್ರತಿಲಿಪಿ',general:'ಸಾಮಾನ್ಯ',voice_tone:'ಧ್ವನಿ & ಟೋನ್',sys_prompt:'ಸಿಸ್ಟಮ್ ಪ್ರಾಂಪ್ಟ್',safety:'ಸುರಕ್ಷತೆ'},
-  gu:{new_s:'નવું સત્ર',voice:'વૉઇસ',skydive:'સ્કાયડાઇવ',vault:'વૉલ્ટ',tasks:'કાર્યો',terminal:'ટર્મિનલ',history:'ઇતિહાસ',theme:'થીમ',settings:'સેટિંગ્સ',ready:'તૈયાર',speak:'બોલો',attach:'જોડો',scan:'સ્કેન',transcript:'ટ્રાન્સક્રિપ્ટ',general:'સામાન્ય',voice_tone:'અવાજ અને ટોન',sys_prompt:'સિસ્ટમ પ્રોમ્પ્ટ',safety:'સુરક્ષા'},
-  ml:{new_s:'പുതിയ സെഷൻ',voice:'വോയിസ്',skydive:'സ്കൈഡൈവ്',vault:'വോൾട്ട്',tasks:'ജോലികൾ',terminal:'ടെർമിനൽ',history:'ചരിത്രം',theme:'തീം',settings:'ക്രമീകരണങ്ങൾ',ready:'തയ്യാർ',speak:'സംസാരിക്കുക',attach:'ചേർക്കുക',scan:'സ്കാൻ',transcript:'ട്രാൻസ്ക്രിപ്റ്റ്',general:'പൊതുവായത്',voice_tone:'ശബ്ദവും ടോണും',sys_prompt:'സിസ്റ്റം പ്രോംപ്റ്റ്',safety:'സുരക്ഷ'},
-  od:{new_s:'ନୂତନ ଅଧିବେଶନ',voice:'ଭଏସ୍',skydive:'ସ୍କାଇଡାଇଭ୍',vault:'ଭଲ୍ଟ',tasks:'କାର୍ଯ୍ୟ',terminal:'ଟର୍ମିନାଲ୍',history:'ଇତିହାସ',theme:'ଥିମ୍',settings:'ସେଟିଂସ୍',ready:'ପ୍ରସ୍ତୁତ',speak:'କୁହନ୍ତୁ',attach:'ସଂଲଗ୍ନ',scan:'ସ୍କ୍ୟାନ୍',transcript:'ଟ୍ରାନ୍ସକ୍ରିପ୍ଟ',general:'ସାଧାରଣ',voice_tone:'ସ୍ୱର',sys_prompt:'ସିଷ୍ଟମ୍ ପ୍ରମ୍ପ୍ଟ',safety:'ସୁରକ୍ଷା'},
-  es:{new_s:'Nueva sesión',voice:'Voz',skydive:'Skydive',vault:'Bóveda',tasks:'Tareas',terminal:'Terminal',history:'Historial',theme:'Tema',settings:'Ajustes',ready:'Listo',speak:'Hablar',attach:'Adjuntar',scan:'Escanear',transcript:'Transcripción',general:'General',voice_tone:'Voz y tono',sys_prompt:'Prompt del sistema',safety:'Seguridad'},
-  fr:{new_s:'Nouvelle session',voice:'Voix',skydive:'Skydive',vault:'Coffre',tasks:'Tâches',terminal:'Terminal',history:'Historique',theme:'Thème',settings:'Paramètres',ready:'Prêt',speak:'Parler',attach:'Joindre',scan:'Scanner',transcript:'Transcription',general:'Général',voice_tone:'Voix et ton',sys_prompt:'Prompt système',safety:'Sécurité'},
-  de:{new_s:'Neue Sitzung',voice:'Sprache',skydive:'Skydive',vault:'Tresor',tasks:'Aufgaben',terminal:'Terminal',history:'Verlauf',theme:'Design',settings:'Einstellungen',ready:'Bereit',speak:'Sprechen',attach:'Anhängen',scan:'Scannen',transcript:'Transkript',general:'Allgemein',voice_tone:'Stimme & Ton',sys_prompt:'System-Prompt',safety:'Sicherheit'},
-  ja:{new_s:'新しいセッション',voice:'音声',skydive:'Skydive',vault:'保管庫',tasks:'タスク',terminal:'ターミナル',history:'履歴',theme:'テーマ',settings:'設定',ready:'準備完了',speak:'話す',attach:'添付',scan:'スキャン',transcript:'文字起こし',general:'一般',voice_tone:'音声とトーン',sys_prompt:'システムプロンプト',safety:'安全性'},
-  ko:{new_s:'새 세션',voice:'음성',skydive:'Skydive',vault:'보관함',tasks:'할 일',terminal:'터미널',history:'기록',theme:'테마',settings:'설정',ready:'준비됨',speak:'말하기',attach:'첨부',scan:'스캔',transcript:'대화록',general:'일반',voice_tone:'음성 및 톤',sys_prompt:'시스템 프롬프트',safety:'안전 및 감사'},
-  zh:{new_s:'新会话',voice:'语音',skydive:'Skydive',vault:'资料库',tasks:'任务',terminal:'终端',history:'历史',theme:'主题',settings:'设置',ready:'就绪',speak:'说话',attach:'附件',scan:'扫描',transcript:'对话记录',general:'通用',voice_tone:'声音与语调',sys_prompt:'系统提示词',safety:'安全与审计'},
-  ar:{new_s:'جلسة جديدة',voice:'الصوت',skydive:'Skydive',vault:'الخزينة',tasks:'المهام',terminal:'الطرفية',history:'السجل',theme:'المظهر',settings:'الإعدادات',ready:'جاهز',speak:'تحدث',attach:'إرفاق',scan:'مسح',transcript:'النص',general:'عام',voice_tone:'الصوت والنبرة',sys_prompt:'موجه النظام',safety:'الأمان'},
-  pt:{new_s:'Nova sessão',voice:'Voz',skydive:'Skydive',vault:'Cofre',tasks:'Tarefas',terminal:'Terminal',history:'Histórico',theme:'Tema',settings:'Configurações',ready:'Pronto',speak:'Falar',attach:'Anexar',scan:'Digitalizar',transcript:'Transcrição',general:'Geral',voice_tone:'Voz e tom',sys_prompt:'Prompt do sistema',safety:'Segurança'},
-  ru:{new_s:'Новая сессия',voice:'Голос',skydive:'Skydive',vault:'Хранилище',tasks:'Задачи',terminal:'Терминал',history:'История',theme:'Тема',settings:'Настройки',ready:'Готов',speak:'Говорить',attach:'Прикрепить',scan:'Сканировать',transcript:'Расшифровка',general:'Общие',voice_tone:'Голос и тон',sys_prompt:'Системный промпт',safety:'Безопасность'},
-  it:{new_s:'Nuova sessione',voice:'Voce',skydive:'Skydive',vault:'Archivio',tasks:'Attività',terminal:'Terminale',history:'Cronologia',theme:'Tema',settings:'Impostazioni',ready:'Pronto',speak:'Parla',attach:'Allega',scan:'Scansiona',transcript:'Trascrizione',general:'Generale',voice_tone:'Voce e tono',sys_prompt:'Prompt di sistema',safety:'Sicurezza'},
-  nl:{new_s:'Nieuwe sessie',voice:'Spraak',skydive:'Skydive',vault:'Kluis',tasks:'Taken',terminal:'Terminal',history:'Geschiedenis',theme:'Thema',settings:'Instellingen',ready:'Klaar',speak:'Spreek',attach:'Bijvoegen',scan:'Scannen',transcript:'Transcript',general:'Algemeen',voice_tone:'Stem & toon',sys_prompt:'Systeemprompt',safety:'Veiligheid'},
-  tr:{new_s:'Yeni oturum',voice:'Ses',skydive:'Skydive',vault:'Kasa',tasks:'Görevler',terminal:'Terminal',history:'Geçmiş',theme:'Tema',settings:'Ayarlar',ready:'Hazır',speak:'Konuş',attach:'Ekle',scan:'Tara',transcript:'Transkript',general:'Genel',voice_tone:'Ses ve Ton',sys_prompt:'Sistem İstemi',safety:'Güvenlik'},
-  id:{new_s:'Sesi baru',voice:'Suara',skydive:'Skydive',vault:'Brankas',tasks:'Tugas',terminal:'Terminal',history:'Riwayat',theme:'Tema',settings:'Pengaturan',ready:'Siap',speak:'Bicara',attach:'Lampirkan',scan:'Pindai',transcript:'Transkrip',general:'Umum',voice_tone:'Suara & Nada',sys_prompt:'Prompt Sistem',safety:'Keamanan'},
-  vi:{new_s:'Phiên mới',voice:'Giọng nói',skydive:'Skydive',vault:'Kho tài liệu',tasks:'Nhiệm vụ',terminal:'Terminal',history:'Lịch sử',theme:'Giao diện',settings:'Cài đặt',ready:'Sẵn sàng',speak:'Nói',attach:'Đính kèm',scan:'Quét',transcript:'Bản ghi',general:'Chung',voice_tone:'Giọng & Âm sắc',sys_prompt:'Lời nhắc hệ thống',safety:'An toàn'},
-  th:{new_s:'เซสชันใหม่',voice:'เสียง',skydive:'Skydive',vault:'คลังเอกสาร',tasks:'งาน',terminal:'เทอร์มินัล',history:'ประวัติ',theme:'ธีม',settings:'การตั้งค่า',ready:'พร้อม',speak:'พูด',attach:'แนบไฟล์',scan:'สแกน',transcript:'บทสนทนา',general:'ทั่วไป',voice_tone:'เสียงและโทน',sys_prompt:'พรอมต์ระบบ',safety:'ความปลอดภัย'},
-  pl:{new_s:'Nowa sesja',voice:'Głos',skydive:'Skydive',vault:'Sejf',tasks:'Zadania',terminal:'Terminal',history:'Historia',theme:'Motyw',settings:'Ustawienia',ready:'Gotowy',speak:'Mów',attach:'Załącz',scan:'Skanuj',transcript:'Transkrypcja',general:'Ogólne',voice_tone:'Głos i ton',sys_prompt:'Prompt systemowy',safety:'Bezpieczeństwo'},
-  uk:{new_s:'Нова сесія',voice:'Голос',skydive:'Skydive',vault:'Сховище',tasks:'Завдання',terminal:'Термінал',history:'Історія',theme:'Тема',settings:'Налаштування',ready:'Готовий',speak:'Говорити',attach:'Додати',scan:'Сканувати',transcript:'Транскрипт',general:'Загальні',voice_tone:'Голос і тон',sys_prompt:'Системний промпт',safety:'Безпека'},
-  ur:{new_s:'نیا سیشن',voice:'آواز',skydive:'سکائی ڈائیو',vault:'والٹ',tasks:'کام',terminal:'ٹرمینل',history:'تاریخچہ',theme:'تھیم',settings:'ترتیبات',ready:'تیار',speak:'بولیں',attach:'منسلک',scan:'اسکین',transcript:'تحریر',general:'عمومی',voice_tone:'آواز اور لہجہ',sys_prompt:'سسٹم پرامپٹ',safety:'تحفظ'},
+  en:{
+    new_s:'New session',voice:'Voice',skydive:'Skydive',vault:'Vault',tasks:'Tasks',terminal:'Terminal',history:'History',theme:'Theme',settings:'Settings',ready:'Ready',speak:'Speak',attach:'Attach',scan:'Scan',transcript:'Transcript',general:'General',voice_tone:'Voice & Tone',sys_prompt:'System Prompt',safety:'Safety & Audit',
+    appearance:'Appearance',appearance_sub:'Switch between Obsidian Red, Intel White, and Sage Ink',ui_lang:'Interface Language',ui_lang_sub:'Translate the entire app UI (Indian + global languages)',search_langs:'Search 29 languages…',inference_engine:'Inference Engine',inference_sub:'Cloud for full speed, Private Local for on-device privacy',cloud:'Cloud',private_local:'Private Local',live_captions:'Live Captions',live_captions_sub:'Show spoken words and replies beneath the orb',skydive_speed:'Skydive Cursor Speed',skydive_speed_sub:'How fast Skydive glides across your screen',slow:'Slow',normal:'Normal',fast:'Fast',session_budget:'Session Budget',
+    expressive_delivery:'Expressive Delivery',expressive_sub:'Control emotional warmth and inflection',neutral:'Neutral',warm:'Warm',expressive:'Expressive',voice_persona:'Voice Persona',voice_persona_sub:'Quick speaking style',default_lbl:'Default',soft:'Soft',tutor:'Tutor',casual:'Casual',speaker_voice:'Speaker Voice',speaker_voice_sub:'Switch across all 59 Bulbul v4 voices',search_voices:'Search voices…',pace:'Pace',pitch:'Pitch',loudness:'Loudness',save_voice:'Save Voice',
+    prompt_desc:'Enterprise voice system prompt applied automatically for the active role. Customize freely or reset anytime.',reset_default:'Reset to Role Default',save_prompt:'Save Prompt',
+    approval_gate:'Human Approval Gate',approval_gate_sub:'Pause before destructive or external actions',safety_thresh:'Safety Threshold',prism_test_ph:'Test action risk (e.g. Delete all files in Downloads)…',test:'Test',save_policy:'Save Policy',col_time:'Time',col_action:'Action',col_decision:'Decision',col_risk:'Risk',
+    vault_title:'Knowledge Vault',new_chat:'New chat',export:'Export',copy_export:'Copy / Export',copy_md:'Copy Markdown',export_md:'Export Markdown',export_docx:'Export Word',export_pdf:'Export PDF',share:'Share',vault_ph:'Ask Sasayaku about your books, PDFs, bills, or images…',scan_invoice:'Scan',think_fast:'Fast',think_balanced:'Balanced',think_deep:'Deep Thinking',ask:'Ask',recents:'Recents',instructions:'Instructions',context:'Context',memory:'Memory',scheduled:'Scheduled',edit:'Edit',add:'Add',view:'View',drop_files:'Drop PDFs, bills, or images',drop_files_sub:'Up to 250 MB · Hybrid BM25 + RRF search',documents:'Documents',images:'Images',
+    create_ai:'New / AI',todos:'To-Dos',reminders:'Reminders',drafts:'Drafts',task_quick_ph:'Quick add a task, or click + to create Reminders & AI Drafts…',task_studio:'Tasks & Drafts Studio',ai_assistant:'AI Assistant',manual:'Manual',tc_ai_sub:'Chat naturally to create To-Dos, timed Reminders, and WhatsApp / Email / Slack Drafts in one shot.',tc_ai_ph:'e.g. Remind me to call Priya at 6 PM, add a high-priority task, and write a WhatsApp draft to Raj…',custom_inst_opt:'Custom Instructions & Context (optional)',tc_inst_ph:'e.g. Keep WhatsApp drafts concise in Hinglish; use formal English for emails…',create_with_ai:'Create with AI',item_type:'Type',todo_ph:'What needs to get done?',priority:'Priority',low:'Low',high:'High',urgent:'Urgent',rem_ph:'What should I remind you about?',date_time:'Date & Time',rec_ph:'Recipient (e.g. Raj, HR Team…)',draft_ph:'Write message or click Draft with AI below…',draft_with_ai:'Write Draft with AI',save:'Save',edit_item:'Edit Item',recipient:'Recipient',content:'Content',cancel:'Cancel',save_changes:'Save Changes',confirm_change:'Confirm Change',confirm:'Confirm',vault_inst_title:'Vault Instructions',vault_inst_sub:'Custom system instructions applied automatically to every Knowledge Vault chat.',clear:'Clear',command:'Command',cmd_ph:'Type / for commands or ask anything…',translate:'Translate',ts_empty:'Your voice conversation appears here.',translating:'Translating',you:'You',copy:'Copy',copied:'Copied',computer:'Computer',android:'Android',connect_device:'Connect Device',thinking_summary:'Thinking process',no_tasks:'No tasks yet.',no_rems:'No reminders scheduled.',no_drafts:'No drafts yet.',no_docs:'No documents indexed yet.',no_imgs:'No images uploaded yet.',
+  },
+  hi:{
+    new_s:'नया सत्र',voice:'वॉइस',skydive:'स्काईडाइव',vault:'वॉल्ट',tasks:'कार्य',terminal:'टर्मिनल',history:'इतिहास',theme:'थीम',settings:'सेटिंग्स',ready:'तैयार',speak:'बोलें',attach:'अटैच',scan:'स्कैन',transcript:'ट्रांसक्रिप्ट',general:'सामान्य',voice_tone:'आवाज़ और टोन',sys_prompt:'सिस्टम प्रॉम्प्ट',safety:'सुरक्षा और ऑडिट',
+    appearance:'रूप और थीम',appearance_sub:'ओब्सीडियन रेड, इंटेल व्हाइट और सेज इंक बदलें',ui_lang:'इंटरफ़ेस भाषा',ui_lang_sub:'पूरे ऐप की भाषा बदलें (भारतीय + वैश्विक भाषाएँ)',search_langs:'29 भाषाएँ खोजें…',inference_engine:'इंफ़रेंस इंजन',inference_sub:'तेज़ गति के लिए क्लाउड, गोपनीयता के लिए प्राइवेट लोकल',cloud:'क्लाउड',private_local:'प्राइवेट लोकल',live_captions:'लाइव कैप्शन',live_captions_sub:'ऑर्ब के नीचे बोले गए शब्द और उत्तर दिखाएँ',skydive_speed:'स्काईडाइव कर्सर गति',skydive_speed_sub:'कर्सर स्क्रीन पर कितनी तेज़ी से चले',slow:'धीमा',normal:'सामान्य',fast:'तेज़',session_budget:'सत्र बजट',
+    expressive_delivery:'भावपूर्ण वाणी',expressive_sub:'आवाज़ की भावना और उतार-चढ़ाव नियंत्रित करें',neutral:'सामान्य',warm:'सौम्य',expressive:'भावपूर्ण',voice_persona:'आवाज़ शैली',voice_persona_sub:'बोलने की त्वरित शैली',default_lbl:'डिफ़ॉल्ट',soft:'मृदु',tutor:'शिक्षक',casual:'सहज',speaker_voice:'वक्ता की आवाज़',speaker_voice_sub:'सभी 59 बुलबुल v4 आवाज़ों में से चुनें',search_voices:'आवाज़ खोजें…',pace:'गति',pitch:'स्वर (पिच)',loudness:'आवाज़ स्तर',save_voice:'आवाज़ सहेजें',
+    prompt_desc:'सक्रिय भूमिका के लिए एंटरप्राइज़ वॉइस सिस्टम प्रॉम्प्ट। आवश्यकतानुसार बदलें या रीसेट करें।',reset_default:'डिफ़ॉल्ट पर रीसेट करें',save_prompt:'प्रॉम्प्ट सहेजें',
+    approval_gate:'मानव स्वीकृति गेट',approval_gate_sub:'संवेदनशील या बाहरी क्रियाओं से पहले रोकें',safety_thresh:'सुरक्षा सीमा',prism_test_ph:'जोखिम जाँचें (जैसे सभी फ़ाइलें हटाएँ)…',test:'जाँचें',save_policy:'नीति सहेजें',col_time:'समय',col_action:'क्रिया',col_decision:'निर्णय',col_risk:'जोखिम',
+    vault_title:'नॉलेज वॉल्ट',new_chat:'नई चैट',export:'निर्यात',copy_export:'कॉपी / निर्यात',copy_md:'मार्कडाउन कॉपी करें',export_md:'मार्कडाउन डाउनलोड (.md)',export_docx:'वर्ड डाउनलोड (.docx)',export_pdf:'पीडीएफ डाउनलोड (.pdf)',share:'साझा करें',vault_ph:'अपनी किताबों, पीडीएफ, बिल या छवियों के बारे में पूछें…',scan_invoice:'स्कैन',think_fast:'तेज़',think_balanced:'संतुलित',think_deep:'गहन चिंतन',ask:'पूछें',recents:'हाल की चैट',instructions:'निर्देश',context:'संदर्भ फ़ाइलें',memory:'स्मृति',scheduled:'निर्धारित',edit:'संपादित करें',add:'जोड़ें',view:'देखें',drop_files:'पीडीएफ, बिल या छवियाँ यहाँ डालें',drop_files_sub:'250 MB तक · हाइब्रिड BM25 + RRF खोज',documents:'दस्तावेज़',images:'छवियाँ',
+    create_ai:'नया / AI',todos:'कार्य-सूची',reminders:'रिमाइंडर',drafts:'ड्राफ़्ट',task_quick_ph:'तुरंत कार्य जोड़ें, या रिमाइंडर और AI ड्राफ़्ट के लिए + दबाएँ…',task_studio:'कार्य और ड्राफ़्ट स्टूडियो',ai_assistant:'AI सहायक',manual:'मैनुअल',tc_ai_sub:'एक ही बार में कार्य, समयबद्ध रिमाइंडर और व्हाट्सएप / ईमेल ड्राफ़्ट बनाएँ।',tc_ai_ph:'जैसे शाम 6 बजे प्रिया को कॉल करने का रिमाइंडर सेट करें और राज के लिए व्हाट्सएप ड्राफ़्ट लिखें…',custom_inst_opt:'कस्टम निर्देश और संदर्भ (वैकल्पिक)',tc_inst_ph:'जैसे व्हाट्सएप ड्राफ़्ट संक्षिप्त और विनम्र रखें…',create_with_ai:'AI से बनाएँ',item_type:'प्रकार',todo_ph:'क्या करना है?',priority:'प्राथमिकता',low:'कम',high:'उच्च',urgent:'तत्काल',rem_ph:'क्या याद दिलाना है?',date_time:'तारीख और समय',rec_ph:'प्राप्तकर्ता (जैसे राज, एचआर टीम)…',draft_ph:'संदेश लिखें या नीचे AI से लिखवाएँ…',draft_with_ai:'AI से ड्राफ़्ट लिखें',save:'सहेजें',edit_item:'संपादित करें',recipient:'प्राप्तकर्ता',content:'विवरण',cancel:'रद्द करें',save_changes:'परिवर्तन सहेजें',confirm_change:'परिवर्तन की पुष्टि करें',confirm:'पुष्टि करें',vault_inst_title:'वॉल्ट निर्देश',vault_inst_sub:'हर नॉलेज वॉल्ट चैट में अपने आप लागू होने वाले निर्देश।',clear:'साफ़ करें',command:'कमांड',cmd_ph:'कमांड के लिए / लिखें या कुछ भी पूछें…',translate:'अनुवाद करें',ts_empty:'आपकी बातचीत यहाँ दिखाई देगी।',translating:'अनुवाद हो रहा है',you:'आप',copy:'कॉपी',copied:'कॉपी किया गया',computer:'कंप्यूटर',android:'एंड्रॉइड',connect_device:'डिवाइस जोड़ें',thinking_summary:'विचार प्रक्रिया',no_tasks:'अभी कोई कार्य नहीं है।',no_rems:'कोई रिमाइंडर निर्धारित नहीं है।',no_drafts:'अभी कोई ड्राफ़्ट नहीं है।',no_docs:'अभी कोई दस्तावेज़ नहीं है।',no_imgs:'अभी कोई छवि नहीं है।',
+  },
+  pa:{
+    new_s:'ਨਵਾਂ ਸੈਸ਼ਨ',voice:'ਆਵਾਜ਼',skydive:'ਸਕਾਈਡਾਈਵ',vault:'ਵਾਲਟ',tasks:'ਕੰਮ',terminal:'ਟਰਮੀਨਲ',history:'ਇਤਿਹਾਸ',theme:'ਥੀਮ',settings:'ਸੈਟਿੰਗਾਂ',ready:'ਤਿਆਰ',speak:'ਬੋਲੋ',attach:'ਨੱਥੀ ਕਰੋ',scan:'ਸਕੈਨ',transcript:'ਟ੍ਰਾਂਸਕ੍ਰਿਪਟ',general:'ਆਮ',voice_tone:'ਆਵਾਜ਼ ਅਤੇ ਟੋਨ',sys_prompt:'ਸਿਸਟਮ ਪ੍ਰੋਂਪਟ',safety:'ਸੁਰੱਖਿਆ',
+    appearance:'ਦਿੱਖ',appearance_sub:'ਥੀਮ ਬਦਲੋ',ui_lang:'ਇੰਟਰਫੇਸ ਭਾਸ਼ਾ',ui_lang_sub:'ਪੂਰੇ ਐਪ ਦੀ ਭਾਸ਼ਾ ਬਦਲੋ',inference_engine:'ਇੰਜਣ',cloud:'ਕਲਾਊਡ',private_local:'ਪ੍ਰਾਈਵੇਟ ਲੋਕਲ',live_captions:'ਲਾਈਵ ਕੈਪਸ਼ਨ',skydive_speed:'ਕਰਸਰ ਗਤੀ',slow:'ਹੌਲੀ',normal:'ਆਮ',fast:'ਤੇਜ਼',session_budget:'ਸੈਸ਼ਨ ਬਜਟ',
+    expressive_delivery:'ਭਾਵਪੂਰਨ ਆਵਾਜ਼',neutral:'ਆਮ',warm:'ਨਰਮ',expressive:'ਭਾਵਪੂਰਨ',voice_persona:'ਆਵਾਜ਼ ਸ਼ੈਲੀ',speaker_voice:'ਬੁਲਾਰੇ ਦੀ ਆਵਾਜ਼',pace:'ਗਤੀ',pitch:'ਪਿੱਚ',loudness:'ਆਵਾਜ਼',save_voice:'ਆਵਾਜ਼ ਸੰਭਾਲੋ',save_prompt:'ਪ੍ਰੋਂਪਟ ਸੰਭਾਲੋ',reset_default:'ਰੀਸੈਟ',approval_gate:'ਮਨਜ਼ੂਰੀ ਗੇਟ',safety_thresh:'ਸੁਰੱਖਿਆ ਸੀਮਾ',test:'ਜਾਂਚ',save_policy:'ਨੀਤੀ ਸੰਭਾਲੋ',
+    vault_title:'ਨਾਲੇਜ ਵਾਲਟ',new_chat:'ਨਵੀਂ ਚੈਟ',export:'ਐਕਸਪੋਰਟ',copy_export:'ਕਾਪੀ / ਐਕਸਪੋਰਟ',copy_md:'ਮਾਰਕਡਾਊਨ ਕਾਪੀ',export_md:'ਐਕਸਪੋਰਟ .md',export_docx:'ਐਕਸਪੋਰਟ .docx',export_pdf:'ਐਕਸਪੋਰਟ .pdf',share:'ਸਾਂਝਾ ਕਰੋ',ask:'ਪੁੱਛੋ',recents:'ਹਾਲੀਆ',instructions:'ਹਦਾਇਤਾਂ',context:'ਸੰਦਰਭ',memory:'ਯਾਦਦਾਸ਼ਤ',scheduled:'ਨਿਰਧਾਰਤ',edit:'ਸੋਧੋ',add:'ਜੋੜੋ',view:'ਵੇਖੋ',documents:'ਦਸਤਾਵੇਜ਼',images:'ਤਸਵੀਰਾਂ',
+    create_ai:'ਨਵਾਂ / AI',todos:'ਕੰਮ',reminders:'ਰਿਮਾਈਂਡਰ',drafts:'ਡਰਾਫਟ',task_studio:'ਕੰਮ ਅਤੇ ਡਰਾਫਟ ਸਟੂਡੀਓ',ai_assistant:'AI ਸਹਾਇਕ',manual:'ਮੈਨੁਅਲ',create_with_ai:'AI ਨਾਲ ਬਣਾਓ',save:'ਸੰਭਾਲੋ',cancel:'ਰੱਦ ਕਰੋ',confirm:'ਪੁਸ਼ਟੀ ਕਰੋ',confirm_change:'ਤਬਦੀਲੀ ਦੀ ਪੁਸ਼ਟੀ',translate:'ਅਨੁਵਾਦ',you:'ਤੁਸੀਂ',copy:'ਕਾਪੀ',copied:'ਕਾਪੀ ਹੋ ਗਿਆ',computer:'ਕੰਪਿਊਟਰ',android:'ਐਂਡਰਾਇਡ',connect_device:'ਡਿਵਾਈਸ ਜੋੜੋ',
+  },
+  mr:{
+    new_s:'नवीन सत्र',voice:'आवाज',skydive:'स्कायडाइव्ह',vault:'व्हॉल्ट',tasks:'कामे',terminal:'टर्मिनल',history:'इतिहास',theme:'थीम',settings:'सेटिंग्ज',ready:'तयार',speak:'बोला',attach:'जोडा',scan:'स्कॅन',transcript:'प्रतिलेख',general:'सामान्य',voice_tone:'आवाज व टोन',sys_prompt:'सिस्टम प्रॉम्प्ट',safety:'सुरक्षा',
+    appearance:'दिसणे',ui_lang:'इंटरफेस भाषा',inference_engine:'इंजिन',cloud:'क्लाउड',private_local:'लोकल',live_captions:'लाइव्ह कॅप्शन',skydive_speed:'कर्सर वेग',slow:'हळू',normal:'सामान्य',fast:'वेगवान',session_budget:'बजेट',expressive_delivery:'अभिव्यक्ती',neutral:'सामान्य',warm:'सौम्य',expressive:'भावपूर्ण',speaker_voice:'वक्ता आवाज',pace:'वेग',pitch:'पिच',loudness:'आवाज',save_voice:'जतन करा',save_prompt:'जतन करा',approval_gate:'मानवी मान्यता',safety_thresh:'सुरक्षा मर्यादा',save_policy:'धोरण जतन करा',
+    vault_title:'नॉलेज व्हॉल्ट',new_chat:'नवीन चॅट',export:'निर्यात',copy_export:'कॉपी / निर्यात',ask:'विचारा',recents:'अलीकडील',instructions:'सूचना',context:'संदर्भ',memory:'स्मृती',scheduled:'नियोजित',edit:'संपादित करा',add:'जोडा',view:'पहा',documents:'दस्तऐवज',images:'प्रतिमा',todos:'कामे',reminders:'रिमाइंडर',drafts:'मसुदे',task_studio:'कार्य स्टुडिओ',ai_assistant:'AI सहाय्यक',manual:'मॅन्युअल',save:'जतन करा',cancel:'रद्द करा',confirm:'पुष्टी करा',translate:'भाषांतर',you:'तुम्ही',copy:'कॉपी',copied:'कॉपी झाले',computer:'संगणक',android:'अँड्रॉइड',connect_device:'डिव्हाइस जोडा',
+  },
+  ta:{
+    new_s:'புதிய அமர்வு',voice:'குரல்',skydive:'ஸ்கைடைவ்',vault:'வால்ட்',tasks:'பணிகள்',terminal:'டெர்மினல்',history:'வரலாறு',theme:'தீம்',settings:'அமைப்புகள்',ready:'தயார்',speak:'பேசு',attach:'இணை',scan:'ஸ்கேன்',transcript:'உரையாடல்',general:'பொது',voice_tone:'குரல் & தொனி',sys_prompt:'சிஸ்டம் ப்ராம்ட்',safety:'பாதுகாப்பு',
+    appearance:'தோற்றம்',ui_lang:'இடைமுக மொழி',inference_engine:'இயந்திரம்',cloud:'கிளவுட்',private_local:'லோக்கல்',live_captions:'நேரடி வசனம்',session_budget:'பட்ஜெட்',save_voice:'சேமி',save_prompt:'சேமி',save_policy:'சேமி',vault_title:'அறிவு வால்ட்',new_chat:'புதிய அரட்டை',export:'ஏற்றுமதி',copy_export:'நகலெடு / ஏற்றுமதி',ask:'கேள்',recents:'சமீபத்தியவை',instructions:'வழிகாட்டி',context:'கோப்புகள்',memory:'நினைவகம்',scheduled:'திட்டமிட்டவை',edit:'திருத்து',add:'சேர்',view:'பார்',documents:'ஆவணங்கள்',images:'படங்கள்',todos:'பணிகள்',reminders:'நினைவூட்டல்',drafts:'வரைவுகள்',save:'சேமி',cancel:'ரத்து',confirm:'உறுதி',translate:'மொழிபெயர்',you:'நீங்கள்',copy:'நகலெடு',copied:'நகலெடுக்கப்பட்டது',computer:'கணினி',android:'ஆண்ட்ராய்டு',connect_device:'சாதனம் இணை',
+  },
+  te:{
+    new_s:'కొత్త సెషన్',voice:'వాయిస్',skydive:'స్కైడైవ్',vault:'వాల్ట్',tasks:'పనులు',terminal:'టెర్మినల్',history:'చరిత్ర',theme:'థీమ్',settings:'సెట్టింగ్స్',ready:'సిద్ధం',speak:'మాట్లాడండి',attach:'జతచేయి',scan:'స్కాన్',transcript:'ట్రాన్స్క్రిప్ట్',general:'సాధారణం',voice_tone:'వాయిస్ & టోన్',sys_prompt:'సిస్టమ్ ప్రాంప్ట్',safety:'భద్రత',
+    appearance:'రూపం',ui_lang:'భాష',cloud:'క్లౌడ్',private_local:'లోకల్',live_captions:'లైవ్ క్యాప్షన్స్',save_voice:'సేవ్',vault_title:'నాలెడ్జ్ వాల్ట్',new_chat:'కొత్త చాట్',copy_export:'కాపీ / ఎగుమతి',ask:'అడగండి',recents:'ఇటీవలి',instructions:'సూచనలు',context:'ఫైళ్లు',memory:'మెమరీ',scheduled:'షెడ్యూల్',edit:'సవరించు',add:'జోడించు',view:'చూడు',documents:'పత్రాలు',images:'చిత్రాలు',todos:'పనులు',reminders:'రిమైండర్లు',drafts:'డ్రాఫ్ట్లు',save:'సేవ్',cancel:'రద్దు',confirm:'నిర్ధారించు',translate:'అనువదించు',you:'మీరు',copy:'కాపీ',copied:'కాపీ అయింది',
+  },
+  bn:{
+    new_s:'নতুন সেশন',voice:'ভয়েস',skydive:'স্কাইডাইভ',vault:'ভল্ট',tasks:'কাজ',terminal:'টার্মিনাল',history:'ইতিহাস',theme:'থিম',settings:'সেটিংস',ready:'প্রস্তুত',speak:'বলুন',attach:'সংযুক্ত',scan:'স্ক্যান',transcript:'ট্রান্সক্রিপ্ট',general:'সাধারণ',voice_tone:'ভয়েস ও টোন',sys_prompt:'সিস্টেম প্রম্পট',safety:'নিরাপত্তা',
+    appearance:'চেহারা',ui_lang:'ইন্টারফেস ভাষা',cloud:'ক্লাউড',private_local:'লোকাল',live_captions:'লাইভ ক্যাপশন',save_voice:'সংরক্ষণ',vault_title:'নলেজ ভল্ট',new_chat:'নতুন চ্যাট',copy_export:'কপি / এক্সপোর্ট',ask:'জিজ্ঞাসা করুন',recents:'সাম্প্রতিক',instructions:'নির্দেশনা',context:'ফাইল',memory:'মেমোরি',scheduled:'নির্ধারিত',edit:'সম্পাদনা',add:'যোগ করুন',view:'দেখুন',documents:'নথি',images:'ছবি',todos:'কাজ',reminders:'রিমাইন্ডার',drafts:'খসড়া',save:'সংরক্ষণ',cancel:'বাতিল',confirm:'নিশ্চিত করুন',translate:'অনুবাদ',you:'আপনি',copy:'কপি',copied:'কপি হয়েছে',
+  },
+  kn:{new_s:'ಹೊಸ ಸೆಷನ್',voice:'ಧ್ವನಿ',skydive:'ಸ್ಕೈಡೈವ್',vault:'ವಾಲ್ಟ್',tasks:'ಕಾರ್ಯಗಳು',terminal:'ಟರ್ಮಿನಲ್',history:'ಇತಿಹಾಸ',theme:'ಥೀಮ್',settings:'ಸೆಟ್ಟಿಂಗ್‌ಗಳು',ready:'ಸಿದ್ಧ',speak:'ಮಾತನಾಡಿ',attach:'ಲಗತ್ತಿಸಿ',scan:'ಸ್ಕ್ಯಾನ್',transcript:'ಪ್ರತಿಲಿಪಿ',general:'ಸಾಮಾನ್ಯ',voice_tone:'ಧ್ವನಿ & ಟೋನ್',sys_prompt:'ಸಿಸ್ಟಮ್ ಪ್ರಾಂಪ್ಟ್',safety:'ಸುರಕ್ಷತೆ',ui_lang:'ಭಾಷೆ',vault_title:'ಜ್ಞಾನ ವಾಲ್ಟ್',ask:'ಕೇಳಿ',todos:'ಕಾರ್ಯಗಳು',reminders:'ಜ್ಞಾಪನೆಗಳು',drafts:'ಕರಡುಗಳು',add:'ಸೇರಿಸಿ',edit:'ತಿದ್ದು',save:'ಉಳಿಸಿ',cancel:'ರದ್ದು',confirm:'ದೃಢೀಕರಿಸಿ',translate:'ಅನುವಾದ',copy:'ನಕಲಿಸಿ',you:'ನೀವು'},
+  gu:{new_s:'નવું સત્ર',voice:'વૉઇસ',skydive:'સ્કાયડાઇવ',vault:'વૉલ્ટ',tasks:'કાર્યો',terminal:'ટર્મિનલ',history:'ઇતિહાસ',theme:'થીમ',settings:'સેટિંગ્સ',ready:'તૈયાર',speak:'બોલો',attach:'જોડો',scan:'સ્કેન',transcript:'ટ્રાન્સક્રિપ્ટ',general:'સામાન્ય',voice_tone:'અવાજ અને ટોન',sys_prompt:'સિસ્ટમ પ્રોમ્પ્ટ',safety:'સુરક્ષા',ui_lang:'ભાષા',vault_title:'નોલેજ વૉલ્ટ',ask:'પૂછો',todos:'કાર્યો',reminders:'રિમાઇન્ડર',drafts:'ડ્રાફ્ટ',add:'ઉમેરો',edit:'સંપાદિત કરો',save:'સાચવો',cancel:'રદ કરો',confirm:'પુષ્ટિ કરો',translate:'અનુવાદ',copy:'કૉપિ',you:'તમે'},
+  ml:{new_s:'പുതിയ സെഷൻ',voice:'വോയിസ്',skydive:'സ്കൈഡൈവ്',vault:'വോൾട്ട്',tasks:'ജോലികൾ',terminal:'ടെർമിനൽ',history:'ചരിത്രം',theme:'തീം',settings:'ക്രമീകരണങ്ങൾ',ready:'തയ്യാർ',speak:'സംസാരിക്കുക',attach:'ചേർക്കുക',scan:'സ്കാൻ',transcript:'ട്രാൻസ്ക്രിപ്റ്റ്',general:'പൊതുവായത്',voice_tone:'ശബ്ദവും ടോണും',sys_prompt:'സിസ്റ്റം പ്രോംപ്റ്റ്',safety:'സുരക്ഷ',ui_lang:'ഭാഷ',vault_title:'നോളജ് വോൾട്ട്',ask:'ചോദിക്കുക',todos:'ജോലികൾ',reminders:'ഓർമ്മപ്പെടുത്തൽ',drafts:'ഡ്രാഫ്റ്റുകൾ',add:'ചേർക്കുക',edit:'തിരുത്തുക',save:'സേവ്',cancel:'റദ്ദാക്കുക',confirm:'ഉറപ്പിക്കുക',translate:'വിവർത്തനം',copy:'കോപ്പി',you:'നിങ്ങൾ'},
+  od:{new_s:'ନୂତନ ଅଧିବେଶନ',voice:'ଭଏସ୍',skydive:'ସ୍କାଇଡାଇଭ୍',vault:'ଭଲ୍ଟ',tasks:'କାର୍ଯ୍ୟ',terminal:'ଟର୍ମିନାଲ୍',history:'ଇତିହାସ',theme:'ଥିମ୍',settings:'ସେଟିଂସ୍',ready:'ପ୍ରସ୍ତୁତ',speak:'କୁହନ୍ତୁ',attach:'ସଂଲଗ୍ନ',scan:'ସ୍କ୍ୟାନ୍',transcript:'ଟ୍ରାନ୍ସକ୍ରିପ୍ଟ',general:'ସାଧାରଣ',voice_tone:'ସ୍ୱର',sys_prompt:'ସିଷ୍ଟମ୍ ପ୍ରମ୍ପ୍ଟ',safety:'ସୁରକ୍ଷା',ui_lang:'ଭାଷା',vault_title:'ନଲେଜ୍ ଭଲ୍ଟ',ask:'ପଚାରନ୍ତୁ',todos:'କାର୍ଯ୍ୟ',reminders:'ରିମାଇଣ୍ଡର୍',drafts:'ଡ୍ରାଫ୍ଟ',add:'ଯୋଡନ୍ତୁ',edit:'ସମ୍ପାଦନା',save:'ସେଭ୍',cancel:'ବାତିଲ୍',confirm:'ନିଶ୍ଚିତ କରନ୍ତୁ',translate:'ଅନୁବାଦ',copy:'କପି',you:'ଆପଣ'},
+  es:{new_s:'Nueva sesión',voice:'Voz',skydive:'Skydive',vault:'Bóveda',tasks:'Tareas',terminal:'Terminal',history:'Historial',theme:'Tema',settings:'Ajustes',ready:'Listo',speak:'Hablar',attach:'Adjuntar',scan:'Escanear',transcript:'Transcripción',general:'General',voice_tone:'Voz y tono',sys_prompt:'Prompt del sistema',safety:'Seguridad',appearance:'Apariencia',ui_lang:'Idioma de la interfaz',inference_engine:'Motor',cloud:'Nube',private_local:'Local',live_captions:'Subtítulos',vault_title:'Bóveda de Conocimiento',new_chat:'Nuevo chat',copy_export:'Copiar / Exportar',ask:'Preguntar',recents:'Recientes',instructions:'Instrucciones',context:'Contexto',memory:'Memoria',scheduled:'Programado',edit:'Editar',add:'Añadir',view:'Ver',documents:'Documentos',images:'Imágenes',todos:'Tareas',reminders:'Recordatorios',drafts:'Borradores',save:'Guardar',cancel:'Cancelar',confirm:'Confirmar',translate:'Traducir',copy:'Copiar',you:'Tú'},
+  fr:{new_s:'Nouvelle session',voice:'Voix',skydive:'Skydive',vault:'Coffre',tasks:'Tâches',terminal:'Terminal',history:'Historique',theme:'Thème',settings:'Paramètres',ready:'Prêt',speak:'Parler',attach:'Joindre',scan:'Scanner',transcript:'Transcription',general:'Général',voice_tone:'Voix et ton',sys_prompt:'Prompt système',safety:'Sécurité',appearance:'Apparence',ui_lang:'Langue de l’interface',inference_engine:'Moteur',cloud:'Cloud',private_local:'Local',live_captions:'Sous-titres',vault_title:'Coffre de Connaissances',new_chat:'Nouveau chat',copy_export:'Copier / Exporter',ask:'Demander',recents:'Récents',instructions:'Instructions',context:'Contexte',memory:'Mémoire',scheduled:'Planifié',edit:'Modifier',add:'Ajouter',view:'Voir',documents:'Documents',images:'Images',todos:'Tâches',reminders:'Rappels',drafts:'Brouillons',save:'Enregistrer',cancel:'Annuler',confirm:'Confirmer',translate:'Traduire',copy:'Copier',you:'Vous'},
+  de:{new_s:'Neue Sitzung',voice:'Sprache',skydive:'Skydive',vault:'Tresor',tasks:'Aufgaben',terminal:'Terminal',history:'Verlauf',theme:'Design',settings:'Einstellungen',ready:'Bereit',speak:'Sprechen',attach:'Anhängen',scan:'Scannen',transcript:'Transkript',general:'Allgemein',voice_tone:'Stimme & Ton',sys_prompt:'System-Prompt',safety:'Sicherheit',appearance:'Erscheinungsbild',ui_lang:'Sprache',cloud:'Cloud',private_local:'Lokal',live_captions:'Untertitel',vault_title:'Wissenstresor',new_chat:'Neuer Chat',copy_export:'Kopieren / Export',ask:'Fragen',recents:'Zuletzt',instructions:'Anweisungen',context:'Kontext',memory:'Speicher',scheduled:'Geplant',edit:'Bearbeiten',add:'Hinzufügen',view:'Ansehen',documents:'Dokumente',images:'Bilder',todos:'Aufgaben',reminders:'Erinnerungen',drafts:'Entwürfe',save:'Speichern',cancel:'Abbrechen',confirm:'Bestätigen',translate:'Übersetzen',copy:'Kopieren',you:'Du'},
+  ja:{new_s:'新しいセッション',voice:'音声',skydive:'Skydive',vault:'保管庫',tasks:'タスク',terminal:'ターミナル',history:'履歴',theme:'テーマ',settings:'設定',ready:'準備完了',speak:'話す',attach:'添付',scan:'スキャン',transcript:'文字起こし',general:'一般',voice_tone:'音声とトーン',sys_prompt:'システムプロンプト',safety:'安全性',appearance:'外観',ui_lang:'表示言語',cloud:'クラウド',private_local:'ローカル',live_captions:'字幕',vault_title:'ナレッジ保管庫',new_chat:'新規チャット',copy_export:'コピー / 出力',ask:'質問する',recents:'最近',instructions:'指示',context:'ファイル',memory:'メモリ',scheduled:'予定',edit:'編集',add:'追加',view:'表示',documents:'ドキュメント',images:'画像',todos:'タスク',reminders:'リマインダー',drafts:'下書き',save:'保存',cancel:'キャンセル',confirm:'確認',translate:'翻訳',copy:'コピー',you:'あなた'},
+  ko:{new_s:'새 세션',voice:'음성',skydive:'Skydive',vault:'보관함',tasks:'할 일',terminal:'터미널',history:'기록',theme:'테마',settings:'설정',ready:'준비됨',speak:'말하기',attach:'첨부',scan:'스캔',transcript:'대화록',general:'일반',voice_tone:'음성 및 톤',sys_prompt:'시스템 프롬프트',safety:'안전 및 감사',appearance:'테마',ui_lang:'언어',vault_title:'지식 보관함',new_chat:'새 채팅',copy_export:'복사 / 내보내기',ask:'질문',recents:'최근',instructions:'지침',context:'파일',memory:'메모리',scheduled:'예약됨',edit:'편집',add:'추가',view:'보기',todos:'할 일',reminders:'알림',drafts:'초안',save:'저장',cancel:'취소',confirm:'확인',translate:'번역',copy:'복사',you:'나'},
+  zh:{new_s:'新会话',voice:'语音',skydive:'Skydive',vault:'资料库',tasks:'任务',terminal:'终端',history:'历史',theme:'主题',settings:'设置',ready:'就绪',speak:'说话',attach:'附件',scan:'扫描',transcript:'对话记录',general:'通用',voice_tone:'声音与语调',sys_prompt:'系统提示词',safety:'安全与审计',appearance:'外观',ui_lang:'界面语言',cloud:'云端',private_local:'本地',live_captions:'实时字幕',vault_title:'知识资料库',new_chat:'新对话',copy_export:'复制 / 导出',ask:'提问',recents:'最近',instructions:'指令',context:'文件',memory:'记忆',scheduled:'日程',edit:'编辑',add:'添加',view:'查看',documents:'文档',images:'图片',todos:'待办',reminders:'提醒',drafts:'草稿',save:'保存',cancel:'取消',confirm:'确认',translate:'翻译',copy:'复制',you:'你'},
+  ar:{new_s:'جلسة جديدة',voice:'الصوت',skydive:'Skydive',vault:'الخزينة',tasks:'المهام',terminal:'الطرفية',history:'السجل',theme:'المظهر',settings:'الإعدادات',ready:'جاهز',speak:'تحدث',attach:'إرفاق',scan:'مسح',transcript:'النص',general:'عام',voice_tone:'الصوت والنبرة',sys_prompt:'موجه النظام',safety:'الأمان',appearance:'المظهر',ui_lang:'لغة الواجهة',vault_title:'خزينة المعرفة',new_chat:'محادثة جديدة',copy_export:'نسخ / تصدير',ask:'اسأل',recents:'الأخيرة',instructions:'التعليمات',context:'الملفات',memory:'الذاكرة',scheduled:'المجدول',edit:'تعديل',add:'إضافة',view:'عرض',todos:'المهام',reminders:'التذكيرات',drafts:'المسودات',save:'حفظ',cancel:'إلغاء',confirm:'تأكيد',translate:'ترجمة',copy:'نسخ',you:'أنت'},
+  pt:{new_s:'Nova sessão',voice:'Voz',skydive:'Skydive',vault:'Cofre',tasks:'Tarefas',terminal:'Terminal',history:'Histórico',theme:'Tema',settings:'Configurações',ready:'Pronto',speak:'Falar',attach:'Anexar',scan:'Digitalizar',transcript:'Transcrição',general:'Geral',voice_tone:'Voz e tom',sys_prompt:'Prompt do sistema',safety:'Segurança',ui_lang:'Idioma',vault_title:'Cofre de Conhecimento',ask:'Perguntar',todos:'Tarefas',reminders:'Lembretes',drafts:'Rascunhos',add:'Adicionar',edit:'Editar',save:'Salvar',cancel:'Cancelar',confirm:'Confirmar',translate:'Traduzir',copy:'Copiar',you:'Você'},
+  ru:{new_s:'Новая сессия',voice:'Голос',skydive:'Skydive',vault:'Хранилище',tasks:'Задачи',terminal:'Терминал',history:'История',theme:'Тема',settings:'Настройки',ready:'Готов',speak:'Говорить',attach:'Прикрепить',scan:'Сканировать',transcript:'Расшифровка',general:'Общие',voice_tone:'Голос и тон',sys_prompt:'Системный промпт',safety:'Безопасность',ui_lang:'Язык интерфейса',vault_title:'Хранилище знаний',ask:'Спросить',todos:'Задачи',reminders:'Напоминания',drafts:'Черновики',add:'Добавить',edit:'Изменить',save:'Сохранить',cancel:'Отмена',confirm:'Подтвердить',translate:'Перевести',copy:'Копировать',you:'Вы'},
+  it:{new_s:'Nuova sessione',voice:'Voce',skydive:'Skydive',vault:'Archivio',tasks:'Attività',terminal:'Terminale',history:'Cronologia',theme:'Tema',settings:'Impostazioni',ready:'Pronto',speak:'Parla',attach:'Allega',scan:'Scansiona',transcript:'Trascrizione',general:'Generale',voice_tone:'Voce e tono',sys_prompt:'Prompt di sistema',safety:'Sicurezza',ui_lang:'Lingua',vault_title:'Archivio Conoscenze',ask:'Chiedi',todos:'Attività',reminders:'Promemoria',drafts:'Bozze',add:'Aggiungi',edit:'Modifica',save:'Salva',cancel:'Annulla',confirm:'Conferma',translate:'Traduci',copy:'Copia',you:'Tu'},
+  nl:{new_s:'Nieuwe sessie',voice:'Spraak',skydive:'Skydive',vault:'Kluis',tasks:'Taken',terminal:'Terminal',history:'Geschiedenis',theme:'Thema',settings:'Instellingen',ready:'Klaar',speak:'Spreek',attach:'Bijvoegen',scan:'Scannen',transcript:'Transcript',general:'Algemeen',voice_tone:'Stem & toon',sys_prompt:'Systeemprompt',safety:'Veiligheid',ui_lang:'Taal',ask:'Vragen',todos:'Taken',reminders:'Herinneringen',drafts:'Concepten',add:'Toevoegen',edit:'Bewerken',save:'Opslaan',cancel:'Annuleren',confirm:'Bevestigen',translate:'Vertalen',copy:'Kopiëren',you:'Jij'},
+  tr:{new_s:'Yeni oturum',voice:'Ses',skydive:'Skydive',vault:'Kasa',tasks:'Görevler',terminal:'Terminal',history:'Geçmiş',theme:'Tema',settings:'Ayarlar',ready:'Hazır',speak:'Konuş',attach:'Ekle',scan:'Tara',transcript:'Transkript',general:'Genel',voice_tone:'Ses ve Ton',sys_prompt:'Sistem İstemi',safety:'Güvenlik',ui_lang:'Dil',ask:'Sor',todos:'Görevler',reminders:'Hatırlatıcılar',drafts:'Taslaklar',add:'Ekle',edit:'Düzenle',save:'Kaydet',cancel:'İptal',confirm:'Onayla',translate:'Çevir',copy:'Kopyala',you:'Sen'},
+  id:{new_s:'Sesi baru',voice:'Suara',skydive:'Skydive',vault:'Brankas',tasks:'Tugas',terminal:'Terminal',history:'Riwayat',theme:'Tema',settings:'Pengaturan',ready:'Siap',speak:'Bicara',attach:'Lampirkan',scan:'Pindai',transcript:'Transkrip',general:'Umum',voice_tone:'Suara & Nada',sys_prompt:'Prompt Sistem',safety:'Keamanan',ui_lang:'Bahasa',ask:'Tanya',todos:'Tugas',reminders:'Pengingat',drafts:'Draf',add:'Tambah',edit:'Edit',save:'Simpan',cancel:'Batal',confirm:'Konfirmasi',translate:'Terjemahkan',copy:'Salin',you:'Anda'},
+  vi:{new_s:'Phiên mới',voice:'Giọng nói',skydive:'Skydive',vault:'Kho tài liệu',tasks:'Nhiệm vụ',terminal:'Terminal',history:'Lịch sử',theme:'Giao diện',settings:'Cài đặt',ready:'Sẵn sàng',speak:'Nói',attach:'Đính kèm',scan:'Quét',transcript:'Bản ghi',general:'Chung',voice_tone:'Giọng & Âm sắc',sys_prompt:'Lời nhắc hệ thống',safety:'An toàn',ui_lang:'Ngôn ngữ',ask:'Hỏi',todos:'Nhiệm vụ',reminders:'Nhắc nhở',drafts:'Bản nháp',add:'Thêm',edit:'Sửa',save:'Lưu',cancel:'Hủy',confirm:'Xác nhận',translate:'Dịch',copy:'Sao chép',you:'Bạn'},
+  th:{new_s:'เซสชันใหม่',voice:'เสียง',skydive:'Skydive',vault:'คลังเอกสาร',tasks:'งาน',terminal:'เทอร์มินัล',history:'ประวัติ',theme:'ธีม',settings:'การตั้งค่า',ready:'พร้อม',speak:'พูด',attach:'แนบไฟล์',scan:'สแกน',transcript:'บทสนทนา',general:'ทั่วไป',voice_tone:'เสียงและโทน',sys_prompt:'พรอมต์ระบบ',safety:'ความปลอดภัย',ui_lang:'ภาษา',ask:'ถาม',todos:'งาน',reminders:'เตือนความจำ',drafts:'ฉบับร่าง',add:'เพิ่ม',edit:'แก้ไข',save:'บันทึก',cancel:'ยกเลิก',confirm:'ยืนยัน',translate:'แปล',copy:'คัดลอก',you:'คุณ'},
+  pl:{new_s:'Nowa sesja',voice:'Głos',skydive:'Skydive',vault:'Sejf',tasks:'Zadania',terminal:'Terminal',history:'Historia',theme:'Motyw',settings:'Ustawienia',ready:'Gotowy',speak:'Mów',attach:'Załącz',scan:'Skanuj',transcript:'Transkrypcja',general:'Ogólne',voice_tone:'Głos i ton',sys_prompt:'Prompt systemowy',safety:'Bezpieczeństwo',ui_lang:'Język',ask:'Zapytaj',todos:'Zadania',reminders:'Przypomnienia',drafts:'Szkice',add:'Dodaj',edit:'Edytuj',save:'Zapisz',cancel:'Anuluj',confirm:'Potwierdź',translate:'Przetłumacz',copy:'Kopiuj',you:'Ty'},
+  uk:{new_s:'Нова сесія',voice:'Голос',skydive:'Skydive',vault:'Сховище',tasks:'Завдання',terminal:'Термінал',history:'Історія',theme:'Тема',settings:'Налаштування',ready:'Готовий',speak:'Говорити',attach:'Додати',scan:'Сканувати',transcript:'Транскрипт',general:'Загальні',voice_tone:'Голос і тон',sys_prompt:'Системний промпт',safety:'Безпека',ui_lang:'Мова',ask:'Запитати',todos:'Завдання',reminders:'Нагадування',drafts:'Чернетки',add:'Додати',edit:'Редагувати',save:'Зберегти',cancel:'Скасувати',confirm:'Підтвердити',translate:'Перекласти',copy:'Копіювати',you:'Ви'},
+  ur:{new_s:'نیا سیشن',voice:'آواز',skydive:'سکائی ڈائیو',vault:'والٹ',tasks:'کام',terminal:'ٹرمینل',history:'تاریخچہ',theme:'تھیم',settings:'ترتیبات',ready:'تیار',speak:'بولیں',attach:'منسلک',scan:'اسکین',transcript:'تحریر',general:'عمومی',voice_tone:'آواز اور لہجہ',sys_prompt:'سسٹم پرامپٹ',safety:'تحفظ',ui_lang:'زبان',ask:'پوچھیں',todos:'کام',reminders:'یاد دہانیاں',drafts:'مسودے',add:'شامل کریں',edit:'ترمیم',save:'محفوظ کریں',cancel:'منسوخ',confirm:'تصدیق',translate:'ترجمہ',copy:'کاپی',you:'آپ'},
 };
 let curUiLang = localStorage.getItem('sasayaku_ui_lang') || 'en';
+function t(key) {
+  try {
+    const cur = UI_DICT[curUiLang] || UI_DICT.en;
+    return cur[key] || UI_DICT.en[key] || key;
+  } catch {
+    return key;
+  }
+}
 function applyUiLang(code, silent = false) {
   const meta = UI_LANGS.find(l => l.code === code) || UI_LANGS[0];
   curUiLang = meta.code;
@@ -3615,8 +4324,22 @@ function applyUiLang(code, silent = false) {
   setTxt('.set-nav .nav-btn[data-spane="voice"] > span:nth-of-type(2)', d.voice_tone);
   setTxt('.set-nav .nav-btn[data-spane="prompt"] > span:nth-of-type(2)', d.sys_prompt);
   setTxt('.set-nav .nav-btn[data-spane="safety"] > span:nth-of-type(2)', d.safety);
+  // Translate EVERY tagged element & placeholder across Settings, Vault, Tasks, Skydive, Transcript, and Modals!
+  $$('[data-i18n]').forEach(el => {
+    const k = el.getAttribute('data-i18n');
+    const val = t(k);
+    if (val && val !== k) el.textContent = val;
+  });
+  $$('[data-i18n-ph]').forEach(el => {
+    const k = el.getAttribute('data-i18n-ph');
+    const val = t(k);
+    if (val && val !== k) el.setAttribute('placeholder', val);
+  });
   setTxt('#uiLangLbl', meta.native === meta.name ? meta.name : `${meta.name} · ${meta.native}`);
-  if (!silent) toast(`UI Language: ${meta.name}`);
+  try { syncVaultThinkUI(); } catch {}
+  try { renderTranscriptFromSession(getActiveSession()); } catch {}
+  requestAnimationFrame(() => syncAllSegs(true));
+  if (!silent) { loadTasks(); loadBooks(); loadUploads(); toast(`${t('ui_lang')}: ${meta.name}`); }
 }
 function renderUiLangPicker(query = '') {
   const list = $('#uiLangList'); if (!list) return;
@@ -4329,7 +5052,7 @@ $('#andConnectBtn').onclick = async () => {
 
 /* Safari Light-Dismiss Fallback for Native <dialog closedby="any"> */
 if (!('closedBy' in HTMLDialogElement.prototype)) {
-  [$('#settingsDialog'), $('#cmdDialog'), $('#connectDialog')].forEach(dlg => {
+  [$('#settingsDialog'), $('#cmdDialog'), $('#connectDialog'), $('#transcriptDialog'), $('#taskComposerDialog'), $('#taskEditDialog'), $('#vaultInstDialog'), $('#vaultMemDialog')].forEach(dlg => {
     if (!dlg) return;
     dlg.addEventListener('click', (ev) => {
       if (ev.target !== dlg) return;
@@ -4361,6 +5084,7 @@ async function setSkydiveActive(on, switchToView=false) {
   state.skydiveActive = want;
   if (want) {
     unlockAudio(true);
+    acquireWakeLock();
     syncSkydiveUI();
     if (switchToView) switchView('skydive');
     stopTerminalVoice();
@@ -4399,6 +5123,7 @@ async function setSkydiveActive(on, switchToView=false) {
     syncSkydiveUI();
     abortActiveTurn();
     stopAudio();
+    releaseWakeLock();
     try { state.duplex?.stop?.(); } catch {}
     stopLiveInterimSR();
     setOrbState('idle');
@@ -4871,15 +5596,20 @@ $$('#engineModeSeg button').forEach(b => b.onclick = async () => {
 async function loadBooks() {
   try {
     const books = (await (await fetch('/api/books', {headers:H})).json()).books || [];
+    state._booksCount = books.length;
     $('#navBooksCnt').textContent = books.length;
+    updateVaultContextCount();
     const list = $('#booksList');
-    list.innerHTML = books.length ? '' : '<div class="sub-text">No documents indexed yet.</div>';
+    list.innerHTML = books.length ? '' : `<div class="sub-text">${esc(t('no_docs'))}</div>`;
     books.forEach(b => {
       const el = document.createElement('div'); el.className = 'list-row';
       el.innerHTML = `<div style="flex:1;min-width:0"><div class="txt">${esc(b.title)}</div><div class="meta">${b.pages_total} pages</div></div>`;
       const acts = document.createElement('div'); acts.className = 'row-acts';
-      const ask = document.createElement('button'); ask.type='button'; ask.className='pill pill-sm'; ask.textContent='Ask';
-      ask.onclick = () => runTextInstruction(`Summarize "${b.title}" with page citations.`);
+      const ask = document.createElement('button'); ask.type='button'; ask.className='pill pill-sm'; ask.textContent=t('ask');
+      ask.onclick = () => {
+        $('#vaultChatInput').value = `Summarize "${b.title}" with key takeaways and exact page citations.`;
+        sendVaultChatMessage();
+      };
       const del = document.createElement('button'); del.type='button'; del.className='pill pill-ghost pill-icon pill-sm'; del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
       del.onclick = async () => { await fetch(`/api/books/${b.id}/delete`, {method:'POST', headers:H}); loadBooks(); };
       acts.append(ask, del); el.appendChild(acts); list.appendChild(el);
@@ -4889,16 +5619,29 @@ async function loadBooks() {
 async function loadUploads() {
   try {
     const items = (await (await fetch('/api/uploads', {headers:H})).json()).uploads || [];
+    state._uploadsCount = items.filter(u => u.kind === 'image').length;
+    updateVaultContextCount();
     const list = $('#uploadsList');
-    list.innerHTML = items.length ? '' : '<div class="sub-text">No images uploaded yet.</div>';
+    list.innerHTML = items.length ? '' : `<div class="sub-text">${esc(t('no_imgs'))}</div>`;
     items.forEach(u => {
       const el = document.createElement('div'); el.className = 'list-row';
       el.innerHTML = `<div style="flex:1;min-width:0"><div class="txt">${esc(u.filename || u.name || 'Image')}</div><div class="meta">${esc(u.mime || '')}</div></div>`;
+      const acts = document.createElement('div'); acts.className = 'row-acts';
+      const ask = document.createElement('button'); ask.type='button'; ask.className='pill pill-sm'; ask.textContent=t('ask');
+      ask.onclick = () => {
+        $('#vaultChatInput').value = `Inspect and explain the uploaded image "${u.filename || u.name || 'image'}".`;
+        sendVaultChatMessage();
+      };
       const del = document.createElement('button'); del.type='button'; del.className='pill pill-ghost pill-icon pill-sm'; del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
       del.onclick = async () => { await fetch(`/api/uploads/${u.id}/delete`, {method:'POST', headers:H}); loadUploads(); };
-      el.appendChild(del); list.appendChild(el);
+      acts.append(ask, del); el.appendChild(acts); list.appendChild(el);
     });
   } catch {}
+}
+function updateVaultContextCount() {
+  const total = (state._booksCount || 0) + (state._uploadsCount || 0);
+  const el = $('#vaultCtxCount');
+  if (el) el.textContent = `${total} ${total === 1 ? 'file' : 'files'}`;
 }
 
 function formatWhenStamp(raw) {
@@ -5018,6 +5761,8 @@ async function loadTasks() {
         grip.addEventListener('lostpointercapture', onEnd);
       });
       const acts = document.createElement('div'); acts.className = 'row-acts';
+      const ed = document.createElement('button'); ed.type='button'; ed.className='pill pill-ghost pill-icon pill-sm'; ed.setAttribute('data-tip', t('edit')); ed.innerHTML='<svg class="ic ic-sm"><use href="#ic-edit"/></svg>';
+      ed.onclick = () => openTaskEditModal('todo', t);
       const up = document.createElement('button'); up.type='button'; up.className='pill pill-ghost pill-icon pill-sm'; up.setAttribute('data-tip','Move up'); up.innerHTML='<svg class="ic ic-sm"><use href="#ic-up"/></svg>';
       up.onclick = () => {
         if (el.previousElementSibling) tl.insertBefore(el, el.previousElementSibling);
@@ -5034,14 +5779,14 @@ async function loadTasks() {
         const remIdx = todos.indexOf(t);
         if (remIdx >= 0) todos.splice(remIdx, 1);
         $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.filter(r => !r.fired).length;
-        if (!todos.length) tl.innerHTML = '<div class="sub-text">No tasks yet.</div>';
+        if (!todos.length) tl.innerHTML = `<div class="sub-text">${esc(t('no_tasks'))}</div>`;
         fetch(`/api/todos/${t.id}/delete`, {method:'POST', headers:H}).catch(() => loadTasks());
       };
-      acts.append(up, dn, del); el.append(grip, chk, bodyWrap, acts); tl.appendChild(el);
+      acts.append(ed, up, dn, del); el.append(grip, chk, bodyWrap, acts); tl.appendChild(el);
     });
 
     const rl = $('#remindersList');
-    rl.innerHTML = rems.length ? '' : '<div class="sub-text">No reminders scheduled.</div>';
+    rl.innerHTML = rems.length ? '' : `<div class="sub-text">${esc(t('no_rems'))}</div>`;
     rems.forEach(rm => {
       const el = document.createElement('div'); el.className = 'list-row';
       const chk = document.createElement('button'); chk.type='button'; chk.className='pill pill-icon pill-sm';
@@ -5072,37 +5817,83 @@ async function loadTasks() {
           body: JSON.stringify({done: Boolean(rm.fired)}),
         }).then(r => { if (!r.ok) loadTasks(); }).catch(() => loadTasks());
       };
+      const rActs = document.createElement('div'); rActs.className = 'row-acts';
+      const rEd = document.createElement('button'); rEd.type='button'; rEd.className='pill pill-ghost pill-icon pill-sm'; rEd.setAttribute('data-tip', t('edit')); rEd.innerHTML='<svg class="ic ic-sm"><use href="#ic-edit"/></svg>';
+      rEd.onclick = () => openTaskEditModal('reminder', rm);
       const del = document.createElement('button'); del.type='button'; del.className='pill pill-ghost pill-icon pill-sm'; del.setAttribute('data-tip','Delete'); del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
       del.onclick = () => {
         el.remove();
         const idx = rems.indexOf(rm);
         if (idx >= 0) rems.splice(idx, 1);
         $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.filter(r => !r.fired).length;
-        if (!rems.length) rl.innerHTML = '<div class="sub-text">No reminders scheduled.</div>';
+        if (!rems.length) rl.innerHTML = `<div class="sub-text">${esc(t('no_rems'))}</div>`;
         fetch(`/api/reminders/${rm.id}/delete`, {method:'POST', headers:H}).catch(() => loadTasks());
       };
-      el.append(chk, bodyWrap, del); rl.appendChild(el);
+      rActs.append(rEd, del);
+      el.append(chk, bodyWrap, rActs); rl.appendChild(el);
     });
 
     const dl = $('#draftsList');
-    dl.innerHTML = drafts.length ? '' : '<div class="sub-text">No drafts yet.</div>';
+    dl.innerHTML = drafts.length ? '' : `<div class="sub-text">${esc(t('no_drafts'))}</div>`;
     drafts.forEach(dr => {
       const el = document.createElement('div'); el.className = 'list-row';
       const tsStr = formatWhenStamp(dr.created_at);
-      el.innerHTML = `<div style="flex:1;min-width:0"><div class="txt">${esc(dr.recipient || 'Draft')}</div><div class="meta">${esc(dr.body || dr.text || '')}${tsStr ? ` · ${esc(tsStr)}` : ''}</div></div>`;
+      const draftBody = dr.body || dr.text || '';
+      el.innerHTML = `<div style="flex:1;min-width:0"><div class="txt">${esc(dr.recipient || 'Draft')}</div><div class="meta">${esc(draftBody)}${tsStr ? ` · ${esc(tsStr)}` : ''}</div></div>`;
       const acts = document.createElement('div'); acts.className = 'row-acts';
-      const cp = document.createElement('button'); cp.type='button'; cp.className='pill pill-ghost pill-icon pill-sm'; cp.setAttribute('data-tip','Copy'); cp.innerHTML='<svg class="ic ic-sm"><use href="#ic-copy"/></svg>';
-      cp.onclick = () => { navigator.clipboard.writeText(dr.body || dr.text || ''); btnFlash(cp); toast('Copied'); };
+      const ed = document.createElement('button'); ed.type='button'; ed.className='pill pill-ghost pill-icon pill-sm'; ed.setAttribute('data-tip', t('edit')); ed.innerHTML='<svg class="ic ic-sm"><use href="#ic-edit"/></svg>';
+      ed.onclick = () => openTaskEditModal('draft', dr);
+
+      // Unified Copy / Export Dropdown per Draft (.md / .docx / .pdf / Share)
+      const dd = document.createElement('div'); dd.className = 'act-dd';
+      const ddBtn = document.createElement('button'); ddBtn.type='button'; ddBtn.className='pill pill-ghost pill-sm';
+      ddBtn.innerHTML = `<svg class="ic ic-sm"><use href="#ic-download"/></svg><span>${esc(t('export'))}</span><svg class="ic ic-sm"><use href="#ic-chevron"/></svg>`;
+      const pop = document.createElement('div'); pop.className = 'act-dd-pop'; pop.setAttribute('role', 'menu');
+      const dPayload = {title: `Draft for ${dr.recipient || 'Recipient'}`, subtitle: tsStr || 'Sasayaku Draft', body: draftBody};
+      [
+        {lbl: t('copy'), tag:'TXT', fn: async () => { await copyTextToClipboard(draftBody); toast(t('copied')); }},
+        {lbl: t('export_md'), tag:'.md', fn: () => triggerExportDownload('md', dPayload)},
+        {lbl: t('export_docx'), tag:'.docx', fn: () => triggerExportDownload('docx', dPayload)},
+        {lbl: t('export_pdf'), tag:'.pdf', fn: () => triggerExportDownload('pdf', dPayload)},
+        {lbl: t('share'), tag:'OS', fn: () => shareTextNative(`Draft for ${dr.recipient || ''}`, draftBody)},
+      ].forEach(it => {
+        const b = document.createElement('button'); b.type='button'; b.className='act-dd-item';
+        b.innerHTML = `<span>${esc(it.lbl)}</span><span class="tag">${esc(it.tag)}</span>`;
+        b.onclick = (ev) => { ev.stopPropagation(); dd.classList.remove('open'); it.fn(); };
+        pop.appendChild(b);
+      });
+      ddBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        const will = !dd.classList.contains('open');
+        $$('.act-dd.open').forEach(x => { if (x !== dd) x.classList.remove('open'); });
+        dd.classList.toggle('open', will);
+      };
+      dd.append(ddBtn, pop);
+
       const del = document.createElement('button'); del.type='button'; del.className='pill pill-ghost pill-icon pill-sm'; del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
       del.onclick = async () => { await fetch(`/api/drafts/${dr.id}/delete`, {method:'POST', headers:H}); loadTasks(); };
-      acts.append(cp, del); el.appendChild(acts); dl.appendChild(el);
+      acts.append(ed, dd, del); el.appendChild(acts); dl.appendChild(el);
     });
+
+    // Update Vault sidebar counts (Scheduled Reminders & Persistent Memories)
+    const scEl = $('#vaultSchedCount');
+    if (scEl) scEl.textContent = `${pendingRemCnt} upcoming`;
+    const mems = d.memories || [];
+    const mcEl = $('#vaultMemCount');
+    if (mcEl) mcEl.textContent = `${mems.length} saved`;
+    state._memories = mems;
+
+    // Auto-open Voice Edit/Delete Confirmation Popup if a pending voice action exists!
+    const pend = d.pending_actions || [];
+    if (pend.length && !$('#confirmEditDialog')?.open && state._shownPendingId !== pend[0].id) {
+      openConfirmEditModal(pend[0]);
+    }
   } catch {}
 }
 $('#addTodoBtn').onclick = async () => {
-  const txt = $('#newTodoInput').value.trim(); if (!txt) return;
+  const txt = $('#newTodoInput').value.trim();
+  if (!txt) { openTaskStudio('ai'); return; }
   $('#newTodoInput').value = '';
-  // 0ms instant optimistic row insert so adding tasks feels instantaneous over any tunnel
   const tl = $('#todosList');
   if (tl.querySelector('.sub-text')) tl.innerHTML = '';
   const tmp = document.createElement('div');
@@ -5118,6 +5909,488 @@ $('#addTodoBtn').onclick = async () => {
 };
 $('#newTodoInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) $('#addTodoBtn').click(); });
 
+/* ---------- Unified Tasks Studio Modal (+ New / AI), Manual Edit Modal & Voice Confirmation Popup ---------- */
+const tcDlg = $('#taskComposerDialog');
+const teDlg = $('#taskEditDialog');
+const ceDlg = $('#confirmEditDialog');
+let tcState = {mode:'ai', kind:'todo', prio:'normal', chan:'WhatsApp'};
+let editTarget = null;
+let activeConfirmAct = null;
+
+function defaultLocalDatetime(offsetMin = 60) {
+  const d = new Date(Date.now() + offsetMin * 60000);
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function localDtToServerWhen(val) {
+  return String(val || '').replace('T', ' ').slice(0, 16);
+}
+function serverWhenToLocalDt(val) {
+  return String(val || '').replace(' ', 'T').slice(0, 16);
+}
+
+function openTaskStudio(mode = 'ai', kind = 'todo') {
+  tcState.mode = mode;
+  tcState.kind = kind;
+  $('#tcCustomInst').value = localStorage.getItem('sasayaku_task_ai_inst') || '';
+  if (!$('#tcRemWhen').value) $('#tcRemWhen').value = defaultLocalDatetime(60);
+  $$('#tcModeSeg button').forEach(b => b.classList.toggle('active', b.dataset.tcmode === mode));
+  $('#tcAiPane').style.display = mode === 'ai' ? 'flex' : 'none';
+  $('#tcManualPane').style.display = mode === 'manual' ? 'flex' : 'none';
+  $$('#tcKindSeg button').forEach(b => b.classList.toggle('active', b.dataset.tckind === kind));
+  $('#tcKindTodo').style.display = kind === 'todo' ? 'flex' : 'none';
+  $('#tcKindReminder').style.display = kind === 'reminder' ? 'flex' : 'none';
+  $('#tcKindDraft').style.display = kind === 'draft' ? 'flex' : 'none';
+  tcDlg?.showModal();
+  requestAnimationFrame(() => syncAllSegs(true));
+}
+$('#openTaskStudioBtn').onclick = () => openTaskStudio('ai');
+$('#closeTaskComposerBtn').onclick = () => tcDlg?.close();
+$$('#tcModeSeg button').forEach(b => b.onclick = () => {
+  tcState.mode = b.dataset.tcmode;
+  $$('#tcModeSeg button').forEach(x => x.classList.toggle('active', x === b));
+  $('#tcAiPane').style.display = tcState.mode === 'ai' ? 'flex' : 'none';
+  $('#tcManualPane').style.display = tcState.mode === 'manual' ? 'flex' : 'none';
+  syncSegThumb($('#tcModeSeg'));
+  requestAnimationFrame(() => syncAllSegs(true));
+});
+$$('#tcKindSeg button').forEach(b => b.onclick = () => {
+  tcState.kind = b.dataset.tckind;
+  $$('#tcKindSeg button').forEach(x => x.classList.toggle('active', x === b));
+  $('#tcKindTodo').style.display = tcState.kind === 'todo' ? 'flex' : 'none';
+  $('#tcKindReminder').style.display = tcState.kind === 'reminder' ? 'flex' : 'none';
+  $('#tcKindDraft').style.display = tcState.kind === 'draft' ? 'flex' : 'none';
+  syncSegThumb($('#tcKindSeg'));
+  requestAnimationFrame(() => syncAllSegs(true));
+});
+$$('#tcPrioSeg button').forEach(b => b.onclick = () => {
+  tcState.prio = b.dataset.prio;
+  $$('#tcPrioSeg button').forEach(x => x.classList.toggle('active', x === b));
+  syncSegThumb($('#tcPrioSeg'));
+});
+$$('#tcChanSeg button').forEach(b => b.onclick = () => {
+  tcState.chan = b.dataset.chan;
+  $$('#tcChanSeg button').forEach(x => x.classList.toggle('active', x === b));
+  syncSegThumb($('#tcChanSeg'));
+});
+
+async function runTasksAiPrompt(promptText) {
+  const custom = $('#tcCustomInst').value.trim();
+  localStorage.setItem('sasayaku_task_ai_inst', custom);
+  const log = $('#tcAiLog');
+  const uRow = document.createElement('div');
+  uRow.className = 'chat-msg user';
+  uRow.innerHTML = `<div class="chat-bubble">${esc(promptText)}</div>`;
+  const lRow = document.createElement('div');
+  lRow.className = 'chat-msg assistant';
+  lRow.innerHTML = `<div class="chat-bubble"><span class="sk-loader"><span class="sk-dots"><i></i><i></i><i></i></span><span>Creating…</span></span></div>`;
+  log.append(uRow, lRow);
+  log.scrollTop = log.scrollHeight;
+  try {
+    const r = await fetch('/api/tasks/ai', {
+      method:'POST', headers:{...H, 'Content-Type':'application/json'},
+      body: JSON.stringify({prompt: promptText, custom_instructions: custom}),
+    });
+    const d = await r.json();
+    lRow.remove();
+    const aRow = document.createElement('div');
+    aRow.className = 'chat-msg assistant';
+    aRow.innerHTML = `<div class="chat-bubble">${esc(d.reply || d.message || 'Done.')}</div>`;
+    log.appendChild(aRow);
+    log.scrollTop = log.scrollHeight;
+    loadTasks();
+    if (d.created?.reminders?.length) requestOsNotificationPermission();
+    return d;
+  } catch (err) {
+    lRow.remove();
+    toast(err.message || 'Could not create items');
+    return null;
+  }
+}
+$('#tcAiSubmitBtn').onclick = async () => {
+  const p = $('#tcAiPrompt').value.trim(); if (!p) return;
+  $('#tcAiPrompt').value = '';
+  $('#tcAiSubmitBtn').disabled = true;
+  await runTasksAiPrompt(p);
+  $('#tcAiSubmitBtn').disabled = false;
+};
+$('#tcAiPrompt').addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); $('#tcAiSubmitBtn').click(); }
+});
+$('#tcDraftAiBtn').onclick = async () => {
+  const rec = $('#tcDraftRec').value.trim() || 'recipient';
+  const hint = $('#tcDraftBody').value.trim() || `Write a polite ${tcState.chan} message to ${rec}`;
+  $('#tcDraftAiBtn').disabled = true;
+  const old = $('#tcDraftAiBtn').textContent;
+  $('#tcDraftAiBtn').innerHTML = '<span class="sk-dots"><i></i><i></i><i></i></span>';
+  const res = await runTasksAiPrompt(`Write ONLY a ${tcState.chan} draft to ${rec}: ${hint}`);
+  $('#tcDraftAiBtn').textContent = old;
+  $('#tcDraftAiBtn').disabled = false;
+  if (res?.created?.drafts?.[0]?.text) {
+    $('#tcDraftBody').value = res.created.drafts[0].text;
+    toast('Draft written & saved');
+  }
+};
+$('#tcManualSaveBtn').onclick = async () => {
+  try {
+    if (tcState.kind === 'todo') {
+      const text = $('#tcTodoText').value.trim();
+      if (!text) { toast('Enter task text'); return; }
+      await fetch('/api/todos', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({text, priority: tcState.prio})});
+      $('#tcTodoText').value = '';
+    } else if (tcState.kind === 'reminder') {
+      const text = $('#tcRemText').value.trim();
+      const when = localDtToServerWhen($('#tcRemWhen').value);
+      if (!text || !when) { toast('Enter reminder text and time'); return; }
+      const r = await fetch('/api/reminders', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({text, when})});
+      if (!r.ok) { toast((await r.json()).message || 'Invalid time'); return; }
+      $('#tcRemText').value = '';
+      requestOsNotificationPermission();
+    } else {
+      const recipient = $('#tcDraftRec').value.trim();
+      const text = $('#tcDraftBody').value.trim();
+      if (!recipient || !text) { toast('Enter recipient and message'); return; }
+      await fetch('/api/drafts', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({recipient, channel: tcState.chan, text})});
+      $('#tcDraftRec').value = ''; $('#tcDraftBody').value = '';
+    }
+    tcDlg?.close();
+    loadTasks();
+    toast('Saved');
+  } catch { toast('Could not save'); }
+};
+
+function openTaskEditModal(kind, item) {
+  editTarget = {kind, item, prio: 'normal'};
+  $('#teRecWrap').style.display = kind === 'draft' ? 'flex' : 'none';
+  $('#teWhenWrap').style.display = kind === 'reminder' ? 'flex' : 'none';
+  $('#tePrioWrap').style.display = kind === 'todo' ? 'flex' : 'none';
+  if (kind === 'todo') {
+    const r = Number(item.priority ?? 10);
+    editTarget.prio = r >= 25 ? 'urgent' : r >= 15 ? 'high' : r >= 5 ? 'normal' : 'low';
+    $('#teTextInput').value = item.text || '';
+    $$('#tePrioSeg button').forEach(b => b.classList.toggle('active', b.dataset.prio === editTarget.prio));
+  } else if (kind === 'reminder') {
+    $('#teTextInput').value = item.text || '';
+    $('#teWhenInput').value = serverWhenToLocalDt(item.due || '');
+  } else {
+    $('#teRecInput').value = item.recipient || '';
+    $('#teTextInput').value = item.body || item.text || '';
+  }
+  teDlg?.showModal();
+  requestAnimationFrame(() => syncAllSegs(true));
+}
+$$('#tePrioSeg button').forEach(b => b.onclick = () => {
+  if (editTarget) editTarget.prio = b.dataset.prio;
+  $$('#tePrioSeg button').forEach(x => x.classList.toggle('active', x === b));
+  syncSegThumb($('#tePrioSeg'));
+});
+$('#closeTaskEditBtn').onclick = $('#cancelTaskEditBtn').onclick = () => teDlg?.close();
+$('#saveTaskEditBtn').onclick = async () => {
+  if (!editTarget) return;
+  const {kind, item, prio} = editTarget;
+  const txt = $('#teTextInput').value.trim();
+  if (!txt) { toast('Content cannot be empty'); return; }
+  let url = '', payload = {};
+  if (kind === 'todo') { url = `/api/todos/${item.id}/edit`; payload = {text: txt, priority: prio}; }
+  else if (kind === 'reminder') { url = `/api/reminders/${item.id}/edit`; payload = {text: txt, when: localDtToServerWhen($('#teWhenInput').value)}; }
+  else { url = `/api/drafts/${item.id}/edit`; payload = {recipient: $('#teRecInput').value.trim(), text: txt}; }
+  const r = await fetch(url, {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+  if (!r.ok) { toast((await r.json().catch(()=>({}))).message || 'Update failed'); return; }
+  teDlg?.close();
+  loadTasks();
+  toast('Updated');
+};
+
+function openConfirmEditModal(act) {
+  if (!act || !ceDlg) return;
+  activeConfirmAct = act;
+  state._shownPendingId = act.id;
+  $('#confirmEditKind').textContent = (act.kind || 'action').replace(/_/g, ' ');
+  $('#confirmEditSummary').textContent = act.summary || 'Confirm this change?';
+  const before = act.before || {}, after = act.after || {};
+  const isDel = String(act.kind || '').startsWith('delete_');
+  const oldStr = [before.text, before.due ? `(${before.due})` : '', before.priority ? `[${before.priority}]` : ''].filter(Boolean).join(' ');
+  const newStr = isDel
+    ? 'Will be permanently deleted'
+    : [after.text || before.text, after.due ? `(${after.due})` : '', after.priority ? `[${after.priority}]` : ''].filter(Boolean).join(' ');
+  $('#confirmEditDiff').innerHTML = `<div class="diff-old">${esc(oldStr)}</div><div class="diff-new">${esc(newStr)}</div>`;
+  ceDlg.showModal();
+}
+$('#confirmEditCancelBtn').onclick = async () => {
+  if (activeConfirmAct) {
+    await fetch(`/api/tasks/pending/${activeConfirmAct.id}/cancel`, {method:'POST', headers:H}).catch(()=>{});
+    activeConfirmAct = null;
+  }
+  ceDlg?.close();
+  loadTasks();
+};
+$('#confirmEditOkBtn').onclick = async () => {
+  if (activeConfirmAct) {
+    const r = await fetch(`/api/tasks/pending/${activeConfirmAct.id}/confirm`, {method:'POST', headers:H});
+    activeConfirmAct = null;
+    if (r.ok) toast('Change confirmed');
+  }
+  ceDlg?.close();
+  loadTasks();
+};
+
+/* ---------- Claude-Projects-Style Knowledge Vault Chat Workspace ---------- */
+const VAULT_CHATS_KEY = 'sasayaku_vault_chats_v1';
+const VAULT_INST_KEY = 'sasayaku_vault_inst_v1';
+let vaultChats = [];
+let activeVaultChatId = null;
+let vaultThinkingMode = localStorage.getItem('sasayaku_vault_think') || 'balanced';
+
+function loadVaultChats() {
+  try { vaultChats = JSON.parse(localStorage.getItem(VAULT_CHATS_KEY) || '[]'); } catch { vaultChats = []; }
+  if (!Array.isArray(vaultChats)) vaultChats = [];
+}
+function saveVaultChats() {
+  try { localStorage.setItem(VAULT_CHATS_KEY, JSON.stringify(vaultChats.slice(0, 30))); } catch {}
+}
+function getActiveVaultChat() {
+  return vaultChats.find(c => c.id === activeVaultChatId) || null;
+}
+function relTime(ts) {
+  const diff = Math.max(0, Math.floor((Date.now() - Number(ts || 0)) / 1000));
+  if (diff < 60) return 'Just now';
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  return `${Math.floor(diff / 86400)}d ago`;
+}
+function renderVaultThread() {
+  const thread = $('#vaultChatThread');
+  if (!thread) return;
+  const chat = getActiveVaultChat();
+  thread.innerHTML = '';
+  if (!chat || !chat.messages.length) return;
+  chat.messages.forEach(m => thread.appendChild(buildChatMsgEl(m, {allowTranslate: false})));
+}
+function renderVaultRecents() {
+  const list = $('#vaultRecentsList');
+  if (!list) return;
+  list.innerHTML = '';
+  if (!vaultChats.length) {
+    list.innerHTML = '<div class="sub-text" style="padding:12px 4px">Start a conversation with your PDFs, notes, or images above.</div>';
+    return;
+  }
+  vaultChats.forEach(c => {
+    const row = document.createElement('div');
+    row.className = 'vault-rec-row';
+    row.innerHTML = `<span class="vault-rec-title">${esc(c.title || 'Vault chat')}</span><span class="vault-rec-time">${esc(relTime(c.updatedAt))}</span>`;
+    row.onclick = () => {
+      activeVaultChatId = c.id;
+      renderVaultThread();
+    };
+    list.appendChild(row);
+  });
+}
+
+wireActionDD('#vaultThinkDD');
+wireActionDD('#vaultExportDD');
+function syncVaultThinkUI() {
+  const labels = {fast: t('think_fast'), balanced: t('think_balanced'), deep: t('think_deep')};
+  $('#vaultThinkLbl').textContent = labels[vaultThinkingMode] || 'Balanced';
+  $$('#vaultThinkDD .act-dd-item').forEach(b => b.classList.toggle('active', b.dataset.think === vaultThinkingMode));
+}
+$$('#vaultThinkDD .act-dd-item').forEach(b => b.onclick = () => {
+  vaultThinkingMode = b.dataset.think || 'balanced';
+  localStorage.setItem('sasayaku_vault_think', vaultThinkingMode);
+  syncVaultThinkUI();
+  $('#vaultThinkDD').classList.remove('open');
+  toast(`Thinking mode: ${$('#vaultThinkLbl').textContent}`);
+});
+syncVaultThinkUI();
+
+async function sendVaultChatMessage() {
+  const input = $('#vaultChatInput');
+  const text = (input?.value || '').trim();
+  if (!text) return;
+  input.value = '';
+  let chat = getActiveVaultChat();
+  if (!chat) {
+    chat = {id: 'vc_' + Date.now(), title: text.slice(0, 48), updatedAt: Date.now(), messages: []};
+    vaultChats.unshift(chat);
+    activeVaultChatId = chat.id;
+  }
+  chat.messages.push({role:'user', text, at:new Date().toISOString()});
+  chat.updatedAt = Date.now();
+  saveVaultChats();
+  renderVaultThread();
+  renderVaultRecents();
+
+  const thread = $('#vaultChatThread');
+  const loader = document.createElement('div');
+  loader.className = 'chat-msg assistant';
+  const modeLbl = vaultThinkingMode === 'deep' ? 'Deep Thinking & retrieving Vault passages…' : 'Searching Knowledge Vault…';
+  loader.innerHTML = `<div class="chat-bubble"><span class="sk-loader"><span class="sk-dots"><i></i><i></i><i></i></span><span>${esc(modeLbl)}</span></span></div>`;
+  thread.appendChild(loader);
+  $('#vaultSendBtn').disabled = true;
+
+  try {
+    const r = await fetch('/api/vault/chat', {
+      method:'POST', headers:{...H, 'Content-Type':'application/json'},
+      body: JSON.stringify({
+        message: text,
+        thinking_mode: vaultThinkingMode,
+        instructions: localStorage.getItem(VAULT_INST_KEY) || '',
+        history: chat.messages.slice(-14).map(m => ({role: m.role, text: m.text})),
+        language: state.lang || 'auto',
+      }),
+    });
+    const d = await r.json();
+    loader.remove();
+    if (!r.ok) { toast(d.message || 'Vault chat failed'); return; }
+    chat.messages.push({
+      role:'assistant',
+      text: d.answer || 'No response.',
+      citations: d.citations || [],
+      reasoning: d.reasoning || '',
+      at: new Date().toISOString(),
+    });
+    chat.updatedAt = Date.now();
+    saveVaultChats();
+    renderVaultThread();
+    renderVaultRecents();
+    loadStatus();
+  } catch (err) {
+    loader.remove();
+    toast(err.message || 'Vault chat failed');
+  } finally {
+    $('#vaultSendBtn').disabled = false;
+  }
+}
+$('#vaultSendBtn').onclick = sendVaultChatMessage;
+$('#vaultChatInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+    e.preventDefault();
+    sendVaultChatMessage();
+  }
+});
+$('#vaultNewChatBtn').onclick = () => {
+  activeVaultChatId = null;
+  renderVaultThread();
+  $('#vaultChatInput')?.focus();
+};
+$('#vaultCtxAddBtn').onclick = () => { $('#booksPickBtn').click(); };
+$('#vaultSchedAddBtn').onclick = () => openTaskStudio('manual', 'reminder');
+$('#vaultMicBtn').onclick = () => { switchView('voice'); toggleMic(); };
+
+// Vault Export Dropdown (.md / .docx / .pdf / Copy)
+$$('#vaultExportDD [data-vexp]').forEach(b => b.onclick = async () => {
+  $('#vaultExportDD').classList.remove('open');
+  const chat = getActiveVaultChat();
+  if (!chat || !chat.messages.length) { toast('No Vault chat messages to export yet'); return; }
+  const mode = b.dataset.vexp;
+  const payload = {
+    title: chat.title || 'Knowledge Vault Chat',
+    subtitle: `Thinking Mode: ${vaultThinkingMode}`,
+    sections: chat.messages.map(m => ({role: m.role === 'user' ? 'You' : 'Sasayaku', text: m.text})),
+  };
+  if (mode === 'copy') {
+    const md = `# ${payload.title}\n\n` + payload.sections.map(s => `### ${s.role}\n${s.text}`).join('\n\n');
+    const ok = await copyTextToClipboard(md);
+    toast(ok ? 'Vault chat copied (.md)' : 'Copy failed');
+  } else {
+    triggerExportDownload(mode, payload);
+  }
+});
+
+// Vault Instructions & Memory Modals
+const viDlg = $('#vaultInstDialog');
+const vmDlg = $('#vaultMemDialog');
+function refreshVaultInstMeta() {
+  const txt = (localStorage.getItem(VAULT_INST_KEY) || '').trim();
+  const el = $('#vaultInstMeta');
+  if (el) el.textContent = txt ? txt.slice(0, 28) + (txt.length > 28 ? '…' : '') : 'Project guidance';
+}
+$('#vaultInstEditBtn').onclick = () => { $('#vaultInstText').value = localStorage.getItem(VAULT_INST_KEY) || ''; viDlg?.showModal(); };
+$('#closeVaultInstBtn').onclick = () => viDlg?.close();
+$('#clearVaultInstBtn').onclick = () => { $('#vaultInstText').value = ''; localStorage.removeItem(VAULT_INST_KEY); refreshVaultInstMeta(); viDlg?.close(); toast('Vault instructions cleared'); };
+$('#saveVaultInstBtn').onclick = () => { localStorage.setItem(VAULT_INST_KEY, $('#vaultInstText').value.trim()); refreshVaultInstMeta(); viDlg?.close(); toast('Vault instructions saved'); };
+
+async function renderVaultMemories() {
+  const list = $('#vaultMemList'); if (!list) return;
+  try {
+    const d = await (await fetch('/api/memories', {headers:H})).json();
+    const mems = d.memories || [];
+    state._memories = mems;
+    const mcEl = $('#vaultMemCount');
+    if (mcEl) mcEl.textContent = `${mems.length} saved`;
+    list.innerHTML = mems.length ? '' : '<div class="sub-text">No persistent memories saved yet.</div>';
+    mems.forEach(m => {
+      const row = document.createElement('div'); row.className = 'list-row';
+      row.innerHTML = `<div style="flex:1;min-width:0"><div class="txt">${esc(m.key)}</div><div class="meta">${esc(m.content)}</div></div>`;
+      const del = document.createElement('button'); del.type='button'; del.className='pill pill-ghost pill-icon pill-sm'; del.innerHTML='<svg class="ic ic-sm"><use href="#ic-trash"/></svg>';
+      del.onclick = async () => { await fetch(`/api/memories/${encodeURIComponent(m.id)}/delete`, {method:'POST', headers:H}); renderVaultMemories(); };
+      row.appendChild(del); list.appendChild(row);
+    });
+  } catch {}
+}
+$('#vaultMemViewBtn').onclick = () => { renderVaultMemories(); vmDlg?.showModal(); };
+$('#closeVaultMemBtn').onclick = () => vmDlg?.close();
+$('#vaultMemAddBtn').onclick = async () => {
+  const key = $('#vaultMemKey').value.trim();
+  const content = $('#vaultMemVal').value.trim();
+  if (!content) return;
+  await fetch('/api/memories', {method:'POST', headers:{...H,'Content-Type':'application/json'}, body:JSON.stringify({key: key || content.slice(0,24), content})});
+  $('#vaultMemKey').value = ''; $('#vaultMemVal').value = '';
+  renderVaultMemories(); toast('Memory saved');
+};
+
+loadVaultChats();
+renderVaultRecents();
+refreshVaultInstMeta();
+
+/* ---------- Native OS Browser APIs (Wake Lock, Media Session, Web Notifications) ---------- */
+let wakeLockSentinel = null;
+async function acquireWakeLock() {
+  try {
+    if ('wakeLock' in navigator && !wakeLockSentinel && document.visibilityState === 'visible') {
+      wakeLockSentinel = await navigator.wakeLock.request('screen');
+      wakeLockSentinel.addEventListener('release', () => { wakeLockSentinel = null; });
+    }
+  } catch {}
+}
+function releaseWakeLock() {
+  try { wakeLockSentinel?.release?.(); } catch {}
+  wakeLockSentinel = null;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && (state.skydiveActive || state.duplex?.isActive?.())) {
+    acquireWakeLock();
+  }
+});
+
+// Media Session API: Hardware headphone / Bluetooth play-pause button toggles or interrupts Sasayaku!
+if ('mediaSession' in navigator) {
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: 'Sasayaku Voice OS',
+      artist: 'Sarvam AI Stack',
+      artwork: [{src: '/static/icon-192.png', sizes: '192x192', type: 'image/png'}],
+    });
+    navigator.mediaSession.setActionHandler('play', () => { if (!state.duplex?.isActive?.()) toggleMic(); });
+    navigator.mediaSession.setActionHandler('pause', () => { if (state.playing) abortActiveTurn(); else if (state.duplex?.isActive?.()) toggleMic(); });
+    navigator.mediaSession.setActionHandler('stop', () => { abortActiveTurn(); if (state.skydiveActive) stopSkydive(); });
+  } catch {}
+}
+
+function requestOsNotificationPermission() {
+  try {
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
+  } catch {}
+}
+function showOsNotification(title, body) {
+  try {
+    if ('Notification' in window && Notification.permission === 'granted') {
+      new Notification(title || 'Sasayaku Reminder', {body: body || '', icon: '/static/icon-192.png', tag: 'sasayaku-rem'});
+    }
+  } catch {}
+}
+
 let eventSeq = -1;
 async function pollEvents() {
   if (document.hidden) return;
@@ -5131,8 +6404,13 @@ async function pollEvents() {
     }
     if (typeof d.seq === 'number') eventSeq = d.seq;
     for (const ev of (d.events || [])) {
+      if (ev.kind === 'task_confirm_needed' && ev.meta) {
+        openConfirmEditModal(ev.meta);
+        continue;
+      }
       if (ev.text) {
         toast(ev.text);
+        if (ev.kind === 'reminder') showOsNotification('Sasayaku Reminder', ev.text);
         $('#capAi').textContent = cleanCaptionText(ev.text);
         pushTranscript('assistant', ev.text);
         if (ev.audio_url) enqueueAudioUrl(ev.audio_url);
@@ -5146,7 +6424,7 @@ async function pollEvents() {
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 
 loadStatus(); loadTasks();
-setTimeout(() => { loadDesktopStatus(); loadPrefs(); loadBooks(); pollEvents(); }, 260);
+setTimeout(() => { loadDesktopStatus(); loadPrefs(); loadBooks(); loadUploads(); pollEvents(); }, 260);
 requestAnimationFrame(() => { syncAllSegs(true); syncAllRanges(); bindDraggableSwitches(); });
 setInterval(loadStatus, 18000);
 setInterval(pollEvents, 10000);

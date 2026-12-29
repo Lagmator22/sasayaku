@@ -124,6 +124,11 @@ class BookLibrary:
         db = sqlite3.connect(self.db_path, timeout=15)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")
+        try:
+            db.execute("PRAGMA journal_mode = WAL")
+            db.execute("PRAGMA synchronous = NORMAL")
+        except sqlite3.OperationalError:
+            pass
         return db
 
     def list_books(self) -> list[dict]:
@@ -369,45 +374,81 @@ class BookLibrary:
                 for r in rows
             ]
 
-    def search(self, query: str, book: str = "", top_k: int = 5) -> list[dict]:
-        """BM25 FTS5 search returning excerpts with exact page numbers."""
+    def search(self, query: str, book: str = "", top_k: int = 5,
+               expand_neighbors: bool = False) -> list[dict]:
+        """Hybrid BM25 FTS5 + Hashed Char-NGram Semantic RRF search returning
+        passages with exact page numbers (and optional adjacent-page context)."""
         tokens = re.findall(r"[\w\u0900-\u0D7F]{2,}", query)
         book_filter = self._find_book(book) if book.strip() else None
-        results: list[dict] = []
+        k_limit = max(1, min(int(top_k), 14))
+        bm25_hits: list[dict] = []
 
         with closing(self._open()) as db:
             if tokens:
-                fts_expr = " OR ".join(f'"{t}"' for t in tokens[:12])
-                sql = (
-                    "SELECT b.title AS book, p.page_num AS page, p.text AS text, "
-                    "bm25(pages_fts) AS rank "
-                    "FROM pages_fts "
-                    "JOIN pages p ON p.id = pages_fts.rowid "
-                    "JOIN books b ON b.id = p.book_id "
-                    "WHERE pages_fts MATCH ?"
-                )
-                params: list = [fts_expr]
-                if book_filter:
-                    sql += " AND b.id = ?"
-                    params.append(book_filter["id"])
-                sql += " ORDER BY rank LIMIT ?"
-                params.append(max(1, min(int(top_k), 12)))
-                try:
-                    rows = db.execute(sql, params).fetchall()
-                except sqlite3.OperationalError:
-                    rows = []
-                for r in rows:
-                    results.append({
-                        "book": r["book"],
-                        "page": r["page"],
-                        "snippet": _excerpt(r["text"], tokens),
-                    })
+                # 1. Phrase + AND boost, then OR broad recall via FTS5 BM25
+                cand_k = min(30, k_limit * 4)
+                fts_queries = []
+                if len(tokens) >= 2:
+                    fts_queries.append(" AND ".join(f'"{t}"' for t in tokens[:8]))
+                fts_queries.append(" OR ".join(f'"{t}"' for t in tokens[:14]))
+                seen_keys: set[tuple[str, int]] = set()
+                for fts_expr in fts_queries:
+                    sql = (
+                        "SELECT b.id AS book_id, b.title AS book, p.page_num AS page, p.text AS text, "
+                        "bm25(pages_fts) AS rank "
+                        "FROM pages_fts "
+                        "JOIN pages p ON p.id = pages_fts.rowid "
+                        "JOIN books b ON b.id = p.book_id "
+                        "WHERE pages_fts MATCH ?"
+                    )
+                    params: list = [fts_expr]
+                    if book_filter:
+                        sql += " AND b.id = ?"
+                        params.append(book_filter["id"])
+                    sql += " ORDER BY rank LIMIT ?"
+                    params.append(cand_k)
+                    try:
+                        rows = db.execute(sql, params).fetchall()
+                    except sqlite3.OperationalError:
+                        rows = []
+                    for r in rows:
+                        key = (r["book"], r["page"])
+                        if key in seen_keys:
+                            continue
+                        seen_keys.add(key)
+                        bm25_hits.append({
+                            "book_id": r["book_id"],
+                            "book": r["book"],
+                            "page": r["page"],
+                            "text": r["text"],
+                        })
+                    if len(bm25_hits) >= cand_k:
+                        break
 
-            # Fallback substring search if FTS returned nothing
-            if not results and query.strip():
+            # 2. Hashed character-ngram vector rerank + Reciprocal Rank Fusion (RRF, k=60)
+            # Catches morphological variants, spelling variations, and multi-concept density!
+            if len(bm25_hits) > 1 and query.strip():
+                q_vec = _char_ngram_vec(query)
+                sem_scored = [
+                    (idx, _cosine_sim(q_vec, _char_ngram_vec(h["text"][:3000])))
+                    for idx, h in enumerate(bm25_hits)
+                ]
+                sem_order = [idx for idx, _ in sorted(sem_scored, key=lambda x: x[1], reverse=True)]
+                sem_rank = {idx: r + 1 for r, idx in enumerate(sem_order)}
+                rrf_ranked = sorted(
+                    range(len(bm25_hits)),
+                    key=lambda idx: (1.0 / (60 + idx + 1)) + (1.0 / (60 + sem_rank[idx])),
+                    reverse=True,
+                )
+                bm25_hits = [bm25_hits[i] for i in rrf_ranked[:k_limit]]
+            else:
+                bm25_hits = bm25_hits[:k_limit]
+
+            # 3. Fallback substring / fuzzy scan if FTS returned nothing
+            if not bm25_hits and query.strip():
                 like = f"%{query.strip()}%"
                 sql = (
-                    "SELECT b.title AS book, p.page_num AS page, p.text AS text "
+                    "SELECT b.id AS book_id, b.title AS book, p.page_num AS page, p.text AS text "
                     "FROM pages p JOIN books b ON b.id = p.book_id "
                     "WHERE p.text LIKE ?"
                 )
@@ -416,14 +457,62 @@ class BookLibrary:
                     sql += " AND b.id = ?"
                     params.append(book_filter["id"])
                 sql += " LIMIT ?"
-                params.append(max(1, min(int(top_k), 12)))
+                params.append(k_limit)
                 for r in db.execute(sql, params).fetchall():
-                    results.append({
+                    bm25_hits.append({
+                        "book_id": r["book_id"],
                         "book": r["book"],
                         "page": r["page"],
-                        "snippet": _excerpt(r["text"], tokens or [query.strip()]),
+                        "text": r["text"],
                     })
+
+            results: list[dict] = []
+            width = 760 if expand_neighbors else 460
+            for h in bm25_hits:
+                snippet = _excerpt(h["text"], tokens or [query.strip()], width=width)
+                if expand_neighbors:
+                    adj = db.execute(
+                        "SELECT page_num, text FROM pages WHERE book_id = ? AND page_num IN (?, ?) ORDER BY page_num",
+                        (h["book_id"], h["page"] - 1, h["page"] + 1),
+                    ).fetchall()
+                    for ar in adj:
+                        if ar["text"]:
+                            snippet += f"\n[Adjacent Page {ar['page_num']}] {ar['text'][:360].strip()}"
+                results.append({
+                    "book": h["book"],
+                    "page": h["page"],
+                    "snippet": snippet,
+                })
         return results
+
+
+def _char_ngram_vec(text: str, dims: int = 256) -> dict[int, float]:
+    """Fast zero-dependency hashed character 3/4-gram bag for semantic RRF reranking."""
+    s = re.sub(r"\s+", " ", (text or "").lower()).strip()
+    if not s:
+        return {}
+    counts: dict[int, float] = {}
+    n_len = len(s)
+    for n in (3, 4):
+        for i in range(max(0, n_len - n + 1)):
+            g = s[i:i + n]
+            if " " in g and g.strip() != g:
+                continue
+            h = hash(g) % dims
+            counts[h] = counts.get(h, 0.0) + 1.0
+    norm = sum(v * v for v in counts.values()) ** 0.5
+    if norm > 0:
+        for k in list(counts):
+            counts[k] /= norm
+    return counts
+
+
+def _cosine_sim(a: dict[int, float], b: dict[int, float]) -> float:
+    if not a or not b:
+        return 0.0
+    if len(a) > len(b):
+        a, b = b, a
+    return sum(v * b.get(k, 0.0) for k, v in a.items())
 
 
 def _excerpt(text: str, tokens: list[str], width: int = 420) -> str:

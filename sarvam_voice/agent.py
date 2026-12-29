@@ -29,6 +29,7 @@ REMINDER_INTRO = {"hi-IN": "याद दिला रही हूँ: ", "en-I
 CLOCK = "Current time in India: "
 CUSTOM_MARK = "User custom instructions: "
 EMO_MARK = "Voice delivery mode: "
+THINK_MARK = "Thinking & retrieval depth: "
 MEMORY_MARK = "Persistent user memory (reference automatically; never claim you lack memory):\n"
 LANG_MARK = "MANDATORY reply language for THIS turn: "
 
@@ -51,14 +52,16 @@ def with_clock(prompt: str, custom_instructions: str = "",
                memory_block: str | None = None,
                reply_language: str | None = None,
                emotion_level: str | None = None,
-               explicit_language: bool = False) -> str:
+               explicit_language: bool = False,
+               thinking_mode: str = "balanced") -> str:
     """The instructions, ending with optional custom instructions, expressive
-    delivery guidance, persistent user memory from SQLite, mandatory reply
-    language, and the live clock."""
+    delivery guidance, thinking depth, persistent user memory from SQLite,
+    mandatory reply language, and the live clock."""
     base = (
         prompt
         .split(f"\n\n{CUSTOM_MARK}")[0]
         .split(f"\n\n{EMO_MARK}")[0]
+        .split(f"\n\n{THINK_MARK}")[0]
         .split(f"\n\n{MEMORY_MARK}")[0]
         .split(f"\n\n{LANG_MARK}")[0]
         .split(f"\n\n{CLOCK}")[0]
@@ -86,6 +89,19 @@ def with_clock(prompt: str, custom_instructions: str = "",
             "unclosed sounds ([LAUGH], [SIGH], [CRY], [COUGH]) at pauses. At most 1 emotion and "
             "1-2 sounds per sentence; match wording to the feeling; use native script for Indic "
             "words/places and spoken words for dates/numbers."
+        )
+    tm = (thinking_mode or "balanced").strip().lower()
+    if tm == "fast":
+        base += (
+            f"\n\n{THINK_MARK}FAST. Give a crisp, direct, concise answer immediately "
+            "without unnecessary preamble."
+        )
+    elif tm == "deep":
+        base += (
+            f"\n\n{THINK_MARK}DEEP THINKING. Reason thoroughly step-by-step, cross-check "
+            "multiple pages/sources from the Knowledge Vault (`search_books` with top_k=10, "
+            "`read_book_page` on surrounding pages), cite exact book titles and page numbers, "
+            "and synthesize a comprehensive, high-rigor response."
         )
     mem = memory_block
     if mem is None:
@@ -211,7 +227,8 @@ class VoiceAgent:
 
     def _answer(self, text: str, custom_instructions: str = "",
                 reply_language: str | None = None,
-                explicit_language: bool = False) -> str:
+                explicit_language: bool = False,
+                thinking_mode: str = "balanced") -> str:
         offline = self._use_offline_llm()
         if not offline:
             self.ledger.check(TURN_RESERVE_INR)
@@ -227,6 +244,7 @@ class VoiceAgent:
             reply_language=reply_language,
             emotion_level=emo,
             explicit_language=explicit_language,
+            thinking_mode=thinking_mode,
         )
         llm_input = text
         if explicit_language and reply_language and reply_language != "auto":
@@ -272,6 +290,7 @@ class VoiceAgent:
              stream_steps: bool = False,
              speak_reply: bool = True,
              language_hint: str | None = None,
+             thinking_mode: str = "balanced",
              image_bytes: bytes | None = None,
              image_mime: str = "image/png",
              images: list[tuple[bytes, str, str]] | None = None,
@@ -352,6 +371,7 @@ class VoiceAgent:
                         heard["text"], custom_instructions,
                         reply_language=target_lang,
                         explicit_language=explicit_lang,
+                        thinking_mode=thinking_mode,
                     )
                 except BaseException as exc:
                     box["error"] = exc
@@ -378,6 +398,7 @@ class VoiceAgent:
                 heard["text"], custom_instructions,
                 reply_language=target_lang,
                 explicit_language=explicit_lang,
+                thinking_mode=thinking_mode,
             )
 
         mode_name = "offline" if (self.mode and self.mode.offline) else "online"

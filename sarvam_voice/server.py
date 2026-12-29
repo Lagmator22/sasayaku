@@ -27,6 +27,7 @@ from sarvam_voice.audit import EnterpriseAuditLog
 from sarvam_voice.books import BookLibrary, VisionExplainer
 from sarvam_voice.doc_ai import (BillExtractor, DocAIError,
                                  format_bill_confirmation)
+from sarvam_voice.export_doc import export_document, safe_slug
 from sarvam_voice.ledger import ROOT, BudgetExceeded, Ledger
 from sarvam_voice.local_speech import (ModeState, OfflineAwareSpeech,
                                        OfflineTTSRequired, is_offline_forced)
@@ -116,6 +117,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     {"id": m, "object": "model"} for m in gateway.models()]})
             elif self.path == "/api/tasks" and self._allowed():
                 self._json(200, voice.store.snapshot())
+            elif self.path == "/api/tasks/pending" and self._allowed():
+                self._json(200, {"pending": voice.store.pending_actions()})
             elif self.path == "/api/memories" and self._allowed():
                 self._json(200, {"memories": voice.store.memories()})
             elif self.path == "/api/books" and self._allowed():
@@ -557,6 +560,57 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                     return self._json(400, {"message": "To-do text is empty."})
                 tid = voice.store.add_todo(text, priority=body.get("priority", "normal"))
                 return self._json(200, {"ok": True, "id": tid})
+            if self.path == "/api/reminders":
+                body = json.loads(self.rfile.read(size) or b"{}")
+                text = (body.get("text") or "").strip()
+                when = (body.get("when") or body.get("due") or "").strip()
+                if not text or not when:
+                    return self._json(400, {"message": "Reminder text and time are required."})
+                try:
+                    due = datetime.strptime(when, WHEN).replace(tzinfo=IST)
+                except ValueError:
+                    return self._json(400, {"message": "Time must be YYYY-MM-DD HH:MM."})
+                rid = voice.store.add_reminder(text, due)
+                return self._json(200, {"ok": True, "id": rid})
+            if self.path == "/api/drafts":
+                body = json.loads(self.rfile.read(size) or b"{}")
+                recipient = (body.get("recipient") or "").strip()
+                channel = (body.get("channel") or "").strip()
+                text = (body.get("text") or "").strip()
+                if not recipient or not text:
+                    return self._json(400, {"message": "Recipient and message text are required."})
+                label = f"{recipient} ({channel})" if (channel and channel.lower() not in recipient.lower()) else recipient
+                did = voice.store.add_draft(label, text)
+                return self._json(200, {"ok": True, "id": did})
+            if self.path == "/api/tasks/pending/notify":
+                body = json.loads(self.rfile.read(size) or b"{}")
+                act = body.get("action")
+                if act:
+                    event_bus.publish(
+                        "task_confirm_needed", from_agent="tasks", to_agent="user",
+                        text=act.get("summary", "Confirm task change"),
+                        meta=act, speak=False,
+                    )
+                return self._json(200, {"ok": True})
+            if self.path.startswith("/api/tasks/pending/") and self.path.endswith("/confirm"):
+                parts = self.path.split("/")
+                aid = int(parts[4]) if len(parts) == 6 and parts[4].isdecimal() else None
+                res = voice.store.confirm_pending_action(aid) if aid else None
+                if not res:
+                    return self._json(404, {"message": "Pending action not found."})
+                return self._json(200, {"ok": bool(res.get("ok")), "action": res.get("action"), "snapshot": voice.store.snapshot()})
+            if self.path.startswith("/api/tasks/pending/") and self.path.endswith("/cancel"):
+                parts = self.path.split("/")
+                aid = int(parts[4]) if len(parts) == 6 and parts[4].isdecimal() else None
+                if not aid or not voice.store.cancel_pending_action(aid):
+                    return self._json(404, {"message": "Pending action not found."})
+                return self._json(200, {"ok": True, "snapshot": voice.store.snapshot()})
+            if self.path == "/api/tasks/ai":
+                return self._tasks_ai_compose(size)
+            if self.path == "/api/export":
+                return self._export_doc(size)
+            if self.path == "/api/vault/chat":
+                return self._vault_chat(size)
             if self.path == "/api/memories":
                 body = json.loads(self.rfile.read(size) or b"{}")
                 try:
@@ -578,7 +632,12 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 parts = self.path.split("/")
                 tid = int(parts[3]) if len(parts) == 5 and parts[3].isdecimal() else None
                 body = json.loads(self.rfile.read(size) or b"{}")
-                if not tid or not voice.store.edit_todo(tid, body.get("text", "")):
+                ok = bool(tid) and voice.store.edit_todo(
+                    tid,
+                    text=body.get("text") if "text" in body else None,
+                    priority=body.get("priority") if "priority" in body else None,
+                )
+                if not ok:
                     return self._json(400, {"message": "Could not update to-do."})
                 return self._json(200, {"ok": True})
             if self.path.startswith("/api/todos/") and self.path.endswith("/move"):
@@ -594,6 +653,21 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 tid = int(parts[3]) if len(parts) == 5 and parts[3].isdecimal() else None
                 if not tid or not voice.store.delete_todo(tid):
                     return self._json(404, {"message": "To-do not found."})
+                return self._json(200, {"ok": True})
+            if self.path.startswith("/api/reminders/") and self.path.endswith("/edit"):
+                parts = self.path.split("/")
+                rid = int(parts[3]) if len(parts) == 5 and parts[3].isdecimal() else None
+                body = json.loads(self.rfile.read(size) or b"{}")
+                try:
+                    ok = bool(rid) and voice.store.edit_reminder(
+                        rid,
+                        text=body.get("text") if "text" in body else None,
+                        due=(body.get("when") or body.get("due")) if ("when" in body or "due" in body) else None,
+                    )
+                except ValueError:
+                    return self._json(400, {"message": "Time must be YYYY-MM-DD HH:MM."})
+                if not ok:
+                    return self._json(400, {"message": "Could not update reminder."})
                 return self._json(200, {"ok": True})
             if self.path.startswith("/api/reminders/") and self.path.endswith("/done"):
                 parts = self.path.split("/")
@@ -614,6 +688,18 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 rid = int(parts[3]) if len(parts) == 5 and parts[3].isdecimal() else None
                 if not rid or not voice.store.delete_reminder(rid):
                     return self._json(404, {"message": "Reminder not found."})
+                return self._json(200, {"ok": True})
+            if self.path.startswith("/api/drafts/") and self.path.endswith("/edit"):
+                parts = self.path.split("/")
+                did = int(parts[3]) if len(parts) == 5 and parts[3].isdecimal() else None
+                body = json.loads(self.rfile.read(size) or b"{}")
+                ok = bool(did) and voice.store.edit_draft(
+                    did,
+                    recipient=body.get("recipient") if "recipient" in body else None,
+                    text=body.get("text") if "text" in body else None,
+                )
+                if not ok:
+                    return self._json(400, {"message": "Could not update draft."})
                 return self._json(200, {"ok": True})
             if self.path.startswith("/api/drafts/") and self.path.endswith("/delete"):
                 parts = self.path.split("/")
@@ -673,10 +759,12 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 try:
                     muted_hdr = (self.headers.get("X-Mute-TTS") or "").strip() == "1"
                     lang_hdr = (self.headers.get("X-Language") or "").strip()
+                    think_hdr = (self.headers.get("X-Thinking-Mode") or "balanced").strip().lower()
                     turn_kwargs: dict = {
                         "custom_instructions": custom,
                         "stream_steps": True,
                         "speak_reply": not muted_hdr,
+                        "thinking_mode": think_hdr if think_hdr in ("fast", "balanced", "deep") else "balanced",
                         "image_bytes": img,
                         "image_mime": mime,
                         "images": [(x["bytes"], x["mime"], x["name"]) for x in imgs] if imgs else None,
@@ -690,6 +778,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                         turn_kwargs["speak_reply"] = (not muted_hdr) and bool(payload.get("speak", True))
                         if payload.get("language") and payload.get("language") != "auto":
                             turn_kwargs["language_hint"] = str(payload["language"])
+                        if payload.get("thinking_mode") in ("fast", "balanced", "deep"):
+                            turn_kwargs["thinking_mode"] = payload["thinking_mode"]
                         gen = voice.turn(**turn_kwargs)
                     else:
                         gen = voice.turn(raw_body, **turn_kwargs)
@@ -813,6 +903,336 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 return self._json(200, {"ok": True, "reminder_id": rid, "text": text, "when": when})
             except ValueError:
                 return self._json(400, {"message": "Time must be YYYY-MM-DD HH:MM."})
+
+        def _export_doc(self, size: int) -> None:
+            """Generate and return a clean .md, .docx, or .pdf document."""
+            try:
+                body = json.loads(self.rfile.read(size) or b"{}")
+            except Exception:
+                return self._json(400, {"message": "Invalid JSON body."})
+            fmt = str(body.get("format") or "md").strip().lower()
+            title = str(body.get("title") or "Sasayaku Export").strip()[:160]
+            subtitle = str(body.get("subtitle") or "").strip()[:240]
+            sections = body.get("sections") if isinstance(body.get("sections"), list) else None
+            text_body = str(body.get("body") or "")
+            try:
+                raw, mime, ext = export_document(fmt, title, subtitle=subtitle, sections=sections, body=text_body)
+            except Exception as exc:
+                return self._json(400, {"message": f"Export failed: {exc}"})
+            fname = f"{safe_slug(title)}.{ext}"
+            self.send_response(200)
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def _tasks_ai_compose(self, size: int) -> None:
+            """AI Tasks + Reminders + Drafts Studio composer: parses a natural prompt
+            (with optional custom instructions) into any combination of To-Dos,
+            Reminders (with IST timestamps), and WhatsApp/Email/Slack Drafts."""
+            import httpx as _httpx
+            from sarvam_voice.ledger import llm_cost
+            from sarvam_voice.tasks import now as _now
+            try:
+                body = json.loads(self.rfile.read(size) or b"{}")
+            except Exception:
+                return self._json(400, {"message": "Invalid JSON body."})
+            prompt = (body.get("prompt") or "").strip()[:2000]
+            custom_inst = (body.get("custom_instructions") or "").strip()[:2000]
+            if not prompt:
+                return self._json(400, {"message": "Tell the assistant what to create or draft."})
+
+            api_key = os.environ.get("SARVAM_API_KEY", "").strip()
+            now_ist = _now()
+            created = {"todos": [], "reminders": [], "drafts": []}
+            reply = ""
+
+            if api_key and not state.offline:
+                try:
+                    voice.ledger.check(0.5)
+                    sys_msg = (
+                        "You are Sasayaku Tasks Studio AI. Convert the user's request into a JSON object "
+                        "creating ANY requested combination of to-dos, reminders, and message drafts "
+                        "(WhatsApp, Email, Slack, SMS).\n"
+                        f"Current India time (IST): {now_ist.strftime('%A %Y-%m-%d %H:%M')}.\n"
+                        "Return STRICT JSON ONLY (no markdown fences) with this exact schema:\n"
+                        "{\n"
+                        '  "todos": [{"text": "...", "priority": "urgent|high|normal|low"}],\n'
+                        '  "reminders": [{"text": "...", "when": "YYYY-MM-DD HH:MM"}],\n'
+                        '  "drafts": [{"recipient": "Name", "channel": "WhatsApp|Email|Slack|SMS", "text": "Full ready-to-send message"}],\n'
+                        '  "reply": "Short helpful confirmation in the user\'s language"\n'
+                        "}\n"
+                        "Rules:\n"
+                        "- For reminders without an explicit date, pick today (or tomorrow if the time already passed) in 24-hour IST YYYY-MM-DD HH:MM.\n"
+                        "- If the user asks to write a WhatsApp/email/message draft, write a polished, natural, complete message ready to send.\n"
+                        "- Respect any user custom instructions below."
+                    )
+                    if custom_inst:
+                        sys_msg += f"\n\nUser custom task instructions:\n{custom_inst}"
+                    mem = voice.store.memory_prompt_block()
+                    if mem:
+                        sys_msg += f"\n\nUser persistent memory:\n{mem[:1200]}"
+                    r = _httpx.post(
+                        "https://api.sarvam.ai/v2/chat/completions",
+                        headers={"Authorization": f"Bearer {api_key}"},
+                        json={
+                            "model": "sarvam-105b",
+                            "temperature": 0.35,
+                            "max_tokens": 1800,
+                            "reasoning_effort": None,
+                            "messages": [
+                                {"role": "system", "content": sys_msg},
+                                {"role": "user", "content": prompt},
+                            ],
+                        },
+                        timeout=45.0,
+                    )
+                    if r.status_code == 200:
+                        data = r.json()
+                        usage = data.get("usage") or {}
+                        if usage:
+                            voice.ledger.record(
+                                "LLM (sarvam-105b)",
+                                f"{usage.get('prompt_tokens', 0)} in / {usage.get('completion_tokens', 0)} out (tasks-ai)",
+                                llm_cost("sarvam-105b", int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)),
+                            )
+                        raw_txt = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+                        m_json = re.search(r"\{[\s\S]*\}", raw_txt)
+                        if m_json:
+                            parsed = json.loads(m_json.group(0))
+                            for td in (parsed.get("todos") or [])[:10]:
+                                t_txt = str(td.get("text") or "").strip()
+                                if t_txt:
+                                    prio = str(td.get("priority") or "normal")
+                                    tid = voice.store.add_todo(t_txt, priority=prio)
+                                    created["todos"].append({"id": tid, "text": t_txt, "priority": prio})
+                            for rm in (parsed.get("reminders") or [])[:10]:
+                                r_txt = str(rm.get("text") or "").strip()
+                                r_when = str(rm.get("when") or "").strip()
+                                if r_txt and r_when:
+                                    try:
+                                        due = datetime.strptime(r_when, WHEN).replace(tzinfo=IST)
+                                        rid = voice.store.add_reminder(r_txt, due)
+                                        created["reminders"].append({"id": rid, "text": r_txt, "due": r_when})
+                                    except ValueError:
+                                        pass
+                            for dr in (parsed.get("drafts") or [])[:5]:
+                                d_rec = str(dr.get("recipient") or "Recipient").strip()
+                                d_ch = str(dr.get("channel") or "").strip()
+                                d_txt = str(dr.get("text") or "").strip()
+                                if d_txt:
+                                    lbl = f"{d_rec} ({d_ch})" if (d_ch and d_ch.lower() not in d_rec.lower()) else d_rec
+                                    did = voice.store.add_draft(lbl, d_txt)
+                                    created["drafts"].append({"id": did, "recipient": lbl, "text": d_txt})
+                            reply = str(parsed.get("reply") or "").strip()
+                except Exception as exc:
+                    reply = f"Created fallback item (AI parse note: {exc})"
+
+            if not any(created.values()):
+                # Offline / heuristic fallback so Tasks AI never leaves the user empty-handed
+                tid = voice.store.add_todo(prompt, priority="normal")
+                created["todos"].append({"id": tid, "text": prompt, "priority": "normal"})
+                reply = reply or f"Added to-do: {prompt}"
+            elif not reply:
+                parts = []
+                if created["todos"]:
+                    parts.append(f"{len(created['todos'])} to-do(s)")
+                if created["reminders"]:
+                    parts.append(f"{len(created['reminders'])} reminder(s)")
+                if created["drafts"]:
+                    parts.append(f"{len(created['drafts'])} draft(s)")
+                reply = "Created " + ", ".join(parts) + "."
+
+            return self._json(200, {
+                "ok": True,
+                "reply": reply,
+                "created": created,
+                "snapshot": voice.store.snapshot(),
+            })
+
+        def _vault_chat(self, size: int) -> None:
+            """Claude-Projects-style Knowledge Vault text/document/image chat with
+            Hybrid BM25+RRF book retrieval, Gemma 4 Vision for images, custom Vault
+            instructions, persistent memory, and Fast / Balanced / Deep Thinking modes."""
+            import httpx as _httpx
+            from sarvam_voice.ledger import llm_cost
+            try:
+                body = json.loads(self.rfile.read(size) or b"{}")
+            except Exception:
+                return self._json(400, {"message": "Invalid JSON body."})
+            question = (body.get("message") or body.get("question") or "").strip()[:8000]
+            if not question:
+                return self._json(400, {"message": "Ask a question about your documents or images."})
+
+            thinking = str(body.get("thinking_mode") or "balanced").strip().lower()
+            if thinking not in ("fast", "balanced", "deep"):
+                thinking = "balanced"
+            vault_instructions = str(body.get("instructions") or "").strip()[:4000]
+            selected_book = str(body.get("book") or "").strip()
+            history = body.get("history") if isinstance(body.get("history"), list) else []
+            include_images = bool(body.get("include_images", True))
+            reply_lang = str(body.get("language") or "auto").strip()
+
+            # 1. Hybrid BM25 + Hashed Char-NGram RRF Retrieval across Knowledge Vault
+            top_k = 3 if thinking == "fast" else (6 if thinking == "balanced" else 10)
+            expand_adj = thinking == "deep"
+            books_list = book_lib.list_books()
+            hits = book_lib.search(question, book=selected_book, top_k=top_k, expand_neighbors=expand_adj)
+            # If user asked broadly ("summarize", "overview", "what is in this book") and search had few hits,
+            # pull TOC / opening pages from the latest or selected book automatically!
+            if not hits and books_list:
+                target_b = selected_book or books_list[0]["title"]
+                toc = book_lib.find_toc(target_b)
+                if toc:
+                    hits = [{"book": t["book"], "page": t["page"], "snippet": t["text"][:1000]} for t in toc[:4]]
+                else:
+                    for pno in (1, 2, 3):
+                        pg = book_lib.get_page(target_b, pno)
+                        if pg and pg["text"]:
+                            hits.append({"book": pg["book"], "page": pg["page"], "snippet": pg["text"][:1200]})
+
+            citations = [{"book": h["book"], "page": h["page"]} for h in hits]
+
+            # 2. Check if the user has recent uploaded images AND asks about an image/diagram/bill
+            recent_imgs = book_lib.recent_uploads(kind="image", limit=4) if include_images else []
+            asks_image = bool(re.search(
+                r"\b(image|photo|picture|diagram|bill|receipt|invoice|chart|graph|x-?ray|ecg|scan|screenshot|figure|compare|shown|look at)\b",
+                question, re.I,
+            )) or (bool(recent_imgs) and not books_list)
+
+            if asks_image and recent_imgs and vision is not None and not state.offline:
+                img_batch = []
+                for u in recent_imgs[:4]:
+                    p = Path(u["path"])
+                    if p.is_file():
+                        img_batch.append((p.read_bytes(), u.get("mime") or "image/jpeg", u.get("filename") or p.name))
+                if img_batch:
+                    try:
+                        ctx_note = ""
+                        if hits:
+                            ctx_note = "\n\nRelevant document excerpts:\n" + "\n\n".join(
+                                f"[{h['book']} — Page {h['page']}]\n{h['snippet']}" for h in hits[:4]
+                            )
+                        v_prompt = question + ctx_note
+                        if vault_instructions:
+                            v_prompt = f"Project Instructions:\n{vault_instructions}\n\nQuestion:\n{v_prompt}"
+                        ans = vision.explain_many(img_batch, question=v_prompt)
+                        return self._json(200, {
+                            "ok": True,
+                            "answer": ans,
+                            "citations": citations,
+                            "images_used": [n for _, _, n in img_batch],
+                            "thinking_mode": thinking,
+                            "model": "gemma4",
+                        })
+                    except Exception:
+                        pass
+
+            # 3. Build rich Claude-Projects-style grounded prompt for sarvam-105b
+            api_key = os.environ.get("SARVAM_API_KEY", "").strip()
+            if not api_key or state.offline:
+                # Offline local fallback via retrieved excerpts
+                if hits:
+                    summary = "\n\n".join(f"[{h['book']} — Page {h['page']}]\n{h['snippet']}" for h in hits[:5])
+                    return self._json(200, {
+                        "ok": True,
+                        "answer": f"Offline Vault search results:\n\n{summary}",
+                        "citations": citations,
+                        "thinking_mode": thinking,
+                        "model": "offline-fts5",
+                    })
+                return self._json(503, {"message": "Vault AI chat requires online mode or indexed documents."})
+
+            try:
+                voice.ledger.check(0.5)
+            except BudgetExceeded as exc:
+                return self._json(400, {"message": str(exc)})
+
+            sys_parts = [
+                "You are Sasayaku Knowledge Vault — an enterprise research & document analyst.",
+                "Answer clearly, accurately, and directly from the user's indexed Vault documents below.",
+                "ALWAYS cite exact sources inline as [Book Title, p. N] whenever drawing from a document.",
+                "Use clean, readable structure (short paragraphs or crisp bullet points when helpful).",
+            ]
+            if thinking == "fast":
+                sys_parts.append("MODE: FAST. Be concise, sharp, and immediate.")
+            elif thinking == "deep":
+                sys_parts.append(
+                    "MODE: DEEP THINKING. Perform thorough multi-passage synthesis, compare evidence "
+                    "across pages, highlight nuances or edge cases, and provide an authoritative, complete answer."
+                )
+            else:
+                sys_parts.append("MODE: BALANCED. Be clear, thorough, and well-structured.")
+
+            if vault_instructions:
+                sys_parts.append(f"VAULT PROJECT INSTRUCTIONS:\n{vault_instructions}")
+            mem = voice.store.memory_prompt_block()
+            if mem:
+                sys_parts.append(f"USER PERSISTENT MEMORY:\n{mem[:2000]}")
+            if books_list:
+                sys_parts.append("INDEXED VAULT FILES: " + ", ".join(f"{b['title']} ({b['pages_total']}p)" for b in books_list[:20]))
+            if recent_imgs:
+                sys_parts.append("UPLOADED IMAGES IN VAULT: " + ", ".join(u["filename"] for u in recent_imgs[:8]))
+            if hits:
+                excerpts = "\n\n".join(f"--- [{h['book']} — Page {h['page']}] ---\n{h['snippet']}" for h in hits)
+                sys_parts.append(f"RETRIEVED VAULT PASSAGES (Hybrid BM25 + RRF):\n{excerpts}")
+            if reply_lang and reply_lang != "auto":
+                sys_parts.append(f"MANDATORY: Reply in {reply_lang} using its native script.")
+
+            msgs: list[dict] = [{"role": "system", "content": "\n\n".join(sys_parts)}]
+            for turn in history[-16:]:
+                role = turn.get("role")
+                content = str(turn.get("text") or turn.get("content") or "").strip()
+                if role in ("user", "assistant") and content:
+                    msgs.append({"role": role, "content": content[:6000]})
+            msgs.append({"role": "user", "content": question})
+
+            # Map thinking_mode to Sarvam 105B reasoning_effort & token budget
+            req_body: dict = {
+                "model": "sarvam-105b",
+                "messages": msgs,
+                "max_tokens": 2048 if thinking == "fast" else (4096 if thinking == "balanced" else 8192),
+                "temperature": 0.45 if thinking == "fast" else (0.7 if thinking == "balanced" else 0.9),
+            }
+            if thinking == "fast":
+                req_body["reasoning_effort"] = None
+            elif thinking == "deep":
+                req_body["reasoning_effort"] = "high"
+            else:
+                req_body["reasoning_effort"] = "medium"
+
+            try:
+                r = _httpx.post(
+                    "https://api.sarvam.ai/v2/chat/completions",
+                    headers={"Authorization": f"Bearer {api_key}"},
+                    json=req_body,
+                    timeout=90.0,
+                )
+                if r.status_code != 200:
+                    return self._json(400, {"message": f"Vault AI returned {r.status_code}: {r.text[:200]}"})
+                data = r.json()
+                usage = data.get("usage") or {}
+                if usage:
+                    voice.ledger.record(
+                        "LLM (sarvam-105b)",
+                        f"{usage.get('prompt_tokens', 0)} in / {usage.get('completion_tokens', 0)} out (vault-{thinking})",
+                        llm_cost("sarvam-105b", int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)),
+                    )
+                msg_out = (data.get("choices") or [{}])[0].get("message") or {}
+                ans = (msg_out.get("content") or "").strip()
+                reasoning_summary = (msg_out.get("reasoning_content") or "").strip()[:1200]
+                return self._json(200, {
+                    "ok": True,
+                    "answer": ans,
+                    "reasoning": reasoning_summary,
+                    "citations": citations,
+                    "thinking_mode": thinking,
+                    "model": "sarvam-105b",
+                })
+            except Exception as exc:
+                return self._json(400, {"message": f"Vault chat failed: {exc}"})
 
         def _translate(self, size: int) -> None:
             """Translate short text using Sarvam Translate API."""

@@ -23,7 +23,7 @@ CLOUD, LOCAL = "sarvam-105b", "sarvam-30b"
 EYES = "gemma4"
 API = "https://api.sarvam.ai/v2/chat/completions"
 LOCAL_MODEL = ROOT / "models" / "sarvam-30b-int4-ov"
-PASSED_ON = ("messages", "tools", "tool_choice", "max_tokens", "temperature")
+PASSED_ON = ("messages", "tools", "tool_choice", "max_tokens", "temperature", "reasoning_effort")
 
 
 class GatewayError(RuntimeError):

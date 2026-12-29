@@ -75,7 +75,14 @@ class TaskStore:
                     key TEXT NOT NULL UNIQUE,
                     category TEXT NOT NULL DEFAULT 'profile',
                     content TEXT NOT NULL,
-                    updated_at TEXT NOT NULL);""")
+                    updated_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS pending_actions (id INTEGER PRIMARY KEY,
+                    kind TEXT NOT NULL,
+                    target_id INTEGER NOT NULL,
+                    summary TEXT NOT NULL,
+                    before_json TEXT NOT NULL DEFAULT '{}',
+                    after_json TEXT NOT NULL DEFAULT '{}',
+                    created_at TEXT NOT NULL);""")
             cols = {r["name"] for r in db.execute("PRAGMA table_info(todos)").fetchall()}
             if "priority" not in cols:
                 db.execute("ALTER TABLE todos ADD COLUMN priority INTEGER NOT NULL DEFAULT 10")
@@ -117,12 +124,145 @@ class TaskStore:
         return self._write("UPDATE todos SET done = ? WHERE id = ?",
                            int(done), todo_id).rowcount == 1
 
-    def edit_todo(self, todo_id: int, text: str) -> bool:
-        text = text.strip()
-        if not text:
+    def edit_todo(self, todo_id: int, text: str | None = None,
+                  priority: str | int | None = None) -> bool:
+        sets: list[str] = []
+        vals: list = []
+        if text is not None:
+            clean = text.strip()
+            if not clean:
+                return False
+            sets.append("text = ?")
+            vals.append(clean)
+        if priority is not None:
+            sets.append("priority = ?")
+            vals.append(_priority_rank(priority))
+        if not sets:
             return False
-        return self._write("UPDATE todos SET text = ? WHERE id = ?",
-                           text, todo_id).rowcount == 1
+        vals.append(todo_id)
+        return self._write(f"UPDATE todos SET {', '.join(sets)} WHERE id = ?", *vals).rowcount == 1
+
+    def get_todo(self, todo_id: int) -> dict | None:
+        rows = self._all("SELECT * FROM todos WHERE id = ?", todo_id)
+        return rows[0] if rows else None
+
+    def get_reminder(self, reminder_id: int) -> dict | None:
+        rows = self._all("SELECT * FROM reminders WHERE id = ?", reminder_id)
+        return rows[0] if rows else None
+
+    def get_draft(self, draft_id: int) -> dict | None:
+        rows = self._all("SELECT * FROM drafts WHERE id = ?", draft_id)
+        return rows[0] if rows else None
+
+    def edit_reminder(self, reminder_id: int, text: str | None = None,
+                      due: datetime | str | None = None) -> bool:
+        sets: list[str] = []
+        vals: list = []
+        if text is not None:
+            clean = text.strip()
+            if not clean:
+                return False
+            sets.append("text = ?")
+            vals.append(clean)
+        if due is not None:
+            due_str = due.strftime(WHEN) if isinstance(due, datetime) else str(due).strip()
+            if not due_str:
+                return False
+            # Validate format
+            datetime.strptime(due_str, WHEN)
+            sets.append("due = ?")
+            vals.append(due_str)
+            sets.append("fired = 0")
+        if not sets:
+            return False
+        vals.append(reminder_id)
+        return self._write(f"UPDATE reminders SET {', '.join(sets)} WHERE id = ?", *vals).rowcount == 1
+
+    def edit_draft(self, draft_id: int, recipient: str | None = None,
+                   text: str | None = None) -> bool:
+        sets: list[str] = []
+        vals: list = []
+        if recipient is not None:
+            r = recipient.strip()
+            if not r:
+                return False
+            sets.append("recipient = ?")
+            vals.append(r)
+        if text is not None:
+            t = text.strip()
+            if not t:
+                return False
+            sets.append("text = ?")
+            vals.append(t)
+        if not sets:
+            return False
+        vals.append(draft_id)
+        return self._write(f"UPDATE drafts SET {', '.join(sets)} WHERE id = ?", *vals).rowcount == 1
+
+    # --- Pending Confirmation Queue for Voice-Triggered Edits / Deletions ---
+    def queue_pending_action(self, kind: str, target_id: int, summary: str,
+                             before: dict, after: dict) -> dict:
+        import json as _json
+        ts = now().strftime(WHEN)
+        cur = self._write(
+            "INSERT INTO pending_actions (kind, target_id, summary, before_json, after_json, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            kind, int(target_id), summary.strip(),
+            _json.dumps(before, ensure_ascii=False),
+            _json.dumps(after, ensure_ascii=False),
+            ts,
+        )
+        return self.get_pending_action(cur.lastrowid)
+
+    def get_pending_action(self, action_id: int) -> dict | None:
+        import json as _json
+        rows = self._all("SELECT * FROM pending_actions WHERE id = ?", int(action_id))
+        if not rows:
+            return None
+        r = rows[0]
+        return {
+            "id": r["id"], "kind": r["kind"], "target_id": r["target_id"],
+            "summary": r["summary"],
+            "before": _json.loads(r["before_json"] or "{}"),
+            "after": _json.loads(r["after_json"] or "{}"),
+            "created_at": r["created_at"],
+        }
+
+    def pending_actions(self) -> list[dict]:
+        import json as _json
+        rows = self._all("SELECT * FROM pending_actions ORDER BY id DESC LIMIT 10")
+        return [
+            {
+                "id": r["id"], "kind": r["kind"], "target_id": r["target_id"],
+                "summary": r["summary"],
+                "before": _json.loads(r["before_json"] or "{}"),
+                "after": _json.loads(r["after_json"] or "{}"),
+                "created_at": r["created_at"],
+            }
+            for r in rows
+        ]
+
+    def cancel_pending_action(self, action_id: int) -> bool:
+        return self._write("DELETE FROM pending_actions WHERE id = ?", int(action_id)).rowcount == 1
+
+    def confirm_pending_action(self, action_id: int) -> dict | None:
+        act = self.get_pending_action(action_id)
+        if not act:
+            return None
+        kind = act["kind"]
+        tid = int(act["target_id"])
+        after = act["after"]
+        ok = False
+        if kind == "edit_reminder":
+            ok = self.edit_reminder(tid, text=after.get("text"), due=after.get("due"))
+        elif kind == "delete_reminder":
+            ok = self.delete_reminder(tid)
+        elif kind == "edit_todo":
+            ok = self.edit_todo(tid, text=after.get("text"), priority=after.get("priority"))
+        elif kind == "delete_todo":
+            ok = self.delete_todo(tid)
+        self._write("DELETE FROM pending_actions WHERE id = ?", int(action_id))
+        return {"ok": ok, "action": act}
 
     def delete_todo(self, todo_id: int) -> bool:
         return self._write("DELETE FROM todos WHERE id = ?", todo_id).rowcount == 1
@@ -194,7 +334,7 @@ class TaskStore:
         ).lastrowid
 
     def drafts(self) -> list[dict]:
-        return self._all("SELECT * FROM drafts ORDER BY id DESC LIMIT 5")
+        return self._all("SELECT * FROM drafts ORDER BY id DESC LIMIT 20")
 
     # --- Persistent User Identity, Preferences & Workflow Memory ---
     def save_memory(self, key: str, content: str, category: str = "profile") -> dict:
@@ -255,6 +395,7 @@ class TaskStore:
     def snapshot(self) -> dict:
         return {"todos": self.todos(), "reminders": self.reminders(include_done=True),
                 "drafts": self.drafts(), "memories": self.memories(),
+                "pending_actions": self.pending_actions(),
                 "due": [r["id"] for r in self.due()]}
 
 
@@ -294,20 +435,75 @@ def complete_todo(todo_id: int, done: bool = True) -> str:
     return f"Error: there is no to-do {todo_id}. Call list_tasks for the ids."
 
 
-@mcp.tool
-def edit_todo(todo_id: int, text: str) -> str:
-    """Rename or update the text of an existing to-do by id."""
-    if TaskStore().edit_todo(todo_id, text):
-        return f"Updated to-do {todo_id}: {text.strip()}"
-    return f"Error: could not update to-do {todo_id}. Call list_tasks first."
+def _notify_pending(action: dict) -> None:
+    """Push a real-time confirmation popup event to the browser via the voice server."""
+    import httpx
+    server = os.environ.get("SARVAM_VOICE_SERVER", "http://127.0.0.1:8791")
+    try:
+        httpx.post(
+            f"{server}/api/tasks/pending/notify",
+            json={"action": action},
+            headers={"X-Voice-Agent": "1"},
+            timeout=3.0,
+        )
+    except Exception:
+        pass
 
 
 @mcp.tool
-def delete_todo(todo_id: int) -> str:
-    """Delete a to-do permanently by id. Call list_tasks first to confirm the id."""
-    if TaskStore().delete_todo(todo_id):
+def edit_todo(todo_id: int, text: str, priority: str = "", confirmed: bool = False) -> str:
+    """Rename or update an existing to-do by id. Unless confirmed=True, queues a
+    confirmation popup on screen so the user can approve the exact change."""
+    store = TaskStore()
+    cur = store.get_todo(todo_id)
+    if not cur:
+        return f"Error: there is no to-do {todo_id}. Call list_tasks first."
+    clean = text.strip()
+    if not clean:
+        return "Error: new to-do text cannot be empty."
+    if not confirmed:
+        after = {"text": clean}
+        if priority.strip():
+            after["priority"] = priority.strip()
+        act = store.queue_pending_action(
+            "edit_todo", todo_id,
+            f"Update to-do #{todo_id}: '{cur['text']}' -> '{clean}'",
+            before={"text": cur["text"], "priority": _priority_label(int(cur.get("priority") or 10))},
+            after=after,
+        )
+        _notify_pending(act)
+        return (
+            f"Confirmation popup opened on screen (action #{act['id']}) to change to-do #{todo_id} "
+            f"from '{cur['text']}' to '{clean}'. Ask the user to tap Confirm or confirm verbally."
+        )
+    if store.edit_todo(todo_id, clean, priority=priority.strip() or None):
+        return f"Updated to-do {todo_id}: {clean}"
+    return f"Error: could not update to-do {todo_id}."
+
+
+@mcp.tool
+def delete_todo(todo_id: int, confirmed: bool = False) -> str:
+    """Delete a to-do by id. Unless confirmed=True, opens a confirmation popup
+    on screen first so the user can approve the deletion."""
+    store = TaskStore()
+    cur = store.get_todo(todo_id)
+    if not cur:
+        return f"Error: there is no to-do {todo_id}. Call list_tasks for the ids."
+    if not confirmed:
+        act = store.queue_pending_action(
+            "delete_todo", todo_id,
+            f"Delete to-do #{todo_id}: '{cur['text']}'",
+            before={"text": cur["text"]},
+            after={},
+        )
+        _notify_pending(act)
+        return (
+            f"Confirmation popup opened on screen (action #{act['id']}) to delete to-do #{todo_id} "
+            f"('{cur['text']}'). Ask the user to tap Confirm or confirm verbally."
+        )
+    if store.delete_todo(todo_id):
         return f"Deleted to-do {todo_id}."
-    return f"Error: there is no to-do {todo_id}. Call list_tasks for the ids."
+    return f"Error: there is no to-do {todo_id}."
 
 
 @mcp.tool
@@ -342,11 +538,61 @@ def set_reminder(text: str, when: str) -> str:
 
 
 @mcp.tool
-def delete_reminder(reminder_id: int) -> str:
-    """Delete an upcoming reminder by its id. Call list_tasks first to get reminder ids."""
-    if TaskStore().delete_reminder(reminder_id):
+def edit_reminder(reminder_id: int, text: str = "", when: str = "", confirmed: bool = False) -> str:
+    """Edit an existing reminder's text and/or time (`when` as YYYY-MM-DD HH:MM IST).
+    Unless confirmed=True, opens a confirmation popup on screen showing the exact
+    Before -> After change for the user to approve."""
+    store = TaskStore()
+    cur = store.get_reminder(reminder_id)
+    if not cur:
+        return f"Error: there is no reminder #{reminder_id}. Call list_tasks first."
+    new_text = text.strip() or cur["text"]
+    new_when = when.strip() or cur["due"]
+    try:
+        due = datetime.strptime(new_when, WHEN).replace(tzinfo=IST)
+    except ValueError:
+        return "Error: `when` must look like 2026-12-31 18:30."
+    if not confirmed:
+        act = store.queue_pending_action(
+            "edit_reminder", reminder_id,
+            f"Edit reminder #{reminder_id}: '{cur['text']}' ({cur['due']}) -> '{new_text}' ({new_when})",
+            before={"text": cur["text"], "due": cur["due"]},
+            after={"text": new_text, "due": new_when},
+        )
+        _notify_pending(act)
+        return (
+            f"Confirmation popup opened on screen (action #{act['id']}) to edit reminder #{reminder_id} "
+            f"from '{cur['text']}' at {cur['due']} to '{new_text}' at {new_when}. "
+            "Ask the user to tap Confirm or confirm verbally."
+        )
+    if store.edit_reminder(reminder_id, text=new_text, due=due):
+        return f"Updated reminder #{reminder_id} for {due.strftime('%A %d %B %Y, %H:%M')}: {new_text}"
+    return f"Error: could not update reminder #{reminder_id}."
+
+
+@mcp.tool
+def delete_reminder(reminder_id: int, confirmed: bool = False) -> str:
+    """Delete an upcoming reminder by its id. Unless confirmed=True, opens a
+    confirmation popup on screen first so the user can approve the deletion."""
+    store = TaskStore()
+    cur = store.get_reminder(reminder_id)
+    if not cur:
+        return f"Error: there is no reminder #{reminder_id}. Call list_tasks for the ids."
+    if not confirmed:
+        act = store.queue_pending_action(
+            "delete_reminder", reminder_id,
+            f"Delete reminder #{reminder_id}: '{cur['text']}' ({cur['due']})",
+            before={"text": cur["text"], "due": cur["due"]},
+            after={},
+        )
+        _notify_pending(act)
+        return (
+            f"Confirmation popup opened on screen (action #{act['id']}) to delete reminder #{reminder_id} "
+            f"('{cur['text']}' at {cur['due']}). Ask the user to tap Confirm or confirm verbally."
+        )
+    if store.delete_reminder(reminder_id):
         return f"Deleted reminder #{reminder_id}."
-    return f"Error: there is no reminder #{reminder_id}. Call list_tasks for the ids."
+    return f"Error: there is no reminder #{reminder_id}."
 
 
 @mcp.tool

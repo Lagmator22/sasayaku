@@ -1064,23 +1064,28 @@ def create_app(voice_server: str, bridge_base_url: str,
         path = req.url.path
         if req.method != "GET" and not _same_origin(req):
             return JSONResponse({"message": "Not allowed"}, status_code=403)
-        if path in ("/api/bill", "/api/turn", "/api/vision"):
+        if path in ("/api/bill", "/api/turn", "/api/vision", "/api/vault/chat", "/api/tasks/ai"):
             err = _check_daily_cap(1.0 if path == "/api/bill" else 0.5, req=req)
             if err:
                 return JSONResponse({"message": err}, status_code=429)
         fwd_headers = {"X-Voice-Agent": "1"}
         for h in ("Content-Type", "X-Bill-Filename", "X-Bill-Language",
                   "X-Upload-Filename", "X-Book-Filename", "X-Vision-Question",
-                  "X-Custom-Instructions-B64", "X-Dictate-Language", "X-Auto-Type"):
+                  "X-Custom-Instructions-B64", "X-Dictate-Language", "X-Auto-Type",
+                  "X-Thinking-Mode", "X-Language"):
             if h in req.headers:
                 fwd_headers[h] = req.headers[h]
         body = await req.body()
         qs = f"?{req.url.query}" if req.url.query else ""
         r = await http_client.request(req.method, path + qs, content=body, headers=fwd_headers)
+        resp_headers = {}
+        if "content-disposition" in r.headers:
+            resp_headers["Content-Disposition"] = r.headers["content-disposition"]
         return _sec_headers(Response(
             content=r.content,
             status_code=r.status_code,
             media_type=r.headers.get("content-type", "application/json"),
+            headers=resp_headers,
         ))
 
     async def api_stream_proxy(req: Request) -> Response:
@@ -1095,7 +1100,7 @@ def create_app(voice_server: str, bridge_base_url: str,
         if err:
             return JSONResponse({"message": err}, status_code=429)
         fwd_headers = {"X-Voice-Agent": "1"}
-        for h in ("Content-Type", "X-Custom-Instructions-B64", "X-Mute-TTS", "X-Language", "X-Skydive-Target"):
+        for h in ("Content-Type", "X-Custom-Instructions-B64", "X-Mute-TTS", "X-Language", "X-Skydive-Target", "X-Thinking-Mode"):
             if h in req.headers:
                 fwd_headers[h] = req.headers[h]
         body = await req.body()
@@ -1256,6 +1261,12 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/api/bill", api_proxy, methods=["POST"]),
         Route("/api/bill/confirm", api_proxy, methods=["POST"]),
         Route("/api/tasks", api_proxy, methods=["GET"]),
+        Route("/api/tasks/pending", api_proxy, methods=["GET"]),
+        Route("/api/tasks/pending/{aid:int}/confirm", api_proxy, methods=["POST"]),
+        Route("/api/tasks/pending/{aid:int}/cancel", api_proxy, methods=["POST"]),
+        Route("/api/tasks/ai", api_proxy, methods=["POST"]),
+        Route("/api/export", api_proxy, methods=["POST"]),
+        Route("/api/vault/chat", api_proxy, methods=["POST"]),
         Route("/api/memories", api_proxy, methods=["GET", "POST"]),
         Route("/api/memories/{mid:str}/delete", api_proxy, methods=["POST"]),
         Route("/api/books", api_proxy, methods=["GET", "POST"]),
@@ -1267,9 +1278,13 @@ def create_app(voice_server: str, bridge_base_url: str,
         Route("/api/todos/{tid:int}/edit", api_proxy, methods=["POST"]),
         Route("/api/todos/{tid:int}/move", api_proxy, methods=["POST"]),
         Route("/api/todos/{tid:int}/delete", api_proxy, methods=["POST"]),
+        Route("/api/reminders", api_proxy, methods=["POST"]),
+        Route("/api/reminders/{rid:int}/edit", api_proxy, methods=["POST"]),
         Route("/api/reminders/{rid:int}/done", api_proxy, methods=["POST"]),
         Route("/api/reminders/{rid:int}/delete", api_proxy, methods=["POST"]),
         Route("/api/translate", api_proxy, methods=["POST"]),
+        Route("/api/drafts", api_proxy, methods=["POST"]),
+        Route("/api/drafts/{did:int}/edit", api_proxy, methods=["POST"]),
         Route("/api/drafts/{did:int}/delete", api_proxy, methods=["POST"]),
         Route("/api/done/{tid:int}", api_proxy, methods=["POST"]),
         Route("/api/remind/{rid:int}", api_proxy, methods=["POST"]),
