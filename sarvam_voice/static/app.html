@@ -607,17 +607,19 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 .conn-box{padding:14px 16px;border-radius:16px;background:var(--surface-2);border:1px solid var(--border);display:flex;flex-direction:column;gap:10px}
 .conn-url{font-family:var(--mono);font-size:12px;color:var(--ink);word-break:break-all;padding:9px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--border)}
 
-/* Minimal Floating Draggable Mini-Orb (kept clean on Terminal & other views) */
+/* Minimal Floating Draggable Mini-Orb with Magnetic Edge-Snap (AssistiveTouch physics) */
 .float-orb{
   position:fixed;right:20px;bottom:20px;z-index:45;
   width:56px;height:56px;border-radius:50%;
   background:var(--bg);border:1px solid var(--border-strong);
   box-shadow:0 10px 28px rgba(0,0,0,0.32);
-  cursor:grab;user-select:none;touch-action:none;
+  cursor:grab;-webkit-user-select:none;user-select:none;touch-action:none;
   display:grid;place-items:center;
   transition:opacity 220ms var(--ease),transform 220ms var(--spring),border-color 180ms;
 }
-.float-orb:hover{border-color:var(--border-hover);transform:scale(1.06)}
+.float-orb.snapping{transition:left 380ms var(--spring),top 380ms var(--spring),opacity 220ms var(--ease),transform 220ms var(--spring),border-color 180ms}
+.float-orb.dragging{cursor:grabbing;transform:scale(1.1);border-color:var(--border-hover);transition:transform 120ms var(--ease),border-color 120ms}
+.float-orb:hover:not(.dragging){border-color:var(--border-hover);transform:scale(1.06)}
 .float-orb:active{cursor:grabbing}
 .float-orb.hidden{opacity:0;pointer-events:none;transform:scale(0.8)}
 #orbMini{width:52px;height:52px;border-radius:50%;display:block;pointer-events:none}
@@ -640,9 +642,21 @@ button:disabled{opacity:0.42;cursor:not-allowed}
   display:flex;flex-direction:column;gap:16px;max-width:920px;width:100%;margin:0 auto;
 }
 .card{
+  position:relative;
   background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);
   padding:20px;display:flex;flex-direction:column;gap:14px;flex-shrink:0;
-  transition:border-color 220ms var(--ease);
+  transition:border-color 220ms var(--ease),box-shadow 260ms var(--ease);
+}
+@media (hover:hover) and (pointer:fine){
+  .card::before,.dock-capsule::before{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    opacity:0;transition:opacity 280ms var(--ease);
+    background:radial-gradient(280px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,0.065),transparent 70%);
+  }
+  :root[data-theme="alpine"] .card::before,:root[data-theme="alpine"] .dock-capsule::before{
+    background:radial-gradient(280px circle at var(--mx,50%) var(--my,50%),rgba(0,113,197,0.055),transparent 70%);
+  }
+  .card:hover::before,.dock-capsule:hover::before{opacity:1}
 }
 .card:hover{border-color:var(--border-hover)}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
@@ -656,63 +670,124 @@ button:disabled{opacity:0.42;cursor:not-allowed}
 }
 .field:focus{border-color:var(--border-hover);outline:none}
 
+/* Tactile Hold-and-Drag Spring Segmented Controls (Mouse Cursor + Mobile Touch) */
 .seg{
   position:relative;display:inline-flex;padding:3px;border-radius:var(--r-pill);
-  background:var(--surface-2);border:1px solid var(--border);gap:2px;
+  background:var(--surface-2);border:1px solid var(--border);gap:2px;flex-shrink:0;
+  -webkit-user-select:none;user-select:none;touch-action:none;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,0.12);
+}
+.seg .seg-thumb{
+  position:absolute;top:3px;bottom:3px;left:0;border-radius:var(--r-pill);
+  background:var(--pill-pri-bg);z-index:0;pointer-events:none;
+  box-shadow:0 2px 8px rgba(0,0,0,0.18),0 1px 2px rgba(0,0,0,0.10);
+  will-change:transform,width;
+  transition:
+    transform 360ms cubic-bezier(0.22,1.24,0.36,1),
+    width 320ms cubic-bezier(0.22,1.24,0.36,1),
+    box-shadow 220ms var(--ease);
+}
+.seg.is-pressing .seg-thumb{
+  box-shadow:0 4px 14px rgba(0,0,0,0.28),0 0 0 1px var(--border-hover);
+}
+.seg.is-dragging .seg-thumb{
+  transition:width 140ms var(--ease),box-shadow 140ms var(--ease);
+  box-shadow:0 6px 20px rgba(0,0,0,0.34),0 0 0 1.5px var(--border-hover);
 }
 .seg button{
   position:relative;z-index:1;height:30px;padding:0 13px;border-radius:var(--r-pill);
   font-size:12.5px;font-weight:500;color:var(--ink-2);white-space:nowrap;
-  transition:background-color 220ms var(--ease),color 180ms var(--ease),box-shadow 220ms var(--ease);
+  background:transparent;cursor:pointer;
+  transition:color 180ms var(--ease),background-color 200ms var(--ease);
 }
+.seg button:focus,.seg button:focus-visible{outline:none}
+.seg:has(button:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
 @media (hover:hover) and (pointer:fine){
-  .seg button:hover:not(:disabled):not(.active){transform:none;color:var(--ink);background:var(--surface-hover)}
+  .seg:not(.is-dragging) button:hover:not(:disabled):not(.active){transform:none;color:var(--ink);background:var(--surface-hover)}
 }
 .seg button.active,.seg button.active:hover:not(:disabled){
   background:var(--pill-pri-bg) !important;color:var(--pill-pri-ink) !important;
   font-weight:600;transform:none;box-shadow:0 2px 8px rgba(0,0,0,0.14);
+  cursor:grab;
 }
+.seg.has-thumb button.active,.seg.has-thumb button.active:hover:not(:disabled){
+  background:transparent !important;box-shadow:none !important;
+}
+.seg.is-dragging,.seg.is-dragging button{cursor:grabbing !important}
+.seg.is-dragging button{color:var(--ink-2) !important;background:transparent !important}
+.seg.is-dragging button.drag-target{color:var(--pill-pri-ink) !important;font-weight:600}
 
-/* Animated Custom Tactile Toggle Switch (Settings) */
+/* Animated Custom Tactile Hold-and-Drag Toggle Switch (Settings) */
 .sw{
-  position:relative;display:inline-flex;align-items:center;width:46px;height:26px;flex-shrink:0;cursor:pointer;
+  position:relative;display:inline-flex;align-items:center;width:46px;height:26px;flex-shrink:0;
+  cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;
 }
+.sw.is-dragging{cursor:grabbing}
 .sw input{position:absolute;opacity:0;width:0;height:0}
 .sw-track{
   width:100%;height:100%;border-radius:999px;background:var(--surface-2);
   border:1px solid var(--border-strong);position:relative;
-  transition:background-color 280ms var(--ease) 40ms,border-color 280ms var(--ease) 40ms;
+  transition:background-color 260ms var(--ease),border-color 260ms var(--ease);
 }
 .sw-knob{
   position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:999px;
   background:var(--ink);box-shadow:0 2px 6px rgba(0,0,0,0.28);
-  transition:transform 320ms var(--spring) 40ms,width 180ms var(--ease),background-color 240ms var(--ease);
+  transition:transform 320ms var(--spring),width 180ms var(--ease),background-color 220ms var(--ease);
 }
-.sw:active .sw-knob{width:24px}
+.sw:active .sw-knob,.sw.is-dragging .sw-knob{width:24px}
+.sw.is-dragging .sw-knob{transition:width 140ms var(--ease),background-color 140ms var(--ease)}
 .sw input:checked + .sw-track{background:var(--accent);border-color:transparent}
 .sw input:checked + .sw-track .sw-knob{transform:translateX(20px);background:var(--accent-ink)}
 .sw:active input:checked + .sw-track .sw-knob{transform:translateX(16px)}
 .sw input:focus-visible + .sw-track{outline:2px solid var(--accent);outline-offset:2px}
 
-/* Custom Animated Range Knobs & Live Track */
+/* Custom Animated Range Knobs & Floating Live Value Readout */
+.range-wrap{position:relative;width:100%;display:flex;align-items:center}
+.range-bubble{
+  position:absolute;bottom:calc(100% + 10px);left:var(--pct,50%);
+  transform:translate3d(-50%,4px,0) scale(0.86);opacity:0;pointer-events:none;
+  padding:4px 9px;border-radius:999px;background:var(--pill-pri-bg);color:var(--pill-pri-ink);
+  font-family:var(--mono);font-size:11px;font-weight:600;white-space:nowrap;
+  box-shadow:0 6px 18px rgba(0,0,0,0.28);z-index:10;
+  transition:opacity 180ms var(--ease),transform 240ms var(--spring);
+}
+.range-wrap.dragging .range-bubble{opacity:1;transform:translate3d(-50%,0,0) scale(1)}
 input[type="range"].knob-range{
   -webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:999px;
   background:linear-gradient(to right,var(--accent) var(--pct,50%),var(--surface-2) var(--pct,50%));
-  border:1px solid var(--border);outline:none;cursor:pointer;
-  transition:background 140ms var(--ease);
+  border:1px solid var(--border);outline:none;cursor:grab;touch-action:none;
+  transition:background 100ms var(--ease);
 }
+input[type="range"].knob-range:active{cursor:grabbing}
 input[type="range"].knob-range::-webkit-slider-thumb{
   -webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;
   background:var(--pill-pri-bg);border:2px solid var(--accent);
   box-shadow:0 2px 8px rgba(0,0,0,0.3);
-  transition:transform 220ms var(--spring) 25ms,box-shadow 220ms var(--ease) 25ms;
+  transition:transform 220ms var(--spring),box-shadow 220ms var(--ease);
 }
 input[type="range"].knob-range:hover::-webkit-slider-thumb{transform:scale(1.18);box-shadow:0 0 0 6px var(--accent-soft)}
-input[type="range"].knob-range:active::-webkit-slider-thumb{transform:scale(1.26)}
+input[type="range"].knob-range:active::-webkit-slider-thumb{transform:scale(1.28);box-shadow:0 0 0 8px var(--accent-soft)}
 input[type="range"].knob-range::-moz-range-thumb{
   width:18px;height:18px;border-radius:50%;background:var(--pill-pri-bg);border:2px solid var(--accent);
-  transition:transform 220ms var(--spring) 25ms;
+  transition:transform 220ms var(--spring);
 }
+
+/* Tactile Task Drag-to-Reorder Handle & Lifted Card State */
+.drag-grip{
+  display:inline-flex;align-items:center;justify-content:center;width:22px;height:28px;
+  color:var(--muted);opacity:0.45;cursor:grab;touch-action:none;flex-shrink:0;
+  -webkit-user-select:none;user-select:none;border-radius:8px;
+  transition:opacity 180ms var(--ease),color 180ms var(--ease),background-color 180ms var(--ease);
+}
+.list-row:hover .drag-grip,.drag-grip:focus-visible{opacity:0.95;color:var(--ink)}
+.drag-grip:active{cursor:grabbing;background:var(--surface-hover)}
+.list-row.is-dragging{
+  position:relative;z-index:20;
+  transform:scale(1.018);border-color:var(--accent) !important;
+  box-shadow:0 14px 32px rgba(0,0,0,0.36);background:var(--surface);
+  transition:box-shadow 180ms var(--ease),border-color 180ms var(--ease),transform 160ms var(--spring);
+}
+@media (hover:none){.drag-grip{opacity:0.75;width:28px;height:34px}}
 
 /* Live Skydive Canvas */
 .screen-frame{
@@ -889,6 +964,7 @@ input[type="range"]{accent-color:var(--accent);width:100%;cursor:pointer}
   <symbol id="ic-vol" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
   <symbol id="ic-vol-x" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></symbol>
   <symbol id="ic-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="11" y1="18" x2="13" y2="18"/></symbol>
+  <symbol id="ic-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.4" fill="currentColor" stroke="none"/></symbol>
   <symbol id="ic-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
 </svg>
 
@@ -1497,18 +1573,308 @@ function morphText(el, next) {
   }, 85);
 }
 
-/* Animated Sliding Pill Thumb for Every Segmented Control */
-function syncSegThumb() {}
-function syncAllSegs() {}
+/* ---------- Apple-Grade Hold & Drag Tactile Segmented Controls (Zero-Drift Live Geometry) ---------- */
+const segRO = typeof ResizeObserver !== 'undefined'
+  ? new ResizeObserver(entries => entries.forEach(en => syncSegThumb(en.target, true)))
+  : null;
 
-/* Animated Range Knob Track Fill */
+function hapticTick(ms = 6) {
+  try { if (navigator.vibrate) navigator.vibrate(ms); } catch {}
+}
+
+function syncSegThumb(seg, instant = false) {
+  if (!seg) return;
+  const active = seg.querySelector('button.active');
+  if (!active) return;
+  const segRect = seg.getBoundingClientRect();
+  const actRect = active.getBoundingClientRect();
+  if (!segRect.width || !actRect.width) {
+    seg.classList.remove('has-thumb');
+    return;
+  }
+  let thumb = seg.querySelector('.seg-thumb');
+  if (!thumb) {
+    thumb = document.createElement('span');
+    thumb.className = 'seg-thumb';
+    seg.prepend(thumb);
+    if (segRO) segRO.observe(seg);
+  }
+  const left = actRect.left - segRect.left;
+  if (instant) thumb.style.transition = 'none';
+  thumb.style.width = `${actRect.width.toFixed(1)}px`;
+  thumb.style.transform = `translate3d(${left.toFixed(1)}px, 0, 0)`;
+  seg.classList.add('has-thumb');
+  if (instant) {
+    thumb.offsetWidth;
+    thumb.style.transition = '';
+  }
+  bindSegDrag(seg);
+}
+
+function bindSegDrag(seg) {
+  if (!seg || seg.dataset.dragBound) return;
+  seg.dataset.dragBound = '1';
+  let dragging = false, moved = false, startX = 0, thumbStartX = 0, thumbW = 0;
+  let lastHoverBtn = null, suppressClickUntil = 0;
+
+  seg.addEventListener('click', (e) => {
+    if (performance.now() < suppressClickUntil) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
+
+  seg.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const btns = Array.from(seg.querySelectorAll('button'));
+    if (btns.length < 2) return;
+    const segRect = seg.getBoundingClientRect();
+    const active = seg.querySelector('button.active') || btns[0];
+    const actRect = active.getBoundingClientRect();
+    if (!segRect.width || !actRect.width) return;
+
+    syncSegThumb(seg, true);
+    const thumb = seg.querySelector('.seg-thumb');
+    if (!thumb) return;
+
+    dragging = true;
+    moved = false;
+    startX = e.clientX;
+    thumbStartX = actRect.left - segRect.left;
+    thumbW = actRect.width;
+    lastHoverBtn = active;
+    seg.classList.add('is-pressing');
+    try { seg.setPointerCapture(e.pointerId); } catch {}
+  });
+
+  seg.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - startX;
+    if (!moved && Math.abs(dx) < 5) return;
+
+    const btns = Array.from(seg.querySelectorAll('button'));
+    const segRect = seg.getBoundingClientRect();
+    const thumb = seg.querySelector('.seg-thumb');
+    if (!thumb || !btns.length) return;
+
+    if (!moved) {
+      moved = true;
+      seg.classList.add('is-dragging');
+      btns.forEach(b => b.classList.toggle('drag-target', b === lastHoverBtn));
+    }
+
+    const firstR = btns[0].getBoundingClientRect();
+    const lastR = btns[btns.length - 1].getBoundingClientRect();
+    const minX = firstR.left - segRect.left;
+    const rawX = thumbStartX + dx;
+
+    const centerClientX = segRect.left + rawX + thumbW / 2;
+    let bestBtn = btns[0], bestDist = Infinity;
+    for (const b of btns) {
+      const r = b.getBoundingClientRect();
+      const d = Math.abs(centerClientX - (r.left + r.width / 2));
+      if (d < bestDist) { bestDist = d; bestBtn = b; }
+    }
+    const targetW = bestBtn.getBoundingClientRect().width;
+    const maxX = (lastR.right - segRect.left) - targetW;
+
+    let x = rawX;
+    if (x < minX) x = minX + (x - minX) * 0.26;
+    else if (x > maxX) x = maxX + (x - maxX) * 0.26;
+
+    thumb.style.width = `${targetW.toFixed(1)}px`;
+    thumb.style.transform = `translate3d(${x.toFixed(1)}px, 0, 0) scaleY(1.06)`;
+
+    if (bestBtn !== lastHoverBtn) {
+      lastHoverBtn = bestBtn;
+      btns.forEach(b => b.classList.toggle('drag-target', b === bestBtn));
+      hapticTick(6);
+    }
+  });
+
+  const finishDrag = (e, cancelled = false) => {
+    if (!dragging) return;
+    dragging = false;
+    seg.classList.remove('is-pressing', 'is-dragging');
+    try { if (e && seg.hasPointerCapture(e.pointerId)) seg.releasePointerCapture(e.pointerId); } catch {}
+    const btns = Array.from(seg.querySelectorAll('button'));
+    btns.forEach(b => b.classList.remove('drag-target'));
+
+    if (moved && !cancelled && lastHoverBtn) {
+      suppressClickUntil = performance.now() + 260;
+      const target = lastHoverBtn;
+      if (!target.classList.contains('active')) {
+        suppressClickUntil = 0;
+        target.click();
+        suppressClickUntil = performance.now() + 180;
+        hapticTick(8);
+      }
+      requestAnimationFrame(() => syncSegThumb(seg, false));
+    } else {
+      syncSegThumb(seg, false);
+    }
+    moved = false;
+    lastHoverBtn = null;
+  };
+  seg.addEventListener('pointerup', (e) => finishDrag(e, false));
+  seg.addEventListener('pointercancel', (e) => finishDrag(e, true));
+}
+
+function syncAllSegs(instant = false) {
+  $$('.seg').forEach(s => syncSegThumb(s, instant));
+}
+window.addEventListener('resize', () => syncAllSegs(true));
+if (document.fonts?.ready) document.fonts.ready.then(() => syncAllSegs(true));
+
+/* ---------- Hold & Drag Tactile Toggle Switches (iOS Slide-to-Toggle) ---------- */
+function bindDraggableSwitches() {
+  $$('.sw').forEach(sw => {
+    if (sw.dataset.dragBound) return;
+    sw.dataset.dragBound = '1';
+    const inp = sw.querySelector('input[type="checkbox"]');
+    const knob = sw.querySelector('.sw-knob');
+    const track = sw.querySelector('.sw-track');
+    if (!inp || !knob || !track) return;
+    let dragging = false, moved = false, startX = 0, baseX = 0, curX = 0, skipClickUntil = 0;
+
+    sw.addEventListener('click', (e) => {
+      if (performance.now() < skipClickUntil) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+
+    sw.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      dragging = true; moved = false;
+      startX = e.clientX;
+      baseX = inp.checked ? 16 : 0;
+      curX = baseX;
+      try { sw.setPointerCapture(e.pointerId); } catch {}
+    });
+
+    sw.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      if (!moved && Math.abs(dx) < 4) return;
+      if (!moved) { moved = true; sw.classList.add('is-dragging'); }
+      let nx = baseX + dx;
+      if (nx < 0) nx *= 0.25;
+      else if (nx > 16) nx = 16 + (nx - 16) * 0.25;
+      curX = nx;
+      knob.style.transform = `translateX(${nx.toFixed(1)}px)`;
+      const previewOn = nx >= 8;
+      track.style.backgroundColor = previewOn ? 'var(--accent)' : 'var(--surface-2)';
+      knob.style.backgroundColor = previewOn ? 'var(--accent-ink)' : 'var(--ink)';
+    });
+
+    const endSw = (e, cancelled = false) => {
+      if (!dragging) return;
+      dragging = false;
+      sw.classList.remove('is-dragging');
+      knob.style.transform = '';
+      knob.style.backgroundColor = '';
+      track.style.backgroundColor = '';
+      try { if (e && sw.hasPointerCapture(e.pointerId)) sw.releasePointerCapture(e.pointerId); } catch {}
+      if (moved && !cancelled) {
+        skipClickUntil = performance.now() + 260;
+        const nextChecked = curX >= 8;
+        if (inp.checked !== nextChecked) {
+          inp.checked = nextChecked;
+          inp.dispatchEvent(new Event('change', { bubbles: true }));
+          hapticTick(8);
+        }
+      }
+      moved = false;
+    };
+    sw.addEventListener('pointerup', (e) => endSw(e, false));
+    sw.addEventListener('pointercancel', (e) => endSw(e, true));
+  });
+}
+
+/* ---------- Animated Range Knobs with Floating Live Value Bubble ---------- */
+function formatRangeBubble(inp) {
+  const v = Number(inp.value);
+  if (inp.id === 'paceRange') return v.toFixed(2) + 'x';
+  if (inp.id === 'pitchRange') return (v > 0 ? '+' : '') + v.toFixed(2);
+  return v.toFixed(2);
+}
+function ensureRangeBubble(inp) {
+  if (!inp || inp.dataset.bubbleBound) return;
+  inp.dataset.bubbleBound = '1';
+  const wrap = document.createElement('div');
+  wrap.className = 'range-wrap';
+  inp.parentNode.insertBefore(wrap, inp);
+  wrap.appendChild(inp);
+  const bub = document.createElement('span');
+  bub.className = 'range-bubble';
+  bub.textContent = formatRangeBubble(inp);
+  wrap.appendChild(bub);
+
+  const show = () => { wrap.classList.add('dragging'); bub.textContent = formatRangeBubble(inp); };
+  const hide = () => wrap.classList.remove('dragging');
+  inp.addEventListener('pointerdown', show);
+  inp.addEventListener('input', () => { bub.textContent = formatRangeBubble(inp); syncRange(inp); });
+  inp.addEventListener('pointerup', hide);
+  inp.addEventListener('pointercancel', hide);
+  inp.addEventListener('blur', hide);
+}
+
 function syncRange(inp) {
   if (!inp) return;
+  ensureRangeBubble(inp);
   const min = parseFloat(inp.min || 0), max = parseFloat(inp.max || 100), val = parseFloat(inp.value || 0);
   const pct = ((val - min) / Math.max(0.0001, max - min)) * 100;
   inp.style.setProperty('--pct', pct.toFixed(1) + '%');
+  const wrap = inp.closest('.range-wrap');
+  if (wrap) {
+    wrap.style.setProperty('--pct', pct.toFixed(1) + '%');
+    const bub = wrap.querySelector('.range-bubble');
+    if (bub) bub.textContent = formatRangeBubble(inp);
+  }
 }
 function syncAllRanges() { $$('input.knob-range').forEach(syncRange); }
+
+/* ---------- Whisper-Quiet Cursor Spotlight on Cards & Dock (Desktop Fine Pointer) ---------- */
+if (window.matchMedia('(hover:hover) and (pointer:fine)').matches) {
+  document.addEventListener('pointermove', (e) => {
+    const el = e.target.closest('.card, .dock-capsule');
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    el.style.setProperty('--mx', `${(e.clientX - r.left).toFixed(0)}px`);
+    el.style.setProperty('--my', `${(e.clientY - r.top).toFixed(0)}px`);
+  }, { passive: true });
+}
+
+/* ---------- Mobile Edge-Swipe to Open & Drag-to-Close Sidebar Drawer ---------- */
+(() => {
+  const sh = $('#shell');
+  const sb = $('.sidebar');
+  if (!sh || !sb) return;
+  let mode = null, startX = 0, startY = 0, curDx = 0;
+  document.addEventListener('touchstart', (e) => {
+    if (!window.matchMedia('(max-width: 860px)').matches || e.touches.length !== 1) return;
+    if (e.target.closest('.seg, .sw, input[type="range"], .drag-grip, #floatOrb')) return;
+    const t = e.touches[0];
+    const collapsed = sh.classList.contains('nav-collapsed');
+    if (collapsed && t.clientX <= 26) {
+      mode = 'open'; startX = t.clientX; startY = t.clientY; curDx = 0;
+    } else if (!collapsed && t.clientX <= 280) {
+      mode = 'close'; startX = t.clientX; startY = t.clientY; curDx = 0;
+    }
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!mode || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - startX;
+    const dy = t.clientY - startY;
+    if (Math.abs(dy) > Math.abs(dx) + 14 && curDx === 0) { mode = null; return; }
+    curDx = dx;
+  }, { passive: true });
+  document.addEventListener('touchend', () => {
+    if (!mode) return;
+    if (mode === 'open' && curDx > 52) { toggleSidebar(false); hapticTick(6); }
+    else if (mode === 'close' && curDx < -52) { toggleSidebar(true); hapticTick(6); }
+    mode = null; curDx = 0;
+  }, { passive: true });
+})();
 
 /* ---------- 3 Signature Themes + Silky Crossfade (No Ripple Flash!) ---------- */
 let themeFadeTimer = null;
@@ -2154,25 +2520,48 @@ $('#tourOrbBtn').onclick = () => {
   }, 1600);
 };
 
-// Draggable Floating Mini-Orb
+// Draggable Floating Mini-Orb with Magnetic Edge-Snap (AssistiveTouch physics)
 (() => {
   const hud = $('#floatOrb');
   let drag = false, moved = false, ox = 0, oy = 0, sx = 0, sy = 0;
   hud.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
     drag = true; moved = false;
+    hud.classList.remove('snapping');
     const r = hud.getBoundingClientRect();
     ox = e.clientX - r.left; oy = e.clientY - r.top; sx = e.clientX; sy = e.clientY;
-    hud.setPointerCapture(e.pointerId);
+    try { hud.setPointerCapture(e.pointerId); } catch {}
   });
   hud.addEventListener('pointermove', (e) => {
     if (!drag) return;
-    if (Math.hypot(e.clientX - sx, e.clientY - sy) > 5) moved = true;
+    if (!moved && Math.hypot(e.clientX - sx, e.clientY - sy) > 5) {
+      moved = true;
+      hud.classList.add('dragging');
+    }
     if (!moved) return;
     hud.style.left = Math.max(8, Math.min(window.innerWidth - hud.offsetWidth - 8, e.clientX - ox)) + 'px';
     hud.style.top = Math.max(8, Math.min(window.innerHeight - hud.offsetHeight - 8, e.clientY - oy)) + 'px';
     hud.style.right = 'auto'; hud.style.bottom = 'auto';
   });
-  hud.addEventListener('pointerup', () => { if (!drag) return; drag = false; if (!moved) toggleMic(); });
+  const endOrb = (e) => {
+    if (!drag) return;
+    drag = false;
+    hud.classList.remove('dragging');
+    try { if (e && hud.hasPointerCapture(e.pointerId)) hud.releasePointerCapture(e.pointerId); } catch {}
+    if (!moved) { toggleMic(); return; }
+    const r = hud.getBoundingClientRect();
+    const pad = 16;
+    const snapLeft = (r.left + r.width / 2) < (window.innerWidth / 2)
+      ? pad
+      : Math.max(pad, window.innerWidth - r.width - pad);
+    const snapTop = Math.max(76, Math.min(window.innerHeight - r.height - pad, r.top));
+    hud.classList.add('snapping');
+    hud.style.left = `${Math.round(snapLeft)}px`;
+    hud.style.top = `${Math.round(snapTop)}px`;
+    hapticTick(6);
+  };
+  hud.addEventListener('pointerup', endOrb);
+  hud.addEventListener('pointercancel', endOrb);
 })();
 
 /* ---------- Gapless Audio Queue & Browser Audio Unlock (Fixes "Doesn't Speak"!) ---------- */
@@ -3199,13 +3588,13 @@ const setDlg = $('#settingsDialog');
 $('#openSettingsBtn').onclick = () => {
   loadPrefs(); loadAudit(); loadStatus();
   setDlg.showModal();
-  requestAnimationFrame(() => { syncAllSegs(); syncAllRanges(); });
+  requestAnimationFrame(() => { syncAllSegs(true); syncAllRanges(); bindDraggableSwitches(); });
 };
 $('#closeSettingsBtn').onclick = () => setDlg.close();
 $$('[data-spane]').forEach(b => b.onclick = () => {
   $$('[data-spane]').forEach(x => x.classList.toggle('active', x === b));
   $$('.set-pane').forEach(p => p.classList.toggle('active', p.id === 'spane-' + b.dataset.spane));
-  requestAnimationFrame(() => { syncAllSegs(); syncAllRanges(); });
+  requestAnimationFrame(() => { syncAllSegs(true); syncAllRanges(); bindDraggableSwitches(); });
 });
 $('#savePromptBtn').onclick = () => {
   localStorage.setItem('sasayaku_custom_prompt_' + state.role, $('#customInst').value);
@@ -3356,7 +3745,7 @@ async function loadPrefs() {
     $('#paceRange').value = prefs.pace; $('#paceVal').textContent = Number(prefs.pace).toFixed(2) + 'x';
     $('#pitchRange').value = prefs.pitch; $('#pitchVal').textContent = Number(prefs.pitch).toFixed(2);
     $('#loudRange').value = prefs.loudness; $('#loudVal').textContent = Number(prefs.loudness).toFixed(2);
-    requestAnimationFrame(() => { syncAllSegs(); syncAllRanges(); });
+    requestAnimationFrame(() => { syncAllSegs(true); syncAllRanges(); bindDraggableSwitches(); });
   } catch {}
 }
 async function savePrefs(btn=null) {
@@ -3430,6 +3819,13 @@ async function loadTasks() {
     tl.innerHTML = todos.length ? '' : '<div class="sub-text">No tasks yet.</div>';
     todos.forEach((t, idx) => {
       const el = document.createElement('div'); el.className = 'list-row';
+      el.dataset.tid = String(t.id);
+      const grip = document.createElement('button');
+      grip.type = 'button';
+      grip.className = 'drag-grip';
+      grip.setAttribute('aria-label', 'Drag to reorder task');
+      grip.setAttribute('data-tip', 'Drag to reorder');
+      grip.innerHTML = '<svg class="ic ic-sm"><use href="#ic-grip"/></svg>';
       const chk = document.createElement('button'); chk.type='button'; chk.className='pill pill-icon pill-sm';
       const txt = document.createElement('div'); txt.className='txt';
       txt.textContent = t.text;
@@ -3446,6 +3842,7 @@ async function loadTasks() {
         // 0ms instant optimistic toggle (never waits 2s for tunnel roundtrip!)
         t.done = !t.done;
         paintRow();
+        hapticTick(6);
         $('#navTasksCnt').textContent = todos.filter(x => !x.done).length + rems.length;
         fetch(`/api/done/${t.id}`, {
           method:'POST',
@@ -3453,6 +3850,57 @@ async function loadTasks() {
           body: JSON.stringify({done: Boolean(t.done)}),
         }).then(r => { if (!r.ok) loadTasks(); }).catch(() => loadTasks());
       };
+      // Hold & Drag to Reorder Priority (Cursor + Mobile Touch)
+      grip.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const startIdx = Array.from(tl.children).indexOf(el);
+        el.classList.add('is-dragging');
+        hapticTick(6);
+        try { grip.setPointerCapture(e.pointerId); } catch {}
+        const onMove = (me) => {
+          const y = me.clientY;
+          const prev = el.previousElementSibling;
+          const next = el.nextElementSibling;
+          if (prev) {
+            const pr = prev.getBoundingClientRect();
+            if (y < pr.top + pr.height * 0.55) {
+              tl.insertBefore(el, prev);
+              hapticTick(5);
+              return;
+            }
+          }
+          if (next) {
+            const nr = next.getBoundingClientRect();
+            if (y > nr.top + nr.height * 0.45) {
+              tl.insertBefore(next, el);
+              hapticTick(5);
+            }
+          }
+        };
+        const onEnd = async (ue) => {
+          grip.removeEventListener('pointermove', onMove);
+          grip.removeEventListener('pointerup', onEnd);
+          grip.removeEventListener('pointercancel', onEnd);
+          try { if (ue && grip.hasPointerCapture(ue.pointerId)) grip.releasePointerCapture(ue.pointerId); } catch {}
+          el.classList.remove('is-dragging');
+          const endIdx = Array.from(tl.children).indexOf(el);
+          const diff = endIdx - startIdx;
+          if (diff !== 0) {
+            const dir = diff < 0 ? 'up' : 'down';
+            for (let s = 0; s < Math.abs(diff); s++) {
+              await fetch(`/api/todos/${t.id}/move`, {
+                method:'POST', headers:{...H,'Content-Type':'application/json'},
+                body:JSON.stringify({direction: dir}),
+              }).catch(() => {});
+            }
+            loadTasks();
+          }
+        };
+        grip.addEventListener('pointermove', onMove);
+        grip.addEventListener('pointerup', onEnd);
+        grip.addEventListener('pointercancel', onEnd);
+      });
       const acts = document.createElement('div'); acts.className = 'row-acts';
       const up = document.createElement('button'); up.type='button'; up.className='pill pill-ghost pill-icon pill-sm'; up.setAttribute('data-tip','Move up'); up.innerHTML='<svg class="ic ic-sm"><use href="#ic-up"/></svg>';
       up.onclick = () => {
@@ -3473,7 +3921,7 @@ async function loadTasks() {
         if (!todos.length) tl.innerHTML = '<div class="sub-text">No tasks yet.</div>';
         fetch(`/api/todos/${t.id}/delete`, {method:'POST', headers:H}).catch(() => loadTasks());
       };
-      acts.append(up, dn, del); el.append(chk, txt, acts); tl.appendChild(el);
+      acts.append(up, dn, del); el.append(grip, chk, txt, acts); tl.appendChild(el);
     });
 
     const rl = $('#remindersList');
@@ -3548,7 +3996,7 @@ function esc(s) { return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;',
 
 loadStatus(); loadTasks();
 setTimeout(() => { loadDesktopStatus(); loadPrefs(); loadBooks(); pollEvents(); }, 260);
-requestAnimationFrame(() => { syncAllSegs(); syncAllRanges(); });
+requestAnimationFrame(() => { syncAllSegs(true); syncAllRanges(); bindDraggableSwitches(); });
 setInterval(loadStatus, 18000);
 setInterval(pollEvents, 10000);
 })();
