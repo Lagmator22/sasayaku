@@ -615,50 +615,6 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 if not rid or not voice.store.delete_reminder(rid):
                     return self._json(404, {"message": "Reminder not found."})
                 return self._json(200, {"ok": True})
-            if self.path == "/api/translate":
-                if state.offline:
-                    return self._json(503, {"message": "Sarvam Translate requires Cloud mode."})
-                body = json.loads(self.rfile.read(size) or b"{}")
-                src_text = str(body.get("text") or "").strip()[:2000]
-                target_lang = str(body.get("target_language_code") or "hi-IN").strip()
-                source_lang = str(body.get("source_language_code") or "auto").strip()
-                if not src_text:
-                    return self._json(400, {"message": "Text is required."})
-                api_key = os.environ.get("SARVAM_API_KEY", "").strip()
-                if not api_key:
-                    return self._json(503, {"message": "SARVAM_API_KEY not configured."})
-                from sarvam_voice.ledger import translate_cost
-                cost = translate_cost(len(src_text))
-                try:
-                    voice.ledger.check(cost)
-                    import httpx
-                    resp = httpx.post(
-                        "https://api.sarvam.ai/translate",
-                        headers={"api-subscription-key": api_key, "Content-Type": "application/json"},
-                        json={
-                            "input": src_text,
-                            "source_language_code": source_lang,
-                            "target_language_code": target_lang,
-                            "model": "mayura:v1",
-                            "mode": "modern-colloquial",
-                            "enable_preprocessing": True,
-                        },
-                        timeout=30,
-                    )
-                    if resp.status_code != 200:
-                        return self._json(resp.status_code, {"message": f"Sarvam Translate error ({resp.status_code})"})
-                    data = resp.json()
-                    voice.ledger.record("Sarvam Translate (mayura:v1)", f"{len(src_text)} chars", cost)
-                    return self._json(200, {
-                        "translated_text": data.get("translated_text", ""),
-                        "source_language_code": data.get("source_language_code", source_lang),
-                        "target_language_code": target_lang,
-                        "model": "mayura:v1",
-                    })
-                except BudgetExceeded as exc:
-                    return self._json(400, {"message": str(exc)})
-                except Exception as exc:
-                    return self._json(502, {"message": f"Translate failed: {type(exc).__name__}"})
             if self.path.startswith("/api/drafts/") and self.path.endswith("/delete"):
                 parts = self.path.split("/")
                 did = int(parts[3]) if len(parts) == 5 and parts[3].isdecimal() else None
@@ -866,8 +822,8 @@ def make_handler(voice, gateway, mode: ModeState | None = None,
                 body = json.loads(self.rfile.read(size) or b"{}")
                 out = translator.translate(
                     body.get("text", ""),
-                    body.get("target_language", ""),
-                    body.get("source_language", "auto"),
+                    body.get("target_language") or body.get("target_language_code") or "",
+                    body.get("source_language") or body.get("source_language_code") or "auto",
                 )
                 return self._json(200, out)
             except (TranslateError, BudgetExceeded, ValueError) as exc:

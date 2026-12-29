@@ -3507,14 +3507,15 @@ $('#tsTranslateBtn').onclick = async () => {
   try {
     const r = await fetch('/api/translate', {
       method:'POST', headers:{...H, 'Content-Type':'application/json'},
-      body: JSON.stringify({text: lastA.text, target_language_code: target, source_language_code: 'auto'}),
+      body: JSON.stringify({text: lastA.text, target_language: target, source_language: 'auto'}),
     });
     const d = await r.json();
-    if (!r.ok || !d.translated_text) { toast(d.message || 'Translate failed'); return; }
+    const translated = d.translated_text || d.translated || d.text || '';
+    if (!r.ok || !translated) { toast(d.message || 'Translate failed'); return; }
     const row = document.createElement('div');
     row.className = 'log-row';
     row.style.borderLeft = '3px solid var(--ok)';
-    row.innerHTML = `<div style="font-size:11px;color:var(--muted);margin-bottom:4px">Sarvam Translate (Mayura · ${esc(target)})</div>${formatTranscriptHtml(d.translated_text)}`;
+    row.innerHTML = `<div style="font-size:11px;color:var(--muted);margin-bottom:4px">Sarvam Translate (Mayura · ${esc(target)})</div>${formatTranscriptHtml(translated)}`;
     $('#tsBody').appendChild(row);
     $('#tsBody').scrollTop = $('#tsBody').scrollHeight;
     btnFlash($('#tsTranslateBtn'), 'done');
